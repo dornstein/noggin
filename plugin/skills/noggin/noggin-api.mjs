@@ -2161,6 +2161,40 @@ function refusePromise(value, what) {
 }
 
 /**
+ * Runs tasks one at a time, in order. A task whose `signal` is aborted while
+ * it's still waiting never runs: it fails at once with the signal's reason, and
+ * doesn't hold up the ones after it. `idle()` resolves when nothing's left.
+ */
+export function createQueue() {
+  let last = Promise.resolve();
+  return {
+    run(task, signal) {
+      const before = last;
+      const result = (async () => {
+        await unlessAborted(before, signal);
+        return task();
+      })();
+      last = before.then(() => result).then(() => {}, () => {});
+      return result;
+    },
+    idle: () => last,
+  };
+}
+
+function unlessAborted(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop);
+    if (signal.aborted) stop();
+    promise.then(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    });
+  });
+}
+
+/**
  * The single verb implementation, shared by every provider. Each verb
  * runs inside `noggin.transact(plan)` so reads, invariant checks, and
  * `AtomicOp[]` compilation execute atomically on the locked document,
@@ -2195,27 +2229,17 @@ export const verbs = {
  * `NogginStore`-shaped object. Each method just forwards to the
  * matching `verbs.*(noggin, opts)` free function with `this` as the
  * noggin, so the resulting object satisfies the wider `Noggin`
- * interface.
+ * interface. Their second argument, `{ signal }`, can stop the change.
  *
  * Providers call this from their constructors. It's idempotent — the
  * methods are own-properties, so re-attaching is safe.
  */
 export function bindNogginVerbs(noggin) {
-  noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
-  noggin.move = (opts) => verbs.move(noggin, opts, noggin._verbCtx);
-  noggin.done = (opts) => verbs.done(noggin, opts, noggin._verbCtx);
-  noggin.edit = (opts) => verbs.edit(noggin, opts, noggin._verbCtx);
-  noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
-  noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
-  noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
-  noggin.restore = (opts) => verbs.restore(noggin, opts, noggin._verbCtx);
-  noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
-  noggin.setTitle = (opts) => verbs.setTitle(noggin, opts, noggin._verbCtx);
-  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts, noggin._verbCtx);
-  noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
-  noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
-  noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
-  noggin.setCollaboratorAppearance = (opts) => verbs.setCollaboratorAppearance(noggin, opts, noggin._verbCtx);
+  for (const verb of Object.keys(verbs)) {
+    if (verb === 'copy') continue; // It takes two noggins.
+    noggin[verb] = (opts, { signal } = {}) =>
+      verbs[verb](noggin, opts, signal ? { ...noggin._verbCtx, signal } : noggin._verbCtx);
+  }
   return noggin;
 }
 
@@ -2225,7 +2249,7 @@ export function bindNogginVerbs(noggin) {
  * transaction snapshots and diff.
  */
 async function runTransaction(noggin, ctx, plan) {
-  const tx = await noggin.transact(plan);
+  const tx = await noggin.transact(plan, { signal: ctx?.signal });
   if (ctx && typeof ctx.onTransaction === 'function') {
     try { ctx.onTransaction(tx); } catch { /* observer error doesn't fail committed verb */ }
   }
@@ -3742,11 +3766,11 @@ function createSharedHandle(underlying, entry, key) {
     resolvePath: (p) => underlying.resolvePath(p),
     tryResolvePath: (p) => underlying.tryResolvePath(p),
     describe: () => underlying.describe(),
-    transact(plan) {
+    transact(plan, options) {
       if (disposed) {
         return Promise.reject(new NogginError('noggin: handle disposed', { code: 'disposed', exitCode: 2 }));
       }
-      return underlying.transact(plan);
+      return underlying.transact(plan, options);
     },
     async dispose() {
       if (disposed) return;

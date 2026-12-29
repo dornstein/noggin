@@ -6920,7 +6920,7 @@ async function pause(file) {
   });
   if (turn) turn.waited = performance.now() - turn.began;
 }
-async function takeTurn(file, deadline) {
+async function takeTurn(file, deadline, signal) {
   const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0, free: 0 };
   turns.set(file, turn);
   const before = turn.last;
@@ -6929,8 +6929,9 @@ async function takeTurn(file, deadline) {
     leave = resolve;
   });
   turn.last = before.then(() => left);
-  if (!await isDoneBy(before, deadline)) {
+  if (!await isDoneBy(before, deadline, signal)) {
     leave();
+    signal?.throwIfAborted();
     return null;
   }
   const front = performance.now();
@@ -6950,12 +6951,19 @@ async function takeTurn(file, deadline) {
     leave();
   };
 }
-function isDoneBy(promise, deadline) {
+function isDoneBy(promise, deadline, signal) {
   let timer;
+  let stop;
   const late = new Promise((resolve) => {
-    timer = setTimeout(resolve, deadline - performance.now(), false);
+    stop = () => resolve(false);
+    timer = setTimeout(stop, Math.max(0, deadline - performance.now()));
+    signal?.addEventListener("abort", stop);
+    if (signal?.aborted) stop();
   });
-  return Promise.race([promise.then(() => true), late]).finally(() => clearTimeout(timer));
+  return Promise.race([promise.then(() => true), late]).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  });
 }
 function isBusy(error2) {
   const code = resultCode(error2);
@@ -7095,8 +7103,9 @@ function readerFor(real, { hadContents = false, missingIsNew = false, anyContent
     }
   };
 }
-async function readWhenSafe(reader, deadline) {
+async function readWhenSafe(reader, deadline, signal) {
   for (; ; ) {
+    signal?.throwIfAborted();
     try {
       const found = reader.attempt();
       if (found) return found;
@@ -7111,7 +7120,7 @@ async function readWhenSafe(reader, deadline) {
 function readFileSafely(file, opts = {}) {
   return readWhenSafe(createReader(file, opts), now() + (opts.timeoutMs ?? SAVE_TIMEOUT_MS));
 }
-async function takeLock(folder, deadline) {
+async function takeLock(folder, deadline, signal) {
   const file = path.join(folder, "lock.db");
   let deniedSince = null;
   for (; ; ) {
@@ -7127,6 +7136,7 @@ async function takeLock(folder, deadline) {
       while (id !== null && fileId(file) === id) {
         if (!tryLock(db)) {
           if (now() >= deadline) throw heldError(folder);
+          signal?.throwIfAborted();
           await pause(folder);
           continue;
         }
@@ -7145,6 +7155,7 @@ async function takeLock(folder, deadline) {
       }
     } catch (error2) {
       if (error2 instanceof SafeFileError) throw error2;
+      signal?.throwIfAborted();
       const folderWentAway = error2.code === "ENOENT" || isCantOpen(error2) && !fs.existsSync(folder);
       if (!folderWentAway && !isBusy(error2)) {
         deniedSince ??= now();
@@ -7188,18 +7199,19 @@ function heldError(folder) {
     return new SafeFileError("held", "Another process has had the file locked for too long.");
   }
 }
-async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onStep, ...readerOpts } = {}) {
+async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, signal, onStep, ...readerOpts } = {}) {
   const real = realFile(file);
   const folder = lockFolder(real);
   const reader = readerFor(real, readerOpts);
   let attempted = null;
+  const stopSignal = () => attempted ? void 0 : signal;
   await onStep?.(1);
   for (; ; ) {
-    const endTurn = await takeTurn(folder, deadline);
+    const endTurn = await takeTurn(folder, deadline, stopSignal());
     if (!endTurn) throw heldError(folder);
     let lock = null;
     try {
-      lock = await takeLock(folder, deadline);
+      lock = await takeLock(folder, deadline, stopSignal());
       await onStep?.(2);
       const saved = await saveWithLock(lock);
       if (saved) {
@@ -7216,8 +7228,9 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
   async function saveWithLock(lock) {
     let version2 = null;
     for (; ; ) {
-      const current = await readWhenSafe(reader, deadline);
+      const current = await readWhenSafe(reader, deadline, stopSignal());
       if (attempted && sameBytes(current.bytes, attempted.bytes)) return finish(attempted);
+      signal?.throwIfAborted();
       if (!version2 || !sameBytes(current.bytes, version2.madeFrom)) {
         await onStep?.(3);
         if (current.bytes) checkWritable(real);
@@ -7235,6 +7248,7 @@ async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onSt
         const why = attempted ? `Another program has the file open. (${attempted.error.message})` : "It took too long.";
         throw new SafeFileError("timeout", why);
       }
+      signal?.throwIfAborted();
       try {
         fs.renameSync(version2.path, real);
       } catch (error2) {
@@ -7778,10 +7792,10 @@ function createDocumentSettingsStore(backend) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       return readSetting(doc, def, key);
     },
-    async set(id, value, noggin) {
+    async set(id, value, noggin, opts) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       checkSettingValue(def, value);
-      const saved = backend.update((stored) => withSetting(stored, id, value, key));
+      const saved = backend.update((stored) => withSetting(stored, id, value, key), opts);
       replace(saved instanceof Promise ? await saved : saved);
     },
     onDidChange(listener) {
@@ -7850,19 +7864,20 @@ function openFileSettingsStore(opts = {}) {
   };
   const store = createDocumentSettingsStore({
     load: load2,
-    update(change) {
+    update(change, { signal } = {}) {
       const deadline = performance.now() + SAVE_TIMEOUT_MS;
       const saving = tail.then(async () => {
         try {
           const saved = await saveFile(file, (bytes) => {
             const value = change(parse3(bytes, file) ?? emptySettingsDocument());
             return { next: serializeSettingsDocument(value), value };
-          }, { deadline, hadContents, missingIsNew: true });
+          }, { deadline, hadContents, missingIsNew: true, signal });
           reader = null;
           stamp = saved.stamp;
           hadContents = true;
           return saved.value;
         } catch (error2) {
+          if (signal?.aborted && error2 === signal.reason) throw error2;
           throw settingsProblem(error2, file, "NOT saved. ");
         }
       });
@@ -19619,6 +19634,35 @@ function refusePromise(value, what) {
   });
   throw new NogginError(`a transact ${what} can't be a promise`, { code: "invalid-op", exitCode: 2 });
 }
+function createQueue() {
+  let last = Promise.resolve();
+  return {
+    run(task, signal) {
+      const before = last;
+      const result = (async () => {
+        await unlessAborted(before, signal);
+        return task();
+      })();
+      last = before.then(() => result).then(() => {
+      }, () => {
+      });
+      return result;
+    },
+    idle: () => last
+  };
+}
+function unlessAborted(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener("abort", stop);
+    if (signal.aborted) stop();
+    promise.then(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    });
+  });
+}
 var verbs = {
   add: verbAdd,
   move: verbMove,
@@ -19638,25 +19682,14 @@ var verbs = {
   setCollaboratorAppearance: verbSetCollaboratorAppearance
 };
 function bindNogginVerbs(noggin) {
-  noggin.add = (opts) => verbs.add(noggin, opts, noggin._verbCtx);
-  noggin.move = (opts) => verbs.move(noggin, opts, noggin._verbCtx);
-  noggin.done = (opts) => verbs.done(noggin, opts, noggin._verbCtx);
-  noggin.edit = (opts) => verbs.edit(noggin, opts, noggin._verbCtx);
-  noggin.show = (opts) => verbs.show(noggin, opts, noggin._verbCtx);
-  noggin.note = (opts) => verbs.note(noggin, opts, noggin._verbCtx);
-  noggin.delete = (opts) => verbs.delete(noggin, opts, noggin._verbCtx);
-  noggin.restore = (opts) => verbs.restore(noggin, opts, noggin._verbCtx);
-  noggin.link = (opts) => verbs.link(noggin, opts, noggin._verbCtx);
-  noggin.setTitle = (opts) => verbs.setTitle(noggin, opts, noggin._verbCtx);
-  noggin.setInstructions = (opts) => verbs.setInstructions(noggin, opts, noggin._verbCtx);
-  noggin.setSkill = (opts) => verbs.setSkill(noggin, opts, noggin._verbCtx);
-  noggin.deleteSkill = (opts) => verbs.deleteSkill(noggin, opts, noggin._verbCtx);
-  noggin.archiveCollaborator = (opts) => verbs.archiveCollaborator(noggin, opts, noggin._verbCtx);
-  noggin.setCollaboratorAppearance = (opts) => verbs.setCollaboratorAppearance(noggin, opts, noggin._verbCtx);
+  for (const verb of Object.keys(verbs)) {
+    if (verb === "copy") continue;
+    noggin[verb] = (opts, { signal } = {}) => verbs[verb](noggin, opts, signal ? { ...noggin._verbCtx, signal } : noggin._verbCtx);
+  }
   return noggin;
 }
 async function runTransaction(noggin, ctx, plan) {
-  const tx = await noggin.transact(plan);
+  const tx = await noggin.transact(plan, { signal: ctx?.signal });
   if (ctx && typeof ctx.onTransaction === "function") {
     try {
       ctx.onTransaction(tx);
@@ -20866,11 +20899,11 @@ function createSharedHandle(underlying, entry, key) {
     resolvePath: (p) => underlying.resolvePath(p),
     tryResolvePath: (p) => underlying.tryResolvePath(p),
     describe: () => underlying.describe(),
-    transact(plan) {
+    transact(plan, options) {
       if (disposed) {
         return Promise.reject(new NogginError("noggin: handle disposed", { code: "disposed", exitCode: 2 }));
       }
-      return underlying.transact(plan);
+      return underlying.transact(plan, options);
     },
     async dispose() {
       if (disposed) return;
@@ -23597,7 +23630,7 @@ var FileNoggin = class {
     this._lastErrorKey = null;
     this._reader = null;
     this._disposed = false;
-    this._tail = Promise.resolve();
+    this._queue = createQueue();
     this._watchOnInit = opts.watch === true;
     this._saveTimeoutMs = opts.lockTimeout || SAVE_TIMEOUT_MS;
     this._settleMs = opts.emptyFileWaitMs;
@@ -23667,12 +23700,12 @@ var FileNoggin = class {
     return this._describe;
   }
   // ── The single mutator ──────────────────────────────────────────────
-  transact(plan) {
+  transact(plan, { signal } = {}) {
     if (typeof plan !== "function") {
       return Promise.reject(new NogginError("transact requires a plan function", { code: "invalid-op", exitCode: 2 }));
     }
     const deadline = performance.now() + this._saveTimeoutMs;
-    return this._enqueue(async () => {
+    return this._queue.run(async () => {
       const prevHandleDoc = this._doc;
       const change = (bytes) => {
         let before;
@@ -23688,6 +23721,7 @@ var FileNoggin = class {
       try {
         saved = await saveFile(this.file, change, {
           deadline,
+          signal,
           hadContents: hasContents(prevHandleDoc),
           settleMs: this._settleMs
         });
@@ -23699,7 +23733,7 @@ var FileNoggin = class {
       this._reader = null;
       this._show(done.after);
       return done;
-    });
+    }, signal);
   }
   // ── Lifecycle ───────────────────────────────────────────────────────
   async dispose() {
@@ -23722,19 +23756,9 @@ var FileNoggin = class {
     }
     this._changeListeners.clear();
     this._errorListeners.clear();
-    try {
-      await this._tail;
-    } catch {
-    }
+    await this._queue.idle();
   }
   // ── Internals ───────────────────────────────────────────────────────
-  _enqueue(task) {
-    const prev = this._tail;
-    const next = prev.then(() => task());
-    this._tail = next.catch(() => {
-    });
-    return next;
-  }
   _fireChange(event) {
     for (const h of this._changeListeners) {
       try {
@@ -23806,7 +23830,7 @@ var FileNoggin = class {
     }
   }
   _maybeReload() {
-    return this._enqueue(() => {
+    return this._queue.run(() => {
       if (this._disposed) return;
       this._reader ??= createReader(this.file, { hadContents: hasContents(this._doc), settleMs: this._settleMs });
       const stamp = stampOrProblem(this.file);

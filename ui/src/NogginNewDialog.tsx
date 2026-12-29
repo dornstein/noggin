@@ -13,8 +13,11 @@ import {
 } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Icon } from './Icon';
+import { WorkButton } from './WorkIndicator';
 import { WorkspaceFolderIcon } from './WorkspaceFolderIcon';
 import { cn } from './cn';
+import { NEW_NOGGIN_SPOT } from './internal/nogginWork';
+import { clearFailed, startWork, useIsWaiting, type WorkOptions } from './work.js';
 import type { NogginBrowserEntry } from './NogginEmptyLauncher';
 import {
   normalizeWorkspacePath,
@@ -31,11 +34,11 @@ export interface NogginNewDialogProps {
   /** Auto-discovered noggins inside `workspacePath` (used to warn on filename collision). */
   readonly workspaceNoggins?: readonly NogginBrowserEntry[];
   /** Open the created noggin URI after creation. */
-  readonly onOpenLocation: (uri: string) => void | Promise<void>;
+  readonly onOpenLocation: (uri: string, opts: WorkOptions) => void | Promise<void>;
   /** Create a new noggin directly inside `workspacePath` (returns created canonical URI or null). */
-  readonly onCreateInWorkspace?: (opts: { title: string; filename: string }) => Promise<string | null>;
+  readonly onCreateInWorkspace?: (file: { title: string; filename: string }, opts: WorkOptions) => Promise<string | null>;
   /** Trigger native OS save dialog (`provider.create('file://')`). Returns created canonical URI or null. */
-  readonly onCreateChooseFolder?: (opts: { title: string; defaultFilename: string }) => Promise<string | null>;
+  readonly onCreateChooseFolder?: (file: { title: string; defaultFilename: string }, opts: WorkOptions) => Promise<string | null>;
 }
 
 /** @public New-noggin modal shared across hosts. */
@@ -51,18 +54,19 @@ export function NogginNewDialog({
   const ws = normalizeWorkspacePath(workspacePath);
   const hasWorkspaceCreate = Boolean(ws && onCreateInWorkspace);
   const [newTitle, setNewTitle] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const waiting = useIsWaiting(NEW_NOGGIN_SPOT);
 
   const newTitleRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setNewTitle('');
-    setBusy(false);
-    setError(null);
+    clearFailed(NEW_NOGGIN_SPOT);
     const t = window.setTimeout(() => { newTitleRef.current?.focus(); }, 0);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      clearFailed(NEW_NOGGIN_SPOT);
+    };
   }, [open]);
 
   const filename = slugifyNogginFilename(newTitle);
@@ -83,46 +87,31 @@ export function NogginNewDialog({
 
   const existsInWorkspace = hasWorkspaceCreate && existingRootFilenames.has(filename.toLowerCase());
 
-  const runCreateInWorkspace = async () => {
-    if (busy || !hasWorkspaceCreate || existsInWorkspace) return;
-    const title = newTitle.trim();
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await onCreateInWorkspace!({ title, filename });
-      if (created) {
-        await onOpenLocation(created);
-        onOpenChange(false);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+  const create = (name: string, make: (opts: WorkOptions) => Promise<string | null>) => {
+    if (waiting) return;
+    let created: string | null = null;
+    void startWork({ spot: NEW_NOGGIN_SPOT, name, doing: 'Creating the noggin' }, async (signal) => {
+      // Trying again after only opening it failed mustn't create it twice.
+      created ??= await make({ signal });
+      if (created) await onOpenLocation(created, { signal });
+      return created;
+    }).then((made) => { if (made) onOpenChange(false); });
   };
 
-  const runSaveElsewhere = async () => {
-    if (busy || !onCreateChooseFolder) return;
-    const title = newTitle.trim();
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await onCreateChooseFolder({ title, defaultFilename: filename });
-      if (created) {
-        await onOpenLocation(created);
-        onOpenChange(false);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+  const createInWorkspace = () => {
+    if (!hasWorkspaceCreate || existsInWorkspace) return;
+    create('workspace', (opts) => onCreateInWorkspace!({ title: newTitle.trim(), filename }, opts));
+  };
+
+  const saveElsewhere = () => {
+    if (!onCreateChooseFolder) return;
+    create('elsewhere', (opts) => onCreateChooseFolder({ title: newTitle.trim(), defaultFilename: filename }, opts));
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (hasWorkspaceCreate) void runCreateInWorkspace();
-    else void runSaveElsewhere();
+    if (hasWorkspaceCreate) createInWorkspace();
+    else saveElsewhere();
   };
 
   const sep = ws && (/^[A-Za-z]:/.test(ws) || ws.startsWith('\\\\')) ? '\\' : '/';
@@ -157,7 +146,6 @@ export function NogginNewDialog({
             </div>
 
             <div className="noggin-browser-new-body">
-              {error && <div className="noggin-browser-error" role="alert">{error}</div>}
               <label className="noggin-browser-field">
                 <span className="noggin-browser-field-label">Name</span>
                 <input
@@ -166,7 +154,10 @@ export function NogginNewDialog({
                   className="noggin-browser-input"
                   value={newTitle}
                   placeholder="e.g. Release prep"
-                  onChange={(e) => setNewTitle(e.currentTarget.value)}
+                  onChange={(e) => {
+                    setNewTitle(e.currentTarget.value);
+                    clearFailed(NEW_NOGGIN_SPOT);
+                  }}
                 />
               </label>
 
@@ -186,49 +177,54 @@ export function NogginNewDialog({
               {hasWorkspaceCreate ? (
                 <>
                   {onCreateChooseFolder ? (
-                    <button
-                      type="button"
+                    <WorkButton
+                      spot={NEW_NOGGIN_SPOT}
+                      name="elsewhere"
+                      icon={<Icon name="folder-opened" />}
                       className="noggin-browser-btn"
-                      disabled={busy}
-                      onClick={() => { void runSaveElsewhere(); }}
+                      onClick={saveElsewhere}
                     >
-                      <Icon name="folder-opened" /> Save elsewhere…
-                    </button>
+                      Save elsewhere…
+                    </WorkButton>
                   ) : (
                     <button
                       type="button"
                       className="noggin-browser-btn"
-                      onClick={() => { onOpenChange(false); setError(null); }}
+                      onClick={() => onOpenChange(false)}
                     >
                       Cancel
                     </button>
                   )}
-                  <button
-                    type="submit"
+                  <WorkButton
+                    spot={NEW_NOGGIN_SPOT}
+                    name="workspace"
+                    icon={<WorkspaceFolderIcon size={13} />}
                     className="noggin-browser-btn primary"
-                    disabled={busy || existsInWorkspace}
+                    disabled={existsInWorkspace}
+                    onClick={createInWorkspace}
                   >
-                    <WorkspaceFolderIcon size={13} />
-                    <span>{busy ? 'Creating…' : 'Create in workspace'}</span>
-                  </button>
+                    Create in workspace
+                  </WorkButton>
                 </>
               ) : (
                 <>
                   <button
                     type="button"
                     className="noggin-browser-btn"
-                    onClick={() => { onOpenChange(false); setError(null); }}
+                    onClick={() => onOpenChange(false)}
                   >
                     Cancel
                   </button>
-                  <button
-                    type="submit"
+                  <WorkButton
+                    spot={NEW_NOGGIN_SPOT}
+                    name="elsewhere"
+                    icon={<Icon name="folder-opened" />}
                     className="noggin-browser-btn primary"
-                    disabled={busy || !onCreateChooseFolder}
+                    disabled={!onCreateChooseFolder}
+                    onClick={saveElsewhere}
                   >
-                    <Icon name="folder-opened" />
-                    <span>{busy ? 'Creating…' : 'Choose folder…'}</span>
-                  </button>
+                    Choose folder…
+                  </WorkButton>
                 </>
               )}
             </div>

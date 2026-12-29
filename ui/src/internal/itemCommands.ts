@@ -13,7 +13,6 @@ import type {
 import { projectTree, findByPath, itemFor, waitsOn } from '../treeOps.js';
 import { copyText } from './clipboard.js';
 import { buildSkillMenuEntries, filterItemSkills } from './skillMenu.js';
-import { startItemSession } from './startingSessions.js';
 import { VIEW_OPTIONS, type TreeView } from './treeViews.js';
 
 /** True when mutations against `actions` are disallowed. */
@@ -75,10 +74,14 @@ export interface BuildItemCommandsOptions {
   readonly contextCommands?: readonly ItemContextCommand[];
   /** Skills available on this noggin; `item` and `both` skills appear under "Run skill" when `onRunSkill` is provided. */
   readonly itemSkills?: readonly NogginSkillOption[];
-  /** Invoked when the user triggers an item-scoped skill from this item's menu. */
+  /** Invoked when the user triggers an item-scoped skill from this item's menu. Goes through `startWork` like {@link onStartNewSession}, under any name. */
   readonly onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  /** Invoked when the user starts a new independent top-level session for this item. The item's cards show it as busy until the promise settles. */
-  readonly onStartNewSession?: (target: NogginSkillItemTarget) => void | Promise<void>;
+  /**
+   * Invoked when the user starts a new independent top-level session for this
+   * item. Do it with `startWork`, on the item's spot and named
+   * {@link SESSION_WORK}, so every row and card for the item shows it.
+   */
+  readonly onStartNewSession?: (target: NogginSkillItemTarget) => void;
   /** Invoked after any menu item's `onClick` fires (e.g. closing an imperative host menu). */
   readonly onAfterMenuClick?: () => void;
   /** Invoked immediately before any menu item's `onClick` fires (e.g. recording the acting row id). */
@@ -101,8 +104,6 @@ export interface ItemCommands {
   readonly menuEntries: readonly TreeContextMenuEntry[];
   /** Item-scoped skills, when any can run on this item. */
   readonly skillMenu?: ItemSkillMenu;
-  /** Starts a new session for the item; settles once it's created. */
-  readonly startNewSession?: () => Promise<void>;
 }
 
 export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands {
@@ -248,12 +249,9 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
   const runnableSkills = opts.onRunSkill ? filterItemSkills(opts.itemSkills, node) : [];
   const skillTarget: NogginSkillItemTarget = { key: itemKey, path: node.path, title: node.title };
   const { onStartNewSession } = opts;
-  const startNewSession = onStartNewSession
-    ? () => startItemSession(skillTarget, onStartNewSession)
-    : undefined;
-  if (startNewSession) {
+  if (onStartNewSession) {
     topMenuEntries.push(
-      entry('start-new-session', 'Start new session', 'window', {}, wrapMenu(() => { void startNewSession(); })),
+      entry('start-new-session', 'Start new session', 'window', {}, wrapMenu(() => { onStartNewSession(skillTarget); })),
     );
   }
   const skillMenu: ItemSkillMenu | undefined = runnableSkills.length > 0 && opts.onRunSkill
@@ -394,7 +392,7 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         { shortcut: 'Delete', danger: true, disabled: readOnly }, wrapMenu(() => { void actions.delete(key, hasKids); })),
   ];
 
-  return { node, menuEntries, skillMenu, startNewSession };
+  return { node, menuEntries, skillMenu };
 }
 
 function entry(

@@ -29,6 +29,8 @@ import type {
 } from '../types';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
+import { WorkIndicator } from '../WorkIndicator';
+import { itemSpot } from '../work.js';
 import {
   collaboratorDisplayName,
   collaboratorOf,
@@ -38,7 +40,7 @@ import { useCollaboratorPresence } from '../collaboratorPresence';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
-import { PhantomChildInput, commitQuickAdd } from './QuickAddPill';
+import { PhantomChildInput } from './QuickAddPill';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import { TimelineChangeMark } from './TimelineChangeMark';
@@ -355,13 +357,15 @@ export function NogginPulse({
                           >
                             <div className="noggin-pulse-row-layout">
                               <span className="noggin-pulse-leading">
-                                <span
-                                  className="noggin-pulse-mark"
-                                  title={markTitle}
-                                  aria-label={item.primary.verbLabel}
-                                >
-                                  <TimelineChangeMark kind={item.primary.kind} />
-                                </span>
+                                <WorkIndicator spots={[itemSpot(item.itemKey)]} tabIndex={-1} className="noggin-pulse-mark">
+                                  <span
+                                    className="noggin-pulse-mark"
+                                    title={markTitle}
+                                    aria-label={item.primary.verbLabel}
+                                  >
+                                    <TimelineChangeMark kind={item.primary.kind} />
+                                  </span>
+                                </WorkIndicator>
                                 {label && (
                                   <span className={cn('row-label', `row-label-${show}`)}>
                                     {label}
@@ -449,7 +453,7 @@ export function NogginPulse({
                               <div className="noggin-phantom-pulse-row">
                                 <PhantomChildInput
                                   parentKey={item.itemKey}
-                                  onCommit={(opts) => commitQuickAdd(actions, opts)}
+                                  onCommit={actions.quickAdd}
                                   onCancel={() => setPhantomChild(null)}
                                 />
                               </div>

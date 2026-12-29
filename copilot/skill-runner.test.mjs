@@ -4,9 +4,9 @@ import {
   buildItemSessionTitle,
   buildNewSessionTitle,
   createSkillRunner,
-  isNewSessionUnavailableError,
   stripOutlinePathPrefix,
 } from './skill-runner.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const SAMPLE_SKILL = {
   name: 'plan',
@@ -29,20 +29,13 @@ describe('skill-runner helpers', () => {
     const long = 'Show the notification history in the collaborator panel';
     expect(buildItemSessionTitle({ itemTitle: long })).toBe(long);
   });
-
-  it('recognizes unavailable session-creation errors', () => {
-    expect(isNewSessionUnavailableError({ code: -32601, message: 'Method not found' })).toBe(true);
-    expect(isNewSessionUnavailableError(new Error('Unknown tool create_session'))).toBe(true);
-    expect(isNewSessionUnavailableError(new Error('This session management tool is disabled'))).toBe(true);
-    expect(isNewSessionUnavailableError(new Error('network timeout'))).toBe(false);
-  });
 });
 
 describe('createSkillRunner', () => {
   it('runs in current session via session.send', async () => {
     const send = vi.fn(async () => {});
     const runner = createSkillRunner({
-      getSession: async () => ({ send }),
+      ...bridgesOver({ send }),
     });
 
     const result = await runner.runSkill({
@@ -65,7 +58,7 @@ describe('createSkillRunner', () => {
     }));
     const send = vi.fn(async () => {});
     const runner = createSkillRunner({
-      getSession: async () => ({ send, rpc: { tools: { execute } } }),
+      ...bridgesOver({ send, rpc: { tools: { execute } } }),
       openNoggin: async () => ({ findByKey: () => ({ title: 'Skills UX' }) }),
     });
     runner.setHostCreateSessionAvailable(true);
@@ -107,7 +100,7 @@ describe('createSkillRunner', () => {
       textResultForLlm: JSON.stringify({ openLink: 'agent-host-session://s1?chat=c2' }),
     }));
     const runner = createSkillRunner({
-      getSession: async () => ({ send: vi.fn(), rpc: { tools: { execute } } }),
+      ...bridgesOver({ send: vi.fn(), rpc: { tools: { execute } } }),
       openNoggin: async () => ({ findByKey: () => ({ title: itemTitle }) }),
     });
     runner.setHostCreateSessionAvailable(true);
@@ -130,7 +123,7 @@ describe('createSkillRunner', () => {
       textResultForLlm: JSON.stringify({ session: 'ahp-session:/top-2', openLink: 'agent-host-session://top-2' }),
     }));
     const runner = createSkillRunner({
-      getSession: async () => ({ send: vi.fn(), rpc: { tools: { execute } } }),
+      ...bridgesOver({ send: vi.fn(), rpc: { tools: { execute } } }),
       getProjectPath: () => 'C:\\repos\\noggin',
       getWorkspacePath: async () => 'C:\\repos\\noggin-wt',
     });
@@ -164,7 +157,7 @@ describe('createSkillRunner', () => {
     const configure = vi.fn(async () => ({ enabled: true, create: true }));
     const create = vi.fn(async () => ({ sessionId: 'sdk-sess-9' }));
     const runner = createSkillRunner({
-      getSession: async () => ({
+      ...bridgesOver({
         send: vi.fn(),
         rpc: { management: { configure, create } },
       }),
@@ -196,7 +189,7 @@ describe('createSkillRunner', () => {
   it('falls back cleanly to current session when nested session creation is unavailable', async () => {
     const send = vi.fn(async () => {});
     const runner = createSkillRunner({
-      getSession: async () => ({ send }),
+      ...bridgesOver({ send }),
     });
 
     const nestedFallback = await runner.runSkill({

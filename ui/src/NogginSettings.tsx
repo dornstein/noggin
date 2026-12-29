@@ -6,7 +6,15 @@ import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { NogginSection, useMemorySectionState } from './NogginSection';
 import { displayLocationLabel } from './nogginStackStore';
-import { useSetting } from './settings';
+import { SETTINGS_SPOT, settingWork, useSavedSetting, useSetting } from './settings';
+import { WorkButton, WorkIndicator } from './WorkIndicator';
+import { nogginSpot, type WorkOptions } from './work.js';
+import { useViewSource } from './internal/nogginWork';
+import {
+  nogginInstructionsWork,
+  useInstructionsEditor,
+  type InstructionsLayer,
+} from './internal/useInstructionsEditor';
 
 const THEME_OPTIONS = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const;
 
@@ -69,7 +77,7 @@ export function NogginSettings({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const [userInstructions, setUserInstructions] = useSetting('agent.instructions');
+  const [userInstructions, saveUserInstructions] = useSavedSetting('agent.instructions');
   const [displayOpen, setDisplayOpen] = useMemorySectionState('settings:global:display', true);
   const [skillsOpen, setSkillsOpen] = useMemorySectionState('settings:global:skills', true);
   const [agentOpen, setAgentOpen] = useMemorySectionState('settings:global:agent', true);
@@ -239,8 +247,9 @@ export function NogginSettings({
               >
                 <InstructionsField
                   placeholder="How agents should keep all your noggins up to date…"
+                  work={{ spot: SETTINGS_SPOT, name: settingWork('agent.instructions') }}
                   saved={userInstructions}
-                  save={(text) => setUserInstructions(text)}
+                  save={saveUserInstructions}
                 />
               </NogginSection>
             )}
@@ -276,8 +285,8 @@ export function NogginSettings({
 export interface NogginInstructionsDialogProps {
   /** The open noggin whose per-noggin agent instructions are edited. */
   noggin: Noggin | null;
-  /** Show the noggin's source, given its `sourceUri`. */
-  onViewSource?: (sourceUri: string) => void | Promise<void>;
+  /** Show the noggin's source, given its `sourceUri`. The link shows that it's waiting, or that it failed. */
+  onViewSource?: (sourceUri: string, opts: WorkOptions) => Promise<unknown>;
   /** Optional trigger button that opens this dialog. Omit when controlling `open` externally. */
   trigger?: ReactElement;
   /** Controlled open state (when omitted, managed internally by `trigger`). */
@@ -301,6 +310,7 @@ export function NogginInstructionsDialog({
     onOpenChange?.(next);
   };
   const sourceUri = noggin?.sourceUri;
+  const viewSource = useViewSource(onViewSource);
   const [docInstructions, setDocInstructions] = useState(() => noggin?.instructions ?? '');
 
   useEffect(() => {
@@ -344,15 +354,15 @@ export function NogginInstructionsDialog({
             {sourceUri && onViewSource ? (
               <>
                 {' '}Stored in{' '}
-                <button
-                  type="button"
+                <WorkButton
+                  spot={nogginSpot(sourceUri, 'source')}
                   className="noggin-settings-file-link"
                   title="View source"
-                  onClick={() => { void onViewSource(sourceUri); }}
+                  icon={<Icon name="go-to-file" />}
+                  onClick={() => { void viewSource(sourceUri); }}
                 >
                   <span>{displayLocationLabel(sourceUri)}</span>
-                  <Icon name="go-to-file" />
-                </button>
+                </WorkButton>
                 .
               </>
             ) : null}
@@ -361,9 +371,10 @@ export function NogginInstructionsDialog({
             {noggin && (
               <InstructionsField
                 placeholder="How agents should keep this noggin up to date…"
+                work={nogginInstructionsWork(noggin.location ?? '')}
                 saved={docInstructions}
                 readOnly={noggin.readOnly === true}
-                save={async (text) => { await noggin.setInstructions({ text }); }}
+                save={(text, opts) => noggin.setInstructions({ text }, opts)}
               />
             )}
           </div>
@@ -420,54 +431,18 @@ function SettingsSearchField({
   );
 }
 
-type SaveStatus = { kind: 'saved' } | { kind: 'error'; message: string } | null;
-
-function InstructionsField({ placeholder, saved, save, readOnly = false, autoFocus = false }: {
+function InstructionsField({ placeholder, readOnly = false, ...layer }: InstructionsLayer & {
   placeholder: string;
-  saved: string;
-  save: (text: string) => void | Promise<void>;
   readOnly?: boolean;
-  autoFocus?: boolean;
 }) {
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  const lastSaved = useRef(saved);
-  const [rev, setRev] = useState(0);
-  useEffect(() => {
-    if (saved !== lastSaved.current) {
-      lastSaved.current = saved;
-      setRev((r) => r + 1);
-    }
-  }, [saved]);
-
-  const [status, setStatus] = useState<SaveStatus>(null);
-  useEffect(() => {
-    if (status?.kind !== 'saved') return;
-    const t = setTimeout(() => setStatus(null), 2000);
-    return () => clearTimeout(t);
-  }, [status]);
-
-  const onSubmit = async (text: string) => {
-    if (readOnly) return;
-    lastSaved.current = text;
-    setStatus(null);
-    try {
-      await saveRef.current(text);
-      setStatus({ kind: 'saved' });
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    }
-  };
-
+  const { justSaved, editorKey, editorProps } = useInstructionsEditor(layer);
+  const { saved } = layer;
   return (
     <div className="noggin-settings-field">
-      {status?.kind === 'saved' && (
+      {justSaved && (
         <div className="noggin-instructions-status" role="status">
           <Icon name="check" /> Saved
         </div>
-      )}
-      {status?.kind === 'error' && (
-        <div className="noggin-instructions-error" role="alert">{status.message}</div>
       )}
       {readOnly ? (
         <p className="noggin-settings-help">
@@ -475,22 +450,19 @@ function InstructionsField({ placeholder, saved, save, readOnly = false, autoFoc
         </p>
       ) : (
         <NogginNoteEditor
-          key={rev}
-          initialValue={saved}
+          key={editorKey}
+          {...editorProps}
           placeholder={placeholder}
-          onSubmit={(text) => { void onSubmit(text); }}
-          submitLabel="Save"
-          submitIcon="save"
-          allowEmpty
-          autoFocus={autoFocus && rev === 0}
+          autoFocus={false}
         />
       )}
     </div>
   );
 }
 
-function SettingError({ error }: { error: string | null }) {
-  return error ? <div className="noggin-settings-error" role="alert">Not saved: {error}</div> : null;
+/** Shows beside a setting's name that saving it is slow, or that it failed. */
+function SavingSetting({ id, noggin }: { id: SettingId; noggin?: string }) {
+  return <WorkIndicator spots={[SETTINGS_SPOT]} name={settingWork(id, noggin)} />;
 }
 
 function BooleanSetting({ id, noggin, label, description }: {
@@ -499,7 +471,7 @@ function BooleanSetting({ id, noggin, label, description }: {
   label: string;
   description?: string;
 }) {
-  const [value, setValue, error] = useSetting(id, noggin);
+  const [value, setValue] = useSetting(id, noggin);
   const descriptionId = useId();
   return (
     <div className="noggin-settings-field">
@@ -511,9 +483,9 @@ function BooleanSetting({ id, noggin, label, description }: {
           onChange={(event) => setValue(event.currentTarget.checked)}
         />
         <span>{label}</span>
+        <SavingSetting id={id} noggin={noggin} />
       </label>
       {description && <p id={descriptionId} className="noggin-settings-help">{description}</p>}
-      <SettingError error={error} />
     </div>
   );
 }
@@ -525,7 +497,7 @@ function ChoiceSetting({ id, noggin, label, description, options }: {
   description?: string;
   options: readonly (readonly [string, string])[];
 }) {
-  const [value, setValue, error] = useSetting(id, noggin);
+  const [value, setValue] = useSetting(id, noggin);
   const shown = value;
   const controlId = useId();
   const descriptionId = useId();
@@ -541,9 +513,9 @@ function ChoiceSetting({ id, noggin, label, description, options }: {
         >
           {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>
+        <SavingSetting id={id} noggin={noggin} />
       </div>
       {description && <p id={descriptionId} className="noggin-settings-help">{description}</p>}
-      <SettingError error={error} />
     </div>
   );
 }

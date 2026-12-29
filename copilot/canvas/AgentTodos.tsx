@@ -2,32 +2,14 @@
 // that the model keeps with its `sql` tool — shown read-only below the
 // noggin. Kept apart from the noggin tree: these are the model's
 // short-lived working steps for one chat session, not noggin items. They
-// share only the state glyphs. Fed by the canvas server's `todos/events`
-// stream (see ../agent-todos.mjs).
+// share only the state glyphs. See ../agent-todos.mjs for where they come from.
 
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 
 import { Splitter, StateGlyph, STATE_NAME, cn, useSetting, type ItemState } from '@noggin/ui';
 
 import { Pane } from './Pane';
-
-interface AgentTodo {
-  id?: string;
-  title?: string;
-  description?: string;
-  status?: string;
-  createdAt?: string;
-}
-
-interface AgentTodoDependency {
-  todoId: string;
-  dependsOn: string;
-}
-
-type Snapshot =
-  | { todos: AgentTodo[]; dependencies: AgentTodoDependency[] }
-  | { error: string }
-  | { unsupported: true };
+import type { AgentTodo, AgentTodoDependency, AgentTodoSnapshot } from './panel-requests';
 
 // Shown with the noggin's item states: `blocked` is Paused, and the
 // runtime's `pending` splits into Ready and Waiting by whether every
@@ -54,22 +36,6 @@ interface Row {
   description?: string;
   shown: Shown;
   tooltip: string;
-}
-
-function useAgentTodos(enabled: boolean): Snapshot | null {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  useEffect(() => {
-    if (!enabled) {
-      setSnapshot(null);
-      return;
-    }
-    const source = new EventSource('todos/events');
-    source.onmessage = (event) => {
-      try { setSnapshot(JSON.parse(event.data) as Snapshot); } catch { /* skip a malformed frame */ }
-    };
-    return () => source.close();
-  }, [enabled]);
-  return snapshot;
 }
 
 function toRows(todos: AgentTodo[], dependencies: AgentTodoDependency[]): Row[] {
@@ -111,9 +77,7 @@ const DEFAULT_HEIGHT = 180;
 
 // Hidden entirely when the runtime has no todo API. Collapse and filters
 // are global settings, so they survive reloads.
-export function AgentTodosPanel(): ReactElement | null {
-  const [enabled] = useSetting('agentTodos.enabled');
-  const snapshot = useAgentTodos(enabled);
+export function AgentTodosPanel({ snapshot }: { snapshot: AgentTodoSnapshot | null }): ReactElement | null {
   const [open, setOpen] = useSetting('agentTodos.open');
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [hiddenSetting, setHiddenSetting] = useSetting('agentTodos.hiddenStatuses');
@@ -132,7 +96,7 @@ export function AgentTodosPanel(): ReactElement | null {
     setHiddenSetting(SHOWN_ORDER.filter((s) => next.has(s)));
   }
 
-  if (!enabled || (snapshot && 'unsupported' in snapshot)) return null;
+  if (snapshot && 'unsupported' in snapshot) return null;
 
   return (
     <>

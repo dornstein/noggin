@@ -48,7 +48,10 @@ import { Icon } from './Icon.js';
 import { cn } from './cn.js';
 import { DropdownActionsMenu } from './internal/TreeContextMenuView.js';
 import { copyText } from './internal/clipboard.js';
+import { OPEN_NOGGIN_SPOT } from './internal/nogginWork';
 import { applyListPrefs, completionStatusOf } from './applyListPrefs.js';
+import { WorkButton } from './WorkIndicator';
+import { startWork } from './work.js';
 import type {
   NogginListEntry,
   NogginListPrefs,
@@ -841,7 +844,12 @@ function AddMenu({
           label: picker.label,
           icon: picker.icon,
           hint: picker.hint,
-          onClick: () => { void picker.onSelect(); },
+          onClick: () => {
+            void startWork(
+              { spot: OPEN_NOGGIN_SPOT, name: `picker:${picker.id}`, doing: 'Opening a noggin' },
+              async (signal) => picker.onSelect(undefined, { signal }),
+            );
+          },
         });
       }
     });
@@ -862,15 +870,14 @@ function AddMenu({
       buildEntries={buildEntries}
       className="noggin-list-add-menu"
       trigger={(
-        <button
-          type="button"
+        <WorkButton
+          spot={OPEN_NOGGIN_SPOT}
+          icon={<Icon name="add" />}
           className="iconbtn noggin-list-iconbtn"
           title="Add a noggin"
           aria-label="Add a noggin"
           aria-haspopup="menu"
-        >
-          <Icon name="add" />
-        </button>
+        />
       )}
     />
   );

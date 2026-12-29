@@ -20,6 +20,7 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import { NogginDetails, NogginDetailsDialog } from '../NogginDetails';
 import { detailsItemAt, projectTree } from '../treeOps';
 import type { NogginDetailsItem } from '../types';
+import { itemSpot, SESSION_WORK, startWork } from '../work';
 import { openItemActions } from './helpers/itemActions';
 import { mockActions } from './helpers/mockActions';
 
@@ -80,58 +81,30 @@ describe('<NogginDetails> header', () => {
     }
   });
 
-  it('shows New session as busy until the session is created, without starting a second one', async () => {
+  it('shows a session starting on the item, without starting a second one', async () => {
     const noggin = await openMemoryNoggin();
     try {
       const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
       let created!: () => void;
-      const onStartNewSession = vi.fn(() => new Promise<void>((resolve) => { created = resolve; }));
+      const start = vi.fn(() => new Promise<void>((resolve) => { created = resolve; }));
       const user = userEvent.setup();
       render(
         <NogginDetails
           item={detailsItemAt(noggin, projectTree(noggin), a)}
           actions={mockActions({ noggin })}
-          onStartNewSession={onStartNewSession}
+          onStartNewSession={(target) => {
+            void startWork({ spot: itemSpot(target.key), name: SESSION_WORK, doing: 'Starting a session' }, start);
+          }}
         />,
       );
-      const all = openItemActions();
-      await user.click(all.getByRole('button', { name: 'Start new session' }));
-      const busy = all.getByRole('button', { name: 'Starting new session…' });
-      expect(busy).toHaveAttribute('aria-busy', 'true');
-      await user.click(busy);
-      expect(onStartNewSession).toHaveBeenCalledTimes(1);
+      await user.click(openItemActions().getByRole('button', { name: 'Start new session' }));
+      expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull();
+      expect(await screen.findByRole('button', { name: 'Starting a session…' })).toBeInTheDocument();
+      expect(openItemActions().getByRole('button', { name: 'Start new session' })).toBeDisabled();
 
       created();
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull());
-      expect(openItemActions().getByRole('button', { name: 'Start new session' })).not.toHaveAttribute('aria-busy');
-    } finally {
-      await noggin.dispose();
-    }
-  });
-
-  it('keeps a right-click card open until its new session is created', async () => {
-    const noggin = await openMemoryNoggin();
-    try {
-      const a = (await noggin.add({ by: 'user', title: 'Alpha' })).targetKey!;
-      const b = (await noggin.add({ by: 'user', title: 'Beta' })).targetKey!;
-      await noggin.edit({ by: 'user', key: a, addPrerequisites: [b] });
-      let created!: () => void;
-      const user = userEvent.setup();
-      render(
-        <NogginDetails
-          item={detailsItemAt(noggin, projectTree(noggin), a)}
-          actions={mockActions({ noggin })}
-          onStartNewSession={() => new Promise<void>((resolve) => { created = resolve; })}
-        />,
-      );
-      fireEvent.contextMenu(within(screen.getByRole('region', { name: 'Prerequisites' })).getByRole('listitem'));
-      const card = await screen.findByRole('dialog', { name: 'Item actions' });
-      const all = within(within(card).getByRole('group', { name: 'All actions' }));
-      await user.click(all.getByRole('button', { name: 'Start new session' }));
-      expect(all.getByRole('button', { name: 'Starting new session…' })).toBeInTheDocument();
-
-      created();
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Item actions' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Starting a session…' })).toBeNull());
+      expect(start).toHaveBeenCalledTimes(1);
     } finally {
       await noggin.dispose();
     }

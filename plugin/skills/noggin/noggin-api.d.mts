@@ -623,34 +623,36 @@ export interface Noggin {
   tryResolvePath(p: ItemPath): Entry | null;
 
   // ── Bound verb methods ─────────────────────────────────────────────
+  // Each one that changes something can be stopped. See CancelOptions.
+
   /** Create one or more items (optionally nested subtrees): at the end of the top level, or at `placement`. */
-  add(opts: AddOptions): Promise<AddResult>;
+  add(opts: AddOptions, cancel?: CancelOptions): Promise<AddResult>;
   /** Relocate an item under a new parent / among siblings. */
-  move(opts: MoveOptions): Promise<CurrentTreeView>;
+  move(opts: MoveOptions, cancel?: CancelOptions): Promise<CurrentTreeView>;
   /** Mark the target done (appends a close note). Idempotent. */
-  done(opts: DoneOptions): Promise<CurrentTreeView>;
+  done(opts: DoneOptions, cancel?: CancelOptions): Promise<CurrentTreeView>;
   /** Idempotent mutation of an item's status, pause, title, and/or prerequisites. */
-  edit(opts: EditOptions): Promise<CurrentTreeView>;
+  edit(opts: EditOptions, cancel?: CancelOptions): Promise<CurrentTreeView>;
   /** With a path, render that item in context (spine + peers + first-level children); without one, the whole tree. */
   show(opts?: ShowOptions): Promise<CurrentTreeView>;
   /** Append a timestamped note to an item. */
-  note(opts: NoteOptions): Promise<CurrentTreeView>;
+  note(opts: NoteOptions, cancel?: CancelOptions): Promise<CurrentTreeView>;
   /** Remove an item (and optionally its subtree), or remove a link. */
-  delete(opts: DeleteOptions): Promise<DeleteResult>;
-  restore(opts: RestoreOptions): Promise<RestoreResult>;
+  delete(opts: DeleteOptions, cancel?: CancelOptions): Promise<DeleteResult>;
+  restore(opts: RestoreOptions, cancel?: CancelOptions): Promise<RestoreResult>;
   /** Show an existing item in a second place (a {@link Link}). */
-  link(opts: LinkOptions): Promise<CurrentTreeView>;
+  link(opts: LinkOptions, cancel?: CancelOptions): Promise<CurrentTreeView>;
   /** Replace the noggin's instructions, or append a paragraph to them. */
-  setTitle(opts: TitleOptions): Promise<TitleResult>;
-  setInstructions(opts: InstructionsOptions): Promise<InstructionsResult>;
+  setTitle(opts: TitleOptions, cancel?: CancelOptions): Promise<TitleResult>;
+  setInstructions(opts: InstructionsOptions, cancel?: CancelOptions): Promise<InstructionsResult>;
   /** Create, update, or rename a custom skill stored on this noggin. */
-  setSkill(opts: SetSkillOptions): Promise<SetSkillResult>;
+  setSkill(opts: SetSkillOptions, cancel?: CancelOptions): Promise<SetSkillResult>;
   /** Delete a custom skill stored on this noggin by name. */
-  deleteSkill(opts: DeleteSkillOptions): Promise<DeleteSkillResult>;
+  deleteSkill(opts: DeleteSkillOptions, cancel?: CancelOptions): Promise<DeleteSkillResult>;
   /** Archive (`archived: true`, default) or restore (`archived: false`) a collaborator record. */
-  archiveCollaborator(opts: ArchiveCollaboratorOptions): Promise<ArchiveCollaboratorResult>;
+  archiveCollaborator(opts: ArchiveCollaboratorOptions, cancel?: CancelOptions): Promise<ArchiveCollaboratorResult>;
   /** Customize or reset a collaborator's palette color and/or semantic icon. */
-  setCollaboratorAppearance(opts: SetCollaboratorAppearanceOptions): Promise<SetCollaboratorAppearanceResult>;
+  setCollaboratorAppearance(opts: SetCollaboratorAppearanceOptions, cancel?: CancelOptions): Promise<SetCollaboratorAppearanceResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -741,8 +743,12 @@ export interface NogginStore extends Noggin {
    * - If `plan`, its `ops`, or its `result` fails, nothing is saved.
    * - If saving itself fails, nothing was saved, unless the provider can't be
    *   sure. Then its message says so.
+   * - It can be stopped until it's saved. See {@link CancelOptions}.
    */
-  transact<R = void>(plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>): Promise<TransactionResult<R>>;
+  transact<R = void>(
+    plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>,
+    cancel?: CancelOptions,
+  ): Promise<TransactionResult<R>>;
   /** Resolve a path, throwing `NogginError('path-not-found')` on miss. */
   resolvePath(p: ItemPath): Entry;
 }
@@ -856,10 +862,36 @@ export function runTransactionPlan<R = void>(
   plan: (doc: Readonly<NogginDocument>) => TransactionPlan<R>,
 ): TransactionResult<R>;
 
+/**
+ * @public
+ * Runs tasks one at a time, in order: what a {@link NogginStore} needs to make
+ * its `transact` calls wait for each other. A task whose `signal` is aborted
+ * while it's still waiting never runs, and doesn't hold up the ones after it.
+ */
+export function createQueue(): {
+  run<T>(task: () => T | Promise<T>, signal?: AbortSignal): Promise<T>;
+  /** Resolves when nothing's left. */
+  idle(): Promise<void>;
+};
+
 // ── Verbs ───────────────────────────────────────────────────────────────────
 
-/** @public Optional context for verbs that stamp timestamps or observe transactions. */
-export interface VerbContext {
+/**
+ * @public
+ * How to stop a change that's still being made, for example because another
+ * process is saving the same file.
+ *
+ * Aborting `signal` either stops the change completely or comes too late, and
+ * never leaves it half done. If it's stopped, nothing was saved, and the call
+ * rejects with the signal's `reason`. If it was already saved, the call resolves
+ * as usual.
+ */
+export interface CancelOptions {
+  signal?: AbortSignal;
+}
+
+/** @public Optional context for a verb: stopping it, and observing or fixing what it does. */
+export interface VerbContext extends CancelOptions {
   /** Determinism seam: fixed clock for reproducible timestamps in
    *  tests. A `Date` (fixed) or `() => Date` (advancing). Defaults to
    *  the wall clock. */
@@ -1234,8 +1266,8 @@ export interface Verbs {
   /** Remove an item (and optionally its subtree), or remove a link.
    *  Deleting an item also removes every link to it or to anything
    *  under it. */
-  delete(noggin: NogginStore, opts: DeleteOptions): Promise<DeleteResult>;
-  restore(noggin: NogginStore, opts: RestoreOptions): Promise<RestoreResult>;
+  delete(noggin: NogginStore, opts: DeleteOptions, ctx?: VerbContext): Promise<DeleteResult>;
+  restore(noggin: NogginStore, opts: RestoreOptions, ctx?: VerbContext): Promise<RestoreResult>;
   /**
    * Place a {@link Link} to an existing item. Rejects with `cycle` if
    * the link would put an item inside itself (directly, or through

@@ -4,15 +4,9 @@
 // `window.nogginRpcIpc` (exposed by the preload script). Main runs the
 // server; we drive verbs across it.
 
-import { RpcClient } from '@noggin/rpc';
+import { createAppClient, RpcClient, type AppClient } from '@noggin/rpc';
 import { createElectronIpcRendererTransport } from '@noggin/rpc/transports/electron-ipc';
-import type { NogginRpcIpc } from '../../preload/index';
-
-declare global {
-  interface Window {
-    nogginRpcIpc?: NogginRpcIpc;
-  }
-}
+import type { DesktopRequests, DesktopUpdates } from './desktop-requests';
 
 let cached: RpcClient | null = null;
 
@@ -34,6 +28,11 @@ export function getRpcClient(): RpcClient {
   const transport = createElectronIpcRendererTransport(ipc, {});
   cached = new RpcClient(transport);
   return cached;
+}
+
+/** This app's own requests and updates, over the same connection. */
+export function getDesktopClient(): AppClient<DesktopRequests, DesktopUpdates> {
+  return createAppClient<DesktopRequests, DesktopUpdates>(getRpcClient());
 }
 
 /** Tear down the cached client. Only used by tests; production keeps

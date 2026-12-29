@@ -8,20 +8,30 @@ import * as Dialog from '@radix-ui/react-dialog';
 import type { Noggin } from '@noggin/engine';
 import type { LiveCollaboratorPresenceMap } from '../activity';
 import type { ConnectedSessionInfo } from '../collaboratorPresence';
-import { uiErrorMessage, type RenderableError } from '../errors';
+import { Icon } from '../Icon';
+import { collaboratorSpot, startWork, useIsWaiting, type WorkOptions, type WorkSpec } from '../work.js';
+import { useMayFinish } from '../WorkIndicator';
 
 export interface ArchiveAction {
   readonly label: 'Archive chat' | 'Archive session' | 'Archive collaborator';
   /** Why it can't be used right now. */
   readonly disabledReason?: string;
-  readonly run: () => Promise<void>;
+  /** Shows that it's waiting, or that it failed, in place of the collaborator's icon. */
+  readonly run: () => void;
 }
 
 export interface RestoreAction {
   readonly label: 'Restore' | 'Open chat';
   readonly disabledReason?: string;
-  readonly run: () => Promise<void>;
+  readonly run: () => void;
 }
+
+/** Archives or opens the chat behind a collaborator. */
+export type SessionHandler = (
+  collaboratorId: string,
+  noggin: Noggin,
+  opts: WorkOptions,
+) => Promise<void>;
 
 interface ArchiveSessionContextValue {
   readonly archiveActionFor: (noggin: Noggin, by: string) => ArchiveAction;
@@ -30,14 +40,24 @@ interface ArchiveSessionContextValue {
   readonly confirmWholeSession: () => Promise<boolean>;
 }
 
+const start = (
+  by: string,
+  spec: Omit<WorkSpec, 'spot' | 'name'>,
+  run: (signal: AbortSignal) => Promise<unknown>,
+) => { void startWork({ spot: collaboratorSpot(by), name: 'archive', ...spec }, run); };
+
 const archiveCollaboratorOnly = (noggin: Noggin, by: string): ArchiveAction => ({
   label: 'Archive collaborator',
-  run: async () => { await noggin.archiveCollaborator({ id: by }); },
+  run: () => start(by, { doing: 'Archiving collaborator', edit: true }, (signal) => (
+    noggin.archiveCollaborator({ id: by }, { signal })
+  )),
 });
 
 const restoreCollaboratorOnly = (noggin: Noggin, by: string): RestoreAction => ({
   label: 'Restore',
-  run: async () => { await noggin.archiveCollaborator({ id: by, archived: false }); },
+  run: () => start(by, { doing: 'Restoring collaborator', edit: true }, (signal) => (
+    noggin.archiveCollaborator({ id: by, archived: false }, { signal })
+  )),
 });
 
 const ArchiveSessionContext = createContext<ArchiveSessionContextValue>({
@@ -53,17 +73,45 @@ export function useArchiveSession(): ArchiveSessionContextValue {
   return useContext(ArchiveSessionContext);
 }
 
+/** A button that archives a collaborator, wherever one is offered. */
+export function ArchiveButton({ action, by, name, className, onArchive }: {
+  action: ArchiveAction;
+  by: string;
+  name: string;
+  className: string;
+  /** Called as it starts, to close what it's in. */
+  onArchive: () => void;
+}) {
+  const isWaiting = useIsWaiting(collaboratorSpot(by));
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={`Archive ${name}`}
+      title={action.disabledReason ?? action.label}
+      disabled={isWaiting || Boolean(action.disabledReason)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onArchive();
+        action.run();
+      }}
+    >
+      <Icon name="archive" />
+    </button>
+  );
+}
+
 export function ArchiveSessionProvider({
-  sessions, presence, onArchiveSession, onOpenSession, archiveDisabledReason, onError, children,
+  sessions, presence, onArchiveSession, onOpenSession, archiveDisabledReason, children,
 }: {
   sessions: ReadonlyMap<string, ConnectedSessionInfo>;
   presence: LiveCollaboratorPresenceMap;
-  onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
-  onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  onArchiveSession?: SessionHandler;
+  onOpenSession?: SessionHandler;
   archiveDisabledReason?: ArchiveDisabledReason;
-  onError?: (message: string) => void;
   children: ReactNode;
 }) {
+  const mayFinish = useMayFinish();
   const [confirming, setConfirming] = useState(false);
   const answerRef = useRef<((confirmed: boolean) => void) | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
@@ -82,27 +130,34 @@ export function ArchiveSessionProvider({
 
   const archiveActionFor = useCallback((noggin: Noggin, by: string): ArchiveAction => {
     const session = sessions.get(by);
-    const action = !onArchiveSession || !session || session.isArchived
+    const isWholeSession = session?.isMain !== false;
+    const action: ArchiveAction = !onArchiveSession || !session || session.isArchived
       ? archiveCollaboratorOnly(noggin, by)
       : {
-        label: session.isMain === false ? 'Archive chat' as const : 'Archive session' as const,
+        label: isWholeSession ? 'Archive session' : 'Archive chat',
         // Archiving doesn't stop its work, and may take the worktree away from under it.
         ...(presence.get(by)?.busy ? { disabledReason: 'It can be archived when it stops working' } : {}),
-        run: async () => {
-          if (session.isMain === false || await confirmWholeSession()) await onArchiveSession(by, noggin);
+        run: () => {
+          const archive = () => start(by, { doing: isWholeSession ? 'Archiving session' : 'Archiving chat', mayFinish }, (signal) => (
+            onArchiveSession(by, noggin, { signal })
+          ));
+          if (isWholeSession) void confirmWholeSession().then((isConfirmed) => { if (isConfirmed) archive(); });
+          else archive();
         },
       };
-    const disabledReason = archiveDisabledReason?.(by, 'archive') ?? action.disabledReason;
-    return { ...action, disabledReason, run: () => action.run().catch((error) => { onError?.(uiErrorMessage(error as RenderableError)); }) };
-  }, [sessions, presence, onArchiveSession, archiveDisabledReason, onError, confirmWholeSession]);
+    return { ...action, disabledReason: archiveDisabledReason?.(by, 'archive') ?? action.disabledReason };
+  }, [sessions, presence, onArchiveSession, archiveDisabledReason, mayFinish, confirmWholeSession]);
 
   const restoreActionFor = useCallback((noggin: Noggin, by: string): RestoreAction => ({
     ...(onOpenSession && sessions.get(by)?.isArchived
       // The user unarchives the chat in the app, and the collaborator follows.
-      ? { label: 'Open chat' as const, run: () => onOpenSession(by, noggin) }
+      ? {
+        label: 'Open chat' as const,
+        run: () => start(by, { doing: 'Opening chat', mayFinish }, (signal) => onOpenSession(by, noggin, { signal })),
+      }
       : restoreCollaboratorOnly(noggin, by)),
     disabledReason: archiveDisabledReason?.(by, 'restore'),
-  }), [sessions, onOpenSession, archiveDisabledReason]);
+  }), [sessions, onOpenSession, archiveDisabledReason, mayFinish]);
 
   const value = useMemo(
     () => ({ archiveActionFor, restoreActionFor, confirmWholeSession }),

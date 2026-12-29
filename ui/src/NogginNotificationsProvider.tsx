@@ -22,6 +22,7 @@ import {
 } from '@noggin/settings';
 
 import { createNogginActions } from './actions';
+import type { WorkOptions } from './work.js';
 import { CloseItemDialog } from './internal/CloseItemDialog';
 
 export type {
@@ -42,19 +43,26 @@ export type NogginNotificationActionRequest = {
   readonly allowRecentlyDismissed?: boolean;
 };
 
+/** Carries out what the user chose on a card. A card's button shows that it's waiting, or that it failed. */
+export type NogginNotificationActionHandler = (
+  request: NogginNotificationActionRequest,
+  opts: WorkOptions,
+) => void | Promise<{ warning?: string } | void>;
+
 export interface PendingNotificationCloseDialog {
   readonly noggin: Noggin;
-  readonly notification: NogginNotification;
-  readonly afterClose: 'dismiss' | 'archive_session';
+  readonly itemKey: string;
+  /** What the user chose to happen once the item is closed. */
+  readonly onClosed: () => void;
 }
 
 export interface NogginNotificationsContextValue {
   readonly notifications: readonly NogginNotification[];
-  readonly onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
+  readonly onAction?: NogginNotificationActionHandler;
   readonly canReply: boolean;
   readonly canArchiveSession: boolean;
   /** TEMPORARY (vscode#351856): see internal/RefusedReplyNotice.tsx. */
-  readonly onOpenChat?: (notification: NogginNotification) => Promise<void>;
+  readonly onOpenChat?: (notification: NogginNotification, opts: WorkOptions) => Promise<void>;
   readonly expandedIds: ReadonlySet<string>;
   readonly toggleExpanded: (id: string) => void;
   readonly setExpanded: (id: string, open: boolean) => void;
@@ -79,13 +87,13 @@ export interface NogginNotificationsProviderProps {
   /** Active notifications across one or more noggins (filtered by URI per view). */
   notifications?: readonly NogginNotification[];
   /** Host handler executing choice/reply/dismiss actions. */
-  onAction?: (request: NogginNotificationActionRequest) => void | Promise<{ warning?: string } | void>;
+  onAction?: NogginNotificationActionHandler;
   /** Whether this host can deliver live replies back to originating sessions. */
   canReply?: boolean;
   /** Whether this host can archive the chats notifications come from. */
   canArchiveSession?: boolean;
   /** TEMPORARY (vscode#351856): shows the chat a notification is from, to answer it there. */
-  onOpenChat?: (notification: NogginNotification) => Promise<void>;
+  onOpenChat?: (notification: NogginNotification, opts: WorkOptions) => Promise<void>;
   children: ReactNode;
 }
 
@@ -134,23 +142,6 @@ export function NogginNotificationsProvider({
     [pendingClose],
   );
 
-  const handleCloseCompleted = useCallback(() => {
-    if (!pendingClose || !onAction) return;
-    const { notification, afterClose } = pendingClose;
-    if (afterClose === 'archive_session') {
-      void Promise.resolve(onAction({
-        notification,
-        action: 'archive_session',
-        allowRecentlyDismissed: true,
-      })).catch(() => {});
-    } else {
-      void Promise.resolve(onAction({
-        notification,
-        action: 'dismiss',
-      })).catch(() => {});
-    }
-  }, [pendingClose, onAction]);
-
   const value = useMemo<NogginNotificationsContextValue>(() => ({
     notifications,
     onAction,
@@ -166,12 +157,12 @@ export function NogginNotificationsProvider({
   return (
     <NogginNotificationsContext.Provider value={value}>
       {children}
-      {pendingClose && dialogActions && pendingClose.notification.itemKey && (
+      {pendingClose && dialogActions && (
         <CloseItemDialog
           actions={dialogActions}
-          itemKey={pendingClose.notification.itemKey}
+          itemKey={pendingClose.itemKey}
           onClose={() => setPendingClose(null)}
-          onItemClosed={handleCloseCompleted}
+          onItemClosed={pendingClose.onClosed}
         />
       )}
     </NogginNotificationsContext.Provider>

@@ -18,9 +18,11 @@ import { Icon } from './Icon';
 import { NogginSection } from './NogginSection';
 import { gestureForKey } from './NogginTree';
 import { cn } from './cn';
+import type { WorkOptions } from './work.js';
 
 import type { NogginActions } from './actions';
-import { StateGlyph, stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
+import { ItemStateIcon } from './internal/ItemStateIcon';
+import { stateLabelOf, underlyingStateOf } from './internal/StateGlyph';
 import { ItemCardTools, type ItemCardOptions } from './internal/ItemCard';
 import { isActionsReadOnly } from './internal/itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './internal/itemDrag';
@@ -96,13 +98,11 @@ export interface NogginDetailsProps extends NogginDetailsHandlers {
    */
   onSelect?: (id: string) => void;
   /** Host handler for opening an attachment on click (URL or local file). */
-  onOpenAttachment?: (attachment: Attachment) => void;
+  onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   /** Host helper resolving a dropped File object to an OS path (sync or async). */
   resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
   /** Host helper normalizing a dropped/typed attachment target before saving. */
-  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
-  /** Optional host callback when a dropped file's path could not be resolved. */
-  onAttachmentDropError?: (message: string) => void;
+  normalizeAttachmentTarget?: (rawTarget: string, opts: WorkOptions) => string | Promise<string>;
   /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
   attachmentDropHint?: string;
   /**
@@ -284,7 +284,6 @@ export function NogginDetails({
   onOpenAttachment,
   resolveDroppedFile,
   normalizeAttachmentTarget,
-  onAttachmentDropError,
   attachmentDropHint,
   onRowDragStart,
   skills,
@@ -498,14 +497,16 @@ export function NogginDetails({
         className={cn('noggin-details-title-row', 'has-card', classNames?.header)}
         {...externalItemDragProps(renaming ? null : currentNode, onRowDragStart)}
       >
-        <span
+        <ItemStateIcon
+          item={item}
+          state={displayState}
+          archived={isArchived}
+          size={16}
           className={cn('noggin-details-state-icon', displayState, isArchived && 'is-archived')}
           role="img"
           aria-label={`State: ${stateLabel}`}
           title={stateLabel}
-        >
-          <StateGlyph state={displayState} archived={isArchived} size={16} />
-        </span>
+        />
 
         <div className="noggin-details-title-col">
           <div className={cn('noggin-details-title-line', renaming && 'is-renaming')}>
@@ -657,7 +658,6 @@ export function NogginDetails({
                 onOpenAttachment={onOpenAttachment}
                 resolveDroppedFile={resolveDroppedFile}
                 normalizeAttachmentTarget={normalizeAttachmentTarget}
-                onAttachmentDropError={onAttachmentDropError}
                 attachmentDropHint={attachmentDropHint}
               />
             )}
@@ -799,7 +799,6 @@ export function NogginDetails({
         onOpenAttachment={onOpenAttachment}
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
-        onAttachmentDropError={onAttachmentDropError}
         attachmentDropHint={attachmentDropHint}
         onRowDragStart={onRowDragStart}
         skills={skills}

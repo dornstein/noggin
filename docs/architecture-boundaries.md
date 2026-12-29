@@ -4,40 +4,108 @@
 > does today, including where the code falls short. David will revise it from
 > here.
 
-This is the standing record of noggin's major parts, what each one is
-responsible for, and what must not leak from one into another.
+This is the standing record of noggin's parts, what each one is responsible for,
+which others it may use, and what must not leak from one into another.
 
 ## Using and changing this document
 
 - Check a design or change against it before building.
-- **Only David can agree to add, change, remove, or make an exception to a
-  boundary.** If work seems to need that, stop, say which boundary and why, and
-  wait for his answer. Don't cross it and tidy up later.
+- **Only David can agree to add, change, remove, or make an exception to a part,
+  a line of the map, or a boundary.** If work seems to need that, stop, say which
+  one and why, and wait for his answer. Don't cross it and tidy up later.
 - When he agrees, update this document in the same change as the code.
 - Anyone may correct a link or a renamed file, or remove a known exception once
   it's fixed.
 
 ## The parts
 
-This is a map of the names used below. It sets no rules; those are all in
-[Boundaries](#boundaries).
+Noggin is made of fifteen **parts**. That's the only word for them, and each
+one's name is written `$name`, in code style. Use these names wherever a part is
+meant: here, and in designs, plans, and code comments. Without the `$`, a word
+has its everyday meaning: `$settings` is a part, and settings are the choices it
+keeps.
 
-| Part | What it does |
-|---|---|
-| **Engine** ([`engine/`](../engine/)) | Defines what a noggin is, and what every operation on it means |
-| **Providers** ([`engine/providers/`](../engine/providers/)) | Load and save one kind of noggin each (file, web address, browser storage, memory), and notice outside changes |
-| **Settings and computer state** ([`settings/`](../settings/)) | Keeps the user's settings, and what this computer remembers, such as cards and which noggin each chat has open |
-| **Connection** ([`rpc/`](../rpc/)) | Lets a screen use a noggin that's open in another process |
-| **Shared screens** ([`ui/`](../ui/)) | Show noggins and respond to the user |
-| **Apps** ([`copilot/`](../copilot/) for VS Code and Copilot, [`desktop/`](../desktop/)) | Provide everything specific to one app: windows, dialogs, chats |
-| **Command line and agent tools** ([`cli/`](../cli/), [`mcp/`](../mcp/)) | Turn a command or tool call into an engine operation, and word the result. Includes the tools agents get ([`tools.mjs`](../mcp/tools.mjs)) and the guide that tells agents how to use them ([`SKILL.md`](../engine/SKILL.md), which is in the engine's folder but isn't part of the engine) |
+There are two **apps**: the plugin, for VS Code and Copilot, and the desktop app.
+Each has its own UI and its own backend. A name that starts with `$plugin-` or
+`$desktop-` belongs to that app only, and so do the two bridges, which only the
+plugin has. A name that starts with `$shared-` is code that both apps use, each
+running its own copy.
 
-[`plugin/`](../plugin/) packages these parts for installing. Its `skills/noggin/`
-and `extensions/noggin/` folders are generated from the others.
+| Part | Where | What it does |
+|---|---|---|
+| `$engine` | [`engine/`](../engine/), except its `providers/` folder | Defines what a noggin is, and what every operation on it means |
+| `$noggin-storage` | [`engine/providers/`](../engine/providers/), except the two files in `$safe-file-access` | Loads and saves each kind of noggin (file, web address, page storage, memory), and notices outside changes. The code for one kind is a provider |
+| `$safe-file-access` | [`safe-file.mjs`](../engine/providers/safe-file.mjs), [`sqlite.mjs`](../engine/providers/sqlite.mjs) | Saves files and opens databases, safely, when several chats and apps do it at once |
+| `$settings` | [`settings/`](../settings/), except the four files in `$chat-state` | Keeps what the user chose, for everything or for one noggin |
+| `$chat-state` | [`notifications.ts`](../settings/src/notifications.ts), [`questions.ts`](../settings/src/questions.ts), [`requests.ts`](../settings/src/requests.ts), [`state-db.ts`](../settings/src/state-db.ts) | Keeps what noggin has to remember about chats: cards, which noggin each chat has open, and chats waiting to be archived |
+| `$shared-rpc` | [`rpc/`](../rpc/) | Carries requests and updates between an app's UI and that same app's backend. It never joins the two apps |
+| `$shared-ui` | [`ui/`](../ui/) | Shows noggins and responds to the user, in any app |
+| `$plugin-ui` | [`copilot/canvas/`](../copilot/canvas/) | The plugin's panel in VS Code. Puts `$shared-ui` in it, and adds what only the plugin shows |
+| `$plugin-backend` | The rest of [`copilot/`](../copilot/) | The trusted code behind that panel. Does everything specific to the plugin that needs the computer, and decides what to ask of VS Code and Copilot |
+| `$copilot-bridge` | [`copilot/copilot-bridge/`](../copilot/copilot-bridge/) | Makes every call to Copilot, and passes on every event from it: messages, questions, the panel, picking an icon. Knows how to cancel each kind |
+| `$vscode-bridge` | [`copilot/vscode-bridge/`](../copilot/vscode-bridge/) | Makes every call to VS Code: listing, starting, archiving, and messaging chats, and opening a chat or a file. Knows how to cancel each kind |
+| `$desktop-ui` | [`desktop/src/renderer/`](../desktop/src/renderer/) | The desktop app's window. Puts `$shared-ui` in it, and adds what only the desktop app shows |
+| `$desktop-backend` | The rest of [`desktop/`](../desktop/) | The trusted code behind that window. Does everything specific to the desktop app that needs the computer, such as file dialogs |
+| `$cli` | [`cli/`](../cli/) | Turns a command into an `$engine` operation, and words the result |
+| `$agent-tools` | [`mcp/`](../mcp/), and [`SKILL.md`](../engine/SKILL.md) in the `engine/` folder | Turns an agent's tool call into an `$engine` operation, and words the result. Includes the guide that tells agents how to use the tools |
+
+These aren't parts, so the map below leaves them out:
+
+- [`plugin/`](../plugin/) packages the parts for installing. Its `skills/noggin/`
+  and `extensions/noggin/` folders are generated from them.
+- [`settings/src/index.ts`](../settings/src/index.ts) is the way in to both
+  `$settings` and `$chat-state`, which share a folder.
+- The docs site ([`docs/site/`](../docs/site/)) has a playground that uses
+  `$shared-ui`.
+- Tests may use whatever they need.
+
+## The map: which parts may use which
+
+```
+$engine            ->  nothing
+$safe-file-access  ->  @files
+$noggin-storage    ->  $engine, $safe-file-access, @files, @web, @page-storage
+$settings          ->  $safe-file-access, @files, @page-storage
+$chat-state        ->  $safe-file-access, @files
+
+$shared-rpc        ->  $engine, $noggin-storage, $settings
+$shared-ui         ->  $engine, $settings, $chat-state
+
+$plugin-ui         ->  $shared-ui, $shared-rpc, $engine
+$plugin-backend    ->  $plugin-ui, $shared-rpc, $engine, $noggin-storage, $settings,
+                       $chat-state, $agent-tools, $copilot-bridge, $vscode-bridge,
+                       @files, @web
+$copilot-bridge    ->  @copilot
+$vscode-bridge     ->  $copilot-bridge, @vscode, @files
+
+$desktop-ui        ->  $shared-ui, $shared-rpc, $engine, @page-storage
+$desktop-backend   ->  $desktop-ui, $shared-rpc, $engine, $noggin-storage, $settings,
+                       @files, @electron
+
+$cli               ->  $engine, $noggin-storage, @files
+$agent-tools       ->  $engine, $noggin-storage, $settings, $chat-state, @files
+```
+
+- **`$a -> $b`** means `$a` may use `$b`: refer to its code, including its type
+  definitions, or send it requests.
+- **`@name`** is something outside noggin. `@page-storage` is what a web page gets
+  to save things in, whether it's in a browser or in the desktop app's window.
+- **Anything not on a part's line is off limits.** To reach it, a part has to go
+  through one that is on its line.
+- **Being handed something isn't using it.** An app hands `$shared-ui` an open
+  noggin, and `$shared-ui` doesn't know where it came from.
+- **The map says who a part may use, not what for.** That's in the boundaries.
+  For example, `$shared-ui` may use `$engine`, but not to open a noggin. And each
+  app's backend may use its UI only for the list of what that UI can ask for: the
+  UI owns the list, and the backend answers it.
+
+[`check-boundaries.mjs`](../scripts/check-boundaries.mjs) checks every import
+against this map.
 
 ## Boundaries
 
-These are the only rules. If it isn't here, it isn't a boundary.
+The map and these are the only rules. If it isn't in one of them, it isn't a
+boundary.
 
 **Drawn in** names the files, and the interfaces in them, where a boundary is
 defined. Before changing one, reread its boundary, because the change could move
@@ -47,34 +115,34 @@ first.
 List only what defines the boundary, not the code behind it, and at most eight
 per boundary.
 
-### 1. Only the engine reads or changes a noggin
+### 1. Only `$engine` reads or changes a noggin
 
-Everything else asks the engine. Settings and computer state never open a
+Every other part asks `$engine`. `$settings` and `$chat-state` never open a
 noggin: they know each one only by its address, and are told anything else they
 need.
 
 - **Drawn in:** `Noggin` and `openNoggin` in
   [`noggin-api.d.mts`](../engine/noggin-api.d.mts)
-- **Why:** the engine is what keeps the history, authorship, and simultaneous
+- **Why:** `$engine` is what keeps the history, authorship, and simultaneous
   edits right.
-- **Crossing it looks like:** code outside the engine and its providers reading,
-  parsing, or writing a noggin's contents.
+- **Crossing it looks like:** any part except `$engine` and `$noggin-storage`
+  reading, parsing, or writing a noggin's contents.
 
-### 2. What an operation means is decided once, in the engine
+### 2. What an operation means is decided once, in `$engine`
 
-Providers load and save. The command line, agent tools, apps, and screens
-translate.
+`$noggin-storage` loads and saves. `$cli`, `$agent-tools`, `$shared-ui`, and the
+apps translate.
 
 - **Drawn in:** `Verbs` in [`noggin-api.d.mts`](../engine/noggin-api.d.mts);
   `verbs` in [`noggin-api.mjs`](../engine/noggin-api.mjs)
 - **Why:** closing an item must do the same thing wherever it's done from.
-- **Crossing it looks like:** a rule about items added to an app, a screen, or a
-  provider, or the same rule written in two places.
+- **Crossing it looks like:** a rule about items added to an app, `$shared-ui`, or
+  `$noggin-storage`, or the same rule written in two places.
 
-### 3. Only the file provider opens, reads, or saves a noggin as a file
+### 3. Only `$noggin-storage` opens, reads, or saves a noggin as a file
 
-To everything else, including the rest of the engine, a noggin is an address
-plus operations.
+Within it, only the file provider does. To everything else, including `$engine`,
+a noggin is an address plus operations.
 
 - **Drawn in:** `NogginProvider` and `NogginStore` in
   [`noggin-api.d.mts`](../engine/noggin-api.d.mts);
@@ -83,20 +151,20 @@ plus operations.
   work everywhere a file does.
 - **Crossing it looks like:** opening the file behind a noggin's address, or
   offering to show its source without the provider having said where that is.
-- **Fine for apps and command-line tools:** accepting a file path from the user,
-  showing file dialogs, making a readable name from a file's address, and
-  looking for `.noggin.yaml` to find a workspace's own noggin.
+- **Fine for the apps, `$cli`, and `$agent-tools`:** accepting a file path from
+  the user, showing file dialogs, making a readable name from a file's address,
+  and looking for `.noggin.yaml` to find a workspace's own noggin.
 
-### 4. Shared screens know nothing about the app using them
+### 4. `$shared-ui` knows nothing about the app using it
 
-A shared screen or component is handed everything it needs: the noggin, the
-actions it can use, and any wording or choices specific to the app. When it
-needs something done, it asks the app. If it isn't handed an action, it leaves
-that action out or shows it as unavailable, without assuming why.
+It's handed everything it needs: the noggin, the actions it can use, and any
+wording or choices specific to the app. When it needs something done, it asks the
+app. If it isn't handed an action, it leaves that action out or shows it as
+unavailable, without assuming why.
 
 - **Drawn in:**
-  - what the screens offer an app: [`index.ts`](../ui/src/index.ts)
-  - what they can ask to be done: `NogginActions` in
+  - what `$shared-ui` offers an app: [`index.ts`](../ui/src/index.ts)
+  - what it can ask to be done: `NogginActions` in
     [`actions.ts`](../ui/src/actions.ts)
   - what an app supplies about chats:
     [`collaboratorPresence.tsx`](../ui/src/collaboratorPresence.tsx)
@@ -104,12 +172,15 @@ that action out or shows it as unavailable, without assuming why.
     [`NogginNotificationsProvider.tsx`](../ui/src/NogginNotificationsProvider.tsx)
   - about skills:
     [`NogginSkillsProvider.tsx`](../ui/src/NogginSkillsProvider.tsx)
-- **Why:** the same screens run in VS Code, the desktop app, and the docs site.
-  A new app should be able to use them without changing them.
-- **Crossing it looks like:** a shared screen that
+  - about waiting: `MayFinishProvider` in
+    [`WorkIndicator.tsx`](../ui/src/WorkIndicator.tsx), and `setBackgroundWait` in
+    [`work.ts`](../ui/src/work.ts)
+- **Why:** `$shared-ui` runs in VS Code, the desktop app, and the docs site. A new
+  app should be able to use it without changing it.
+- **Crossing it looks like:** code in `$shared-ui` that
   - checks or guesses which app it's in
   - names an app, or tells the user to do something in one
-  - calls VS Code or Electron directly
+  - uses `@vscode`, `@copilot`, or `@electron`
   - works around one app's bug
   - behaves differently because a noggin is open in another process
 - **Fine:** labeling each kind of noggin (file, web address, and so on).
@@ -117,20 +188,34 @@ that action out or shows it as unavailable, without assuming why.
   is, with that agent's name and icon. That's about who did the work, not about
   the app showing it.
 
-### 5. In VS Code and the desktop app, screens have no direct access to the computer
+### 5. In an app, `$shared-ui`, `$plugin-ui`, and `$desktop-ui` have no direct access to the computer
 
-The engine runs in the app's trusted process. The screen reaches noggins through
-the connection, and asks the app for anything else.
+Each app's backend, `$plugin-backend` or `$desktop-backend`, opens its noggins.
+The app's UI asks its backend for everything through `$shared-rpc`: noggins, and
+anything else it needs. Updates from the backend come back the same way. Every
+request can be canceled, and every failure comes back in the same form.
 
-- **Drawn in:** what a screen can ask for, in
-  [`protocol.ts`](../rpc/src/protocol.ts) and
-  [`host-services.ts`](../rpc/src/host-services.ts); the VS Code panel's
-  [`canvas-server.mjs`](../copilot/canvas-server.mjs); the desktop app's
-  [`preload/index.ts`](../desktop/src/preload/index.ts), and its window settings
-  in [`main/index.ts`](../desktop/src/main/index.ts)
+- **Drawn in:**
+  - what any app's UI can ask for: [`protocol.ts`](../rpc/src/protocol.ts)
+  - what only the panel can ask for:
+    [`panel-requests.ts`](../copilot/canvas/panel-requests.ts), answered in
+    [`canvas-server.mjs`](../copilot/canvas-server.mjs)
+  - what only the desktop app's window can ask for:
+    [`desktop-requests.ts`](../desktop/src/renderer/src/desktop-requests.ts),
+    answered in [`main/index.ts`](../desktop/src/main/index.ts), which also has the
+    window's own settings
+  - all that's handed to that window:
+    [`preload/index.ts`](../desktop/src/preload/index.ts)
 - **Why:** screens show text and links from anywhere, so they shouldn't be able
-  to reach the user's files.
-- **Crossing it looks like:** a screen opening a noggin or a file itself.
+  to reach the user's files. And with one way to ask, canceling and failing work
+  the same for everything.
+- **Crossing it looks like:**
+  - `$shared-ui`, `$plugin-ui`, or `$desktop-ui` opening a file, or using
+    `$engine` to open a noggin
+  - a second way for an app's UI and its backend to talk
+  - a backend using its UI for anything but the list of what that UI can ask for
+- **Fine:** getting the path of a file dropped on the desktop app's window.
+  Electron only offers that in the window's own process.
 
 ### 6. Settings never go in a noggin
 
@@ -146,10 +231,11 @@ kept on the computer.
 - **Not settings:** a noggin's instructions and skills, and each collaborator's
   name, color, and icon. They're part of the noggin and travel with it.
 
-### 7. Shared data is saved in only two ways
+### 7. Shared data is saved only through `$safe-file-access`, in two ways
 
-Noggin files and settings go through one file saver. Everything else that chats
-and apps share on this computer goes in one database.
+Noggin files and settings go through its file saver. Everything else that chats
+and apps share on this computer goes in one database, which `$chat-state` looks
+after and opens with `$safe-file-access`.
 
 - **Drawn in:** the file saver,
   [`safe-file.mjs`](../engine/providers/safe-file.mjs); the database,
@@ -175,7 +261,8 @@ copy. That means:
 
 - **Drawn in:** [`collaborator-sync.mjs`](../copilot/collaborator-sync.mjs);
   [`chat-archiver.mjs`](../copilot/chat-archiver.mjs);
-  [`own-chat.mjs`](../copilot/own-chat.mjs)
+  [`own-chat.mjs`](../copilot/own-chat.mjs); every call about a chat, in
+  [`vscode-bridge/bridge.mjs`](../copilot/vscode-bridge/bridge.mjs)
 - **Why:** otherwise noggin and the app disagree, and noggin disturbs chats that
   have nothing to do with it.
 - **Crossing it looks like:** guessing a chat's state, or adding one to a noggin
@@ -190,7 +277,8 @@ copy. That means:
 | Each collaborator's name, color, icon, and whether it's archived | Which noggin each chat has open |
 | When each collaborator was first and last seen, its folder and branch, and the item it last looked at | Which VS Code chat is which, and chats waiting to be archived |
 
-Whether a chat is busy right now is shown but not saved.
+In the second column, `$settings` keeps the settings and `$chat-state` keeps the
+rest. Whether a chat is busy right now is shown but not saved.
 
 - **Drawn in:** what a noggin keeps, in
   [`noggin.schema.json`](../engine/noggin.schema.json); the tables in
@@ -203,20 +291,24 @@ Whether a chat is busy right now is shown but not saved.
 
 ### 10. Sign-in stays in the apps
 
-The engine doesn't know about it, and providers never sign anyone in. Sign-in
-secrets never go in a noggin, to a screen, or in a log.
+`$engine` doesn't know about it, and `$noggin-storage` never signs anyone in.
+Sign-in secrets never go in a noggin, in a log, or to `$shared-ui`, `$plugin-ui`,
+or `$desktop-ui`.
 
 - **Drawn in:** nothing yet
 - **Why:** each app has its own safe way to sign in and keep secrets.
-- **Crossing it looks like:** a sign-in step in the engine or a provider, or a
-  secret passed to a screen.
+- **Crossing it looks like:** a sign-in step in `$engine` or `$noggin-storage`, or
+  a secret passed to `$shared-ui`, `$plugin-ui`, or `$desktop-ui`.
 - **Today:** nothing signs in yet. Noggins at web addresses are read without it.
 
-### 11. The engine, settings, and the connection know nothing about the apps using them
+### 11. `$engine`, `$settings`, `$chat-state`, `$shared-rpc`, `$copilot-bridge`, and `$vscode-bridge` know nothing about the apps using them
 
-The engine doesn't know which app is running it or how a noggin is shown. The
-connection doesn't know what the apps at each end do. Settings and computer
-state don't know which apps read or save them.
+`$engine` doesn't know which app is running it or how a noggin is shown.
+`$shared-rpc` doesn't know which UI is asking or which backend is answering, and
+carries an app's own requests without knowing what they're for. `$settings` and
+`$chat-state` don't know which apps read or save what they keep. `$copilot-bridge`
+and `$vscode-bridge` know nothing about noggins, and never hand Copilot's session
+to another part.
 
 There's one list of settings for every app, including settings that only some
 apps use. Each app says which of those it uses, so its settings screen shows only
@@ -225,19 +317,44 @@ the ones that work there, and supplies any wording that's about itself.
 - **Drawn in:** [`noggin-api.d.mts`](../engine/noggin-api.d.mts);
   [`definitions.ts`](../settings/src/definitions.ts);
   [`protocol.ts`](../rpc/src/protocol.ts);
-  [`transport.ts`](../rpc/src/transport.ts)
-- **Why:** every app, the command line, and the agent tools share these parts,
-  and a new app should be able to use them without changing them.
-- **Crossing it looks like:** the engine offering something only some apps can
-  do, the connection treating one app differently, or a setting that names an
-  app.
-- **Fine:** the connection's adapters for Electron and for web pages. They carry
-  messages, and know nothing else about the app.
+  [`transport.ts`](../rpc/src/transport.ts);
+  [`app-channel.ts`](../rpc/src/app-channel.ts), which carries an app's own requests;
+  [`copilot-bridge/index.mjs`](../copilot/copilot-bridge/index.mjs);
+  [`vscode-bridge/index.mjs`](../copilot/vscode-bridge/index.mjs)
+- **Why:** the apps, `$cli`, and `$agent-tools` share these parts, and a new app
+  should be able to use them without changing them.
+- **Crossing it looks like:** `$engine` offering something only some apps can do,
+  `$shared-rpc` treating one app differently, one app's request in `$shared-rpc`'s
+  own list, or a setting that names an app.
+- **Fine:** the adapters in `$shared-rpc` for Electron and for web pages. They're
+  handed what they need, carry messages, and know nothing else about the app.
+
+### 12. Waiting and failing are handled in one place
+
+Anything the user starts in an app's UI that can take time or fail goes through
+one piece of code in `$shared-ui`, which shows the spinner, the cancel, and the
+error in one spot. Slow or failing background work shows in one other spot. A
+cancel goes all the way to whatever is doing the work, and is never reported as a
+failure.
+
+- **Drawn in:** `startWork` and `setBackgroundWait` in
+  [`work.ts`](../ui/src/work.ts); `WorkIndicator`, `WorkButton`, and
+  `BackgroundIndicator` in [`WorkIndicator.tsx`](../ui/src/WorkIndicator.tsx)
+- **Why:** waiting, canceling, and errors have to look and work the same
+  everywhere, and a fix has to reach all of them.
+- **Crossing it looks like:**
+  - a UI drawing its own spinner, or keeping its own record of what's busy
+  - an error shown anywhere but the spot that was waiting
+  - not using a documented way to cancel
+- **Fine:** showing that an agent is working; saying what's wrong with something
+  being typed; saying a noggin can't be opened, or that the panel is out of date;
+  a warning in the chat when no noggin panel is open.
 
 ## Known exceptions
 
-Where today's code doesn't keep to the boundaries. Don't copy these.
+Where today's code doesn't keep to the map or the boundaries. Don't copy these.
 
-| Where | What it does | Boundary |
+| Where | What it does | What it crosses |
 |---|---|---|
-| [`RefusedReplyNotice.tsx`](../ui/src/internal/RefusedReplyNotice.tsx), used by [`NotificationCard.tsx`](../ui/src/internal/NotificationCard.tsx), and a field in [`notifications.ts`](../settings/src/notifications.ts) | Works around a [VS Code bug](https://github.com/microsoft/vscode/issues/351856) and names it. Temporary, until it's fixed | 4, 11 |
+| [`RefusedReplyNotice.tsx`](../ui/src/internal/RefusedReplyNotice.tsx), used by [`NotificationCard.tsx`](../ui/src/internal/NotificationCard.tsx), and a field in [`notifications.ts`](../settings/src/notifications.ts) | Works around a [VS Code bug](https://github.com/microsoft/vscode/issues/351856) and names it. Temporary, until it's fixed | Boundaries 4 and 11 |
+| [`server-adapter.ts`](../rpc/src/server-adapter.ts) | Clears an item's old cards when the item is closed, archived, or deleted. That's a job for `$plugin-backend` | The map: `$shared-rpc` may not use `$chat-state` |

@@ -34,15 +34,12 @@ test.afterAll(async () => {
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-test('preload exposes the two rpc bridges and no legacy shell', async () => {
-  const bridges = await win.evaluate(() => ({
-    shell: typeof (window as Record<string, unknown>).shell,
-    nogginRpcIpc: typeof (window as Record<string, unknown>).nogginRpcIpc,
-    hostServicesRpc: typeof (window as Record<string, unknown>).hostServicesRpc,
-  }));
-  expect(bridges.shell).toBe('undefined');
-  expect(bridges.nogginRpcIpc).toBe('object');
-  expect(bridges.hostServicesRpc).toBe('object');
+test('the window reaches the main process only over the shared connection', async () => {
+  const bridges = await win.evaluate(() => (
+    ['nogginRpcIpc', 'dnd', 'shell', 'help', 'updater', 'hostServicesRpc']
+      .filter((name) => name in window)
+  ));
+  expect(bridges).toEqual(['nogginRpcIpc', 'dnd']);
 });
 
 test('renders shared multi-noggin stack bar without left sidebar', async () => {

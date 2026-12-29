@@ -3,110 +3,98 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 
 import { App } from './App';
+import type { PanelConfig, PanelUpdates } from './panel-requests';
+
+const NOGGIN = 'file:///C:/repos/noggin/.noggin.yaml';
+const OTHER = 'file:///C:/repos/noggin/other.noggin.yaml';
+const paneOf = (uri: string) => ({ panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri });
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
-  readonly url: string;
   closed = false;
   onmessage: ((e: MessageEvent<string>) => void) | null = null;
   onerror: ((e: Event) => void) | null = null;
-  private listeners = new Map<string, Set<(e: Event) => void>>();
 
-  constructor(url: string) {
-    this.url = url;
+  constructor(readonly url: string) {
     FakeEventSource.instances.push(this);
-    if (url === 'rpc/events') {
-      queueMicrotask(() => {
-        if (!this.closed) this.emit('hello', { connection: 'c1' });
-      });
-    }
   }
-  addEventListener(type: string, fn: (e: Event) => void) {
-    let set = this.listeners.get(type);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(type, set);
-    }
-    set.add(fn);
-  }
-  emit(type: string, data: unknown) {
-    const set = this.listeners.get(type);
-    if (!set) return;
-    const ev = { data: JSON.stringify(data) } as MessageEvent<string>;
-    for (const fn of set) fn(ev);
-  }
-  emitMessage(data: unknown) {
-    if (this.closed) return;
-    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent<string>);
+  addEventListener(type: string, fn: (e: MessageEvent<string>) => void) {
+    if (type !== 'hello') return;
+    queueMicrotask(() => fn({ data: JSON.stringify({ connection: 'c1' }) } as MessageEvent<string>));
   }
   close() {
     this.closed = true;
   }
 }
 
+/** The panel's backend: answers by method name, and records what it's asked. */
+let answers: Record<string, (params: any) => unknown>;
+let asked: Array<{ method: string; params: any }>;
+const askedFor = (method: string) => asked.filter((request) => request.method === method).map(({ params }) => params);
+
+function receive(message: unknown) {
+  FakeEventSource.instances.at(-1)!.onmessage?.({ data: JSON.stringify(message) } as MessageEvent<string>);
+}
+
+function sendUpdate<Name extends keyof PanelUpdates>(name: Name, params: PanelUpdates[Name]) {
+  act(() => receive({ type: 'notification', method: `app.${name}`, params }));
+}
+
+function openedNoggin(location: string, items: unknown[] = []) {
+  return {
+    sessionId: `sess-${location}`,
+    location,
+    describe: location,
+    readOnly: false,
+    sourceUri: NOGGIN,
+    snapshot: { schemaVersion: 1, title: location === OTHER ? 'Other Plan' : 'Noggin Workings', items },
+  };
+}
+
+const CONFIG: PanelConfig = {
+  location: null,
+  workspacePath: 'C:\\repos\\noggin',
+  session: null,
+  stack: paneOf(NOGGIN),
+  notifications: [],
+  vscodeWait: null,
+  stale: false,
+  canReload: true,
+  canRunSkills: true,
+  canRunInNestedSession: true,
+  canStartNewSession: true,
+};
+
 beforeEach(() => {
   FakeEventSource.instances = [];
+  asked = [];
+  answers = {
+    'noggin.open': ({ location }) => openedNoggin(location),
+    'settings.values': () => ({ values: {} }),
+    'app.config': () => CONFIG,
+    'app.stack.read': () => paneOf(NOGGIN),
+    'app.workspace.noggins': () => ({
+      workspacePath: CONFIG.workspacePath,
+      noggins: [
+        { uri: NOGGIN, title: 'Noggin Workings', itemsDone: 1, itemsTotal: 2 },
+        { uri: OTHER, title: 'Other Plan', itemsDone: 0, itemsTotal: 1 },
+      ],
+    }),
+  };
   vi.stubGlobal('EventSource', FakeEventSource);
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url === 'rpc/c1') {
-      const batch = JSON.parse(String(init?.body ?? '[]')) as Array<{ id?: string; method?: string; params?: { location?: string } }>;
-      const stream = FakeEventSource.instances.find((es) => es.url === 'rpc/events');
-      queueMicrotask(() => {
-        for (const msg of batch) {
-          if (!msg.id) continue;
-          if (msg.method === 'noggin.open') {
-            const loc = msg.params?.location ?? 'file:///C:/repos/noggin/.noggin.yaml';
-            const title = loc.includes('other.noggin.yaml') ? 'Other Plan' : 'Noggin Workings';
-            stream?.emitMessage({
-              type: 'response',
-              id: msg.id,
-              result: {
-                sessionId: `sess-${loc}`,
-                location: loc,
-                describe: loc,
-                readOnly: false,
-                sourceUri: 'file:///C:/repos/noggin/.noggin.yaml',
-                snapshot: { schemaVersion: 1, title, items: [] },
-              },
-            });
-          } else if (msg.method === 'settings.values') {
-            stream?.emitMessage({
-              type: 'response',
-              id: msg.id,
-              result: { values: {} },
-            });
-          } else {
-            stream?.emitMessage({ type: 'response', id: msg.id, result: {} });
-          }
-        }
-      });
-      return new Response(null, { status: 204 });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe('rpc/c1');
+    for (const { id, type, method, params } of JSON.parse(String(init.body))) {
+      if (type !== 'request') continue;
+      asked.push({ method, params });
+      void Promise.resolve(params)
+        .then(answers[method] ?? (() => ({})))
+        .then(
+          (result) => receive({ type: 'response', id, result }),
+          (error) => receive({ type: 'error', id, error: { code: error.code ?? 'rpc.handler-error', message: error.message } }),
+        );
     }
-    if (url === 'config') {
-      return new Response(JSON.stringify({
-        workspacePath: 'C:\\repos\\noggin',
-        stack: {
-          panes: [{ uri: 'file:///C:/repos/noggin/.noggin.yaml', expanded: true, weight: 1 }],
-          focusedUri: 'file:///C:/repos/noggin/.noggin.yaml',
-        },
-        stale: false,
-        canReload: true,
-        canRunSkills: true,
-        canRunInNestedSession: true,
-        canStartNewSession: true,
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }
-    if (url === 'workspace/noggins') {
-      return new Response(JSON.stringify({
-        workspacePath: 'C:\\repos\\noggin',
-        noggins: [
-          { uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin Workings', itemsDone: 1, itemsTotal: 2 },
-          { uri: 'file:///C:/repos/noggin/other.noggin.yaml', title: 'Other Plan', itemsDone: 0, itemsTotal: 1 },
-        ],
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }
-    return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(null, { status: 204 });
   }));
 });
 
@@ -126,9 +114,8 @@ describe('Canvas App feedback', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
 
-    const opened = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'attachments/open');
-    await waitFor(() => expect(opened()).toHaveLength(1));
-    const target = new URL(JSON.parse(String(opened()[0]![1]?.body)).target);
+    await waitFor(() => expect(askedFor('app.attachment.open')).toHaveLength(1));
+    const target = new URL(askedFor('app.attachment.open')[0].target);
     expect(`${target.origin}${target.pathname}`).toBe('https://github.com/dornstein/noggin/issues/new');
     expect([...target.searchParams]).toEqual([
       ['template', 'feedback.yml'],
@@ -148,9 +135,7 @@ describe('Canvas App view source', () => {
     await user.click(screen.getByRole('button', { name: 'Noggin properties' }));
     await user.click(screen.getByRole('button', { name: 'View source' }));
 
-    const opened = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'attachments/open');
-    await waitFor(() => expect(opened()).toHaveLength(1));
-    expect(JSON.parse(String(opened()[0]![1]?.body)).target).toBe('file:///C:/repos/noggin/.noggin.yaml');
+    await waitFor(() => expect(askedFor('app.attachment.open')).toEqual([{ target: NOGGIN }]));
   });
 });
 
@@ -169,84 +154,53 @@ describe('Canvas App mount stability', () => {
     expect(screen.queryByRole('region', { name: 'Connected session' })).toBeNull();
     expect(screen.queryByRole('toolbar', { name: 'Noggin stack actions' })).toBeNull();
 
-    // Live session SSE push updates context without rendering a duplicate top session rail.
-    act(() => {
-      rpcStreams[0].emit('session', {
-        collaboratorId: 'agent:copilot/sess-1',
-        title: 'Rail design',
-        workspacePath: 'C:\\repos\\noggin',
-        branch: 'users/davidorn/canvas-ui',
-        busy: true,
-        lastActivityAt: new Date().toISOString(),
-      });
+    // Live session updates change the context without rendering a duplicate top session rail.
+    sendUpdate('session', {
+      collaboratorId: 'agent:copilot/sess-1',
+      title: 'Rail design',
+      workspacePath: 'C:\\repos\\noggin',
+      branch: 'users/davidorn/canvas-ui',
+      busy: true,
+      lastActivityAt: new Date().toISOString(),
     });
     expect(screen.queryByRole('region', { name: 'Connected session' })).toBeNull();
 
-    // External host-state push over SSE switches the open noggin without remounting.
-    act(() => {
-      rpcStreams[0].emit('host-state', {
-        panes: [
-          { uri: 'file:///C:/repos/noggin/other.noggin.yaml', expanded: true, weight: 1 },
-        ],
-        focusedUri: 'file:///C:/repos/noggin/other.noggin.yaml',
-      });
-    });
+    // Opening another noggin elsewhere switches to it without remounting.
+    answers['app.stack.read'] = () => paneOf(OTHER);
+    sendUpdate('stack', paneOf(OTHER));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', 'Properties — Other Plan');
     });
 
     // Returning focus looks again at what's open and what's in the workspace.
-    const fetchMock = vi.mocked(fetch);
-    const looks = (route: string) => fetchMock.mock.calls.filter(([u, init]) => String(u) === route && init?.method !== 'PUT').length;
-    const before = [looks('host-state'), looks('workspace/noggins')];
+    const looks = () => [askedFor('app.stack.read').length, askedFor('app.workspace.noggins').length];
+    const before = looks();
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
     await waitFor(() => {
-      expect(looks('host-state')).toBeGreaterThan(before[0]);
-      expect(looks('workspace/noggins')).toBeGreaterThan(before[1]);
+      expect(looks()[0]).toBeGreaterThan(before[0]!);
+      expect(looks()[1]).toBeGreaterThan(before[1]!);
     });
 
-    // Opening a noggin from the UI persists via PUT host-state so focus activation never wipes it back to empty.
-    const putsBefore = fetchMock.mock.calls.filter(([u, init]) => String(u) === 'host-state' && init?.method === 'PUT').length;
-    act(() => {
-      rpcStreams[0].emit('open-noggin', { uri: 'file:///C:/repos/noggin/.noggin.yaml' });
-    });
-    await waitFor(() => {
-      const puts = fetchMock.mock.calls.filter(([u, init]) => String(u) === 'host-state' && init?.method === 'PUT');
-      expect(puts.length).toBeGreaterThan(putsBefore);
-      const lastBody = JSON.parse(String(puts[puts.length - 1]![1]?.body ?? '{}'));
-      expect(lastBody.focusedUri).toBe('file:///C:/repos/noggin/.noggin.yaml');
-      expect(lastBody.panes).toHaveLength(1);
-    });
+    // A noggin the user opens is saved, so looking again on focus never closes it.
+    expect(askedFor('app.stack.save')).toEqual([]);
+    sendUpdate('openNoggin', { uri: NOGGIN });
+    await waitFor(() => expect(askedFor('app.stack.save')).toEqual([paneOf(NOGGIN)]));
   });
 
-  it('runs a skill directly on click via split skill rows, remembers mode per skill, opens About dialog, and surfaces errors', async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.mocked(fetch);
-    let failNextSkill = false;
-    const baseImpl = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === 'skills/run') {
-        if (failNextSkill) {
-          return new Response(JSON.stringify({ ok: false, error: 'chat busy' }), {
-            status: 500,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-        const payload = JSON.parse(String(init?.body ?? '{}')) as { mode?: string };
-        return new Response(JSON.stringify({
-          ok: true,
-          skill: 'status',
-          mode: payload.mode ?? 'nested',
-        }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      return baseImpl(input, init);
-    });
+  it("says when VS Code isn't answering, and stops once it does", async () => {
+    answers['app.config'] = () => ({ ...CONFIG, vscodeWait: { waitingMs: 60_000, ageMs: 240_000 } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: "VS Code isn't answering" }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Chat names and status4m old');
 
+    sendUpdate('vscodeWait', null);
+    expect(screen.queryByRole('button', { name: "VS Code isn't answering" })).toBeNull();
+  });
+
+  it('runs a skill directly on click via split skill rows, opens About dialog, and shows a failure on the skills button', async () => {
+    const user = userEvent.setup();
     render(<App />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' })).toBeInTheDocument();
@@ -257,29 +211,17 @@ describe('Canvas App mount stability', () => {
     await user.click(screen.getByRole('menuitem', { name: /^status/ }));
 
     await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([u]) => String(u) === 'skills/run');
-      expect(call).toBeDefined();
-      expect(JSON.parse(String(call![1]?.body))).toEqual({
-        nogginUri: 'file:///C:/repos/noggin/.noggin.yaml',
-        skillName: 'status',
-        mode: 'nested',
-      });
+      expect(askedFor('app.skill.run')).toEqual([{ nogginUri: NOGGIN, skillName: 'status', mode: 'nested' }]);
     });
 
-    // Opening the split chevron and picking "Run in current session" runs in current session AND remembers it for that skill.
+    // Opening the split chevron and picking "Run in current session" runs it there just this once.
     await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
     await user.click(screen.getByRole('menuitem', { name: 'More options for status' }));
     const runInCurrentItem = await screen.findByRole('menuitem', { name: /Run in current session/i });
     fireEvent.click(runInCurrentItem);
 
     await waitFor(() => {
-      const skillCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'skills/run');
-      expect(skillCalls).toHaveLength(2);
-      expect(JSON.parse(String(skillCalls[1]![1]?.body))).toEqual({
-        nogginUri: 'file:///C:/repos/noggin/.noggin.yaml',
-        skillName: 'status',
-        mode: 'chat',
-      });
+      expect(askedFor('app.skill.run')[1]).toEqual({ nogginUri: NOGGIN, skillName: 'status', mode: 'chat' });
     });
 
     // About skill… opens the read-only AboutSkillDialog without changing saved mode.
@@ -291,13 +233,23 @@ describe('Canvas App mount stability', () => {
     expect(within(aboutDialog).getByText('status')).toBeInTheDocument();
     await user.click(within(aboutDialog).getByRole('button', { name: 'Close' }));
 
-    // Next main-body click runs in the remembered mode ('chat'), and server errors surface in the banner.
-    failNextSkill = true;
+    // A failure shows on the button the menu opened from, and Try again runs the same thing again.
+    answers['app.skill.run'] = () => { throw new Error('chat busy'); };
     await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
     await user.click(screen.getByRole('menuitem', { name: /^status/ }));
     await waitFor(() => {
-      expect(screen.getByText('chat busy')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' })).toHaveAttribute('title', expect.stringMatching(/failed$/));
     });
+    await user.click(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' }));
+    const popup = await screen.findByRole('dialog', { name: /failed$/ });
+    expect(within(popup).getByText('chat busy')).toBeInTheDocument();
+
+    answers['app.skill.run'] = () => ({});
+    await user.click(within(popup).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Run skill (Noggin Workings)' })).toHaveAttribute('title', expect.not.stringMatching(/failed$/));
+    });
+    expect(askedFor('app.skill.run').at(-1)).toEqual({ nogginUri: NOGGIN, skillName: 'status', mode: 'nested' });
   }, 15_000);
 
   it('attaches application/vnd.code.symbols when dragging items from Orient view and Details dialog', async () => {
@@ -306,56 +258,15 @@ describe('Canvas App mount stability', () => {
       unobserve() {}
       disconnect() {}
     });
-    const baseImpl = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url === 'rpc/c1') {
-        const batch = JSON.parse(String(init?.body ?? '[]')) as Array<{ id?: string; method?: string; params?: { location?: string } }>;
-        const stream = FakeEventSource.instances.find((es) => es.url === 'rpc/events');
-        queueMicrotask(() => {
-          for (const msg of batch) {
-            if (!msg.id) continue;
-            if (msg.method === 'noggin.open') {
-              const loc = msg.params?.location ?? 'file:///C:/repos/noggin/.noggin.yaml';
-              stream?.emitMessage({
-                type: 'response',
-                id: msg.id,
-                result: {
-                  sessionId: `sess-${loc}`,
-                  location: loc,
-                  describe: loc,
-                  readOnly: false,
-                  snapshot: {
-                    schemaVersion: 1,
-                    title: 'Noggin Workings',
-                    items: [
-                      {
-                        key: 'i-drag-1',
-                        parentKey: null,
-                        title: 'Drag me to chat',
-                        status: 'in_progress',
-                        createdAt: '2026-12-16T10:00:00.000Z',
-                        history: [],
-                      },
-                    ],
-                  },
-                },
-              });
-            } else if (msg.method === 'settings.values') {
-              stream?.emitMessage({
-                type: 'response',
-                id: msg.id,
-                result: { values: { 'tree.view': 'orient' } },
-              });
-            } else {
-              stream?.emitMessage({ type: 'response', id: msg.id, result: {} });
-            }
-          }
-        });
-        return new Response(null, { status: 204 });
-      }
-      return baseImpl(input, init);
-    });
+    answers['noggin.open'] = ({ location }) => openedNoggin(location, [{
+      key: 'i-drag-1',
+      parentKey: null,
+      title: 'Drag me to chat',
+      status: 'in_progress',
+      createdAt: '2026-12-16T10:00:00.000Z',
+      history: [],
+    }]);
+    answers['settings.values'] = () => ({ values: { 'tree.view': 'orient' } });
 
     const { container } = render(<App />);
     const orientRow = await waitFor(() => {
@@ -405,24 +316,23 @@ describe('Canvas App visibility', () => {
     const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     try {
       render(<App />);
-      const last = () => {
-        const calls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === 'visibility');
-        return JSON.parse(String(calls.at(-1)![1]?.body)).visible;
-      };
-      expect(last()).toBe(true);
+      const reports = (visible: boolean) => waitFor(() => expect(askedFor('app.visibility').at(-1)).toEqual({ visible }));
+      await reports(true);
       act(() => observers.inView!([{ isIntersecting: false }]));
-      expect(last()).toBe(false);
+      await reports(false);
       act(() => observers.inView!([{ isIntersecting: true }]));
-      expect(last()).toBe(true);
+      await reports(true);
       state.mockReturnValue('hidden');
       fireEvent(document, new Event('visibilitychange'));
-      expect(last()).toBe(false);
+      await reports(false);
       act(() => observers.inView!([{ isIntersecting: false }]));
       state.mockReturnValue('visible');
+      const before = askedFor('app.visibility').length;
       fireEvent(document, new Event('visibilitychange'));
-      expect(last()).toBe(false);
+      await waitFor(() => expect(askedFor('app.visibility').length).toBeGreaterThan(before));
+      await reports(false);
       fireEvent.focus(window);
-      expect(last()).toBe(true);
+      await reports(true);
     } finally {
       state.mockRestore();
     }

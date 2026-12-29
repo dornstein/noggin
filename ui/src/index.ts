@@ -11,6 +11,11 @@
 export { Icon } from './Icon';
 export { WorkspaceFolderIcon } from './WorkspaceFolderIcon';
 export type { WorkspaceFolderIconProps } from './WorkspaceFolderIcon';
+export { startWork, cancelWork, retryWork, dismissWork, clearFailed, itemSpot, nogginSpot, quickAddSpot, SESSION_WORK, useWork, useIsWaiting, setBackgroundWait } from './work.js';
+export { openDropped } from './internal/nogginWork';
+export type { BackgroundWait, Work, WorkNames, WorkOptions, WorkSpec } from './work.js';
+export { WorkIndicator, WorkButton, MayFinishProvider } from './WorkIndicator';
+export type { WorkIndicatorProps, WorkButtonProps } from './WorkIndicator';
 export { NogginBanner } from './NogginBanner';
 export type { NogginBannerProps } from './NogginBanner';
 export { Splitter } from './Splitter';
@@ -74,7 +79,6 @@ export {
 export type {
   NogginActions,
   NogginItemKey,
-  CreateNogginActionsOptions,
   RenameResult,
   ToggleDoneResult,
   SetStatusResult,
@@ -144,7 +148,7 @@ export {
 // engine code (which imports `node:crypto`) never enters the
 // browser-bundled barrel graph.
 
-export { uiErrorMessage } from './errors.js';
+export { errorText, uiErrorMessage } from './errors.js';
 export type { RenderableError } from './errors.js';
 
 // Settings: hosts supply a SettingsStore; components use useSetting.

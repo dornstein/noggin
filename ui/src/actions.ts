@@ -18,10 +18,12 @@
 //
 // The factory below builds a default `NogginActions` bound to a
 // `Noggin`. Hosts decorate the returned object to add pre-flight
-// confirmation or wrap individual methods; the `middleware` option
-// covers the common error-toast / busy-spinner case in one place.
+// confirmation or wrap individual methods. Slow and failed edits show
+// on the item they were made to (see work.ts), so hosts and components
+// don't report them, and needn't handle a rejection.
 
-import type { Attachment, Entry, ItemKey, Noggin } from '@noggin/engine';
+import type { Attachment, CancelOptions, Entry, ItemKey, Noggin } from '@noggin/engine';
+import { itemSpot, quickAddSpot, spotForItem, startWork, type WorkSpec } from './work.js';
 
 /**
  * @public
@@ -55,7 +57,7 @@ export interface QuickAddOptions {
 }
 
 /** Where a quick add goes; undefined means the end of the top level. */
-export function quickAddPlacement(noggin: Noggin, { parentKey, afterKey }: QuickAddOptions) {
+function quickAddPlacement(noggin: Noggin, { parentKey, afterKey }: QuickAddOptions) {
   if (afterKey && noggin.findByKey(afterKey)) return { kind: 'after' as const, anchor: afterKey };
   if (parentKey && noggin.findByKey(parentKey)) return { kind: 'into' as const, anchor: parentKey };
   return undefined;
@@ -129,6 +131,10 @@ export interface CopiedReference {
  * UI state (rename mode for new rows, focus restoration after
  * delete, etc.) without needing a separate callback channel.
  *
+ * After a failure the promise stays pending, because the user can still
+ * try again, and it rejects once they dismiss the error. So don't hold up
+ * the UI waiting for it.
+ *
  * Engine-side these turn into one or more verb calls. That
  * translation is the only thing this object does. It holds no
  * React and no event listeners; its only state is
@@ -138,7 +144,7 @@ export interface NogginActions {
   /**
    * The bound noggin. Components and helpers (`buildTreeMenuEntries`)
    * reach through to it for read-only state (sibling indices, etc.). Read-only by convention \u2014 always mutate
-   * via the action methods below so middleware fires uniformly.
+   * via the action methods below so slow and failed edits show.
    */
   readonly noggin: Noggin;
 
@@ -237,7 +243,7 @@ export interface NogginActions {
 
   /** Create a new item immediately with a title (at top level or under `parentKey`),
    *  without entering inline rename mode. */
-  quickAdd?(opts: QuickAddOptions): Promise<AddResult>;
+  quickAdd(opts: QuickAddOptions): Promise<AddResult>;
 
   /** Swap this item with its previous sibling. */
   moveUp(key: NogginItemKey): Promise<MoveResult>;
@@ -279,18 +285,6 @@ export interface NogginActions {
 
 // ── Factory ────────────────────────────────────────────────────────
 
-/** @public Optional knobs for {@link createNogginActions}. */
-export interface CreateNogginActionsOptions {
-  /**
-   * Wraps every action dispatch. Hosts use this for cross-cutting
-   * concerns — error toasts, busy indicators, telemetry. Errors
-   * thrown inside `fn` should be re-thrown unless the middleware
-   * handles them (e.g. converts to a UI message and resolves to a
-   * fallback value).
-   */
-  middleware?: <T>(fn: () => Promise<T>) => Promise<T>;
-}
-
 /**
  * @public
  * Default factory: bind every action to a {@link Noggin}. Hosts call
@@ -301,12 +295,7 @@ export interface CreateNogginActionsOptions {
  * and helpers (`buildTreeMenuEntries`) reach through to it for
  * read-only state (sibling indices, etc.).
  */
-export function createNogginActions(
-  noggin: Noggin,
-  opts: CreateNogginActionsOptions = {},
-): NogginActions {
-  const wrap = opts.middleware ?? (<T>(fn: () => Promise<T>) => fn());
-
+export function createNogginActions(noggin: Noggin): NogginActions {
   // Read-only gate. When the underlying noggin's provider declared
   // itself read-only (e.g. `http://`), every mutating
   // action short-circuits to a resolved-null result envelope BEFORE
@@ -319,7 +308,21 @@ export function createNogginActions(
   // targets) on `noggin.readOnly`; this guard is the safety net for
   // keyboard gestures and anything the host missed.
   const isReadOnly = noggin.readOnly === true;
-  const skip = <T,>(fallback: T): Promise<T> => Promise.resolve(fallback);
+
+  /** Carry out an edit, showing on `spot` when it's slow or fails. */
+  const edit = <T>(
+    spec: Omit<WorkSpec, 'edit' | 'mayFinish'>,
+    fallback: T,
+    run: (cancel: CancelOptions) => Promise<T>,
+  ): Promise<T> => (isReadOnly
+    ? Promise.resolve(fallback)
+    : startWork({ ...spec, edit: true }, (signal) => run({ signal })));
+  /** Changes to the item itself show wherever it does; changes to where a row is show on that row. */
+  const onItem = (key: NogginItemKey) => spotForItem(noggin, key);
+  const isLink = (key: NogginItemKey) => {
+    const entry = noggin.findByKey(key);
+    return !!entry && 'linkTo' in entry && !!entry.linkTo;
+  };
 
   // ── Resolution helpers ───────────────────────────────────────────
   // Every action takes a key and dispatches verbs directly by stable
@@ -355,61 +358,61 @@ export function createNogginActions(
       set: (key) => { copiedKey = key; },
     },
 
-    rename: (key, newTitle) => isReadOnly ? skip({ key, title: newTitle }) : wrap(async () => {
+    rename: (key, newTitle) => edit({ spot: onItem(key), name: 'title', doing: 'Renaming' }, { key, title: newTitle }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key, title: newTitle };
-      await noggin.edit({ key, title: newTitle });
+      await noggin.edit({ key, title: newTitle }, cancel);
       return { key, title: newTitle };
     }),
 
-    setDescription: (key, description) => isReadOnly ? skip({ key, description }) : wrap(async () => {
+    setDescription: (key, description) => edit({ spot: onItem(key), name: 'description', doing: 'Saving description' }, { key, description }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key, description };
-      await noggin.edit({ key, description });
+      await noggin.edit({ key, description }, cancel);
       return { key, description };
     }),
 
-    toggleDone: (key, currentlyDone) => isReadOnly ? skip({ key, nowDone: currentlyDone }) : wrap(async () => {
+    toggleDone: (key, currentlyDone) => edit({ spot: onItem(key), name: 'state', doing: currentlyDone ? 'Reopening' : 'Marking done' }, { key, nowDone: currentlyDone }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key, nowDone: !currentlyDone };
-      if (currentlyDone) await noggin.edit({ key, status: 'pending' });
-      else await noggin.done({ key });
+      if (currentlyDone) await noggin.edit({ key, status: 'pending' }, cancel);
+      else await noggin.done({ key }, cancel);
       return { key, nowDone: !currentlyDone };
     }),
 
-    setStatus: (key, status, opts) => isReadOnly ? skip({ key, status }) : wrap(async () => {
+    setStatus: (key, status, opts) => edit({ spot: onItem(key), name: 'state', doing: 'Changing state' }, { key, status }, async (cancel) => {
       if (noggin.findByKey(key)) {
         await noggin.edit({
           key,
           status,
           ...(opts?.paused !== undefined ? { paused: opts.paused } : {}),
           ...(opts?.archived !== undefined ? { archived: opts.archived } : {}),
-        });
+        }, cancel);
       }
       return { key, status };
     }),
 
-    setPaused: (key, paused, opts) => isReadOnly ? skip({ key, paused }) : wrap(async () => {
+    setPaused: (key, paused, opts) => edit({ spot: onItem(key), name: 'state', doing: paused ? 'Pausing' : 'Resuming' }, { key, paused }, async (cancel) => {
       if (noggin.findByKey(key)) {
         await noggin.edit({
           key,
           paused,
           ...(opts?.archived !== undefined ? { archived: opts.archived } : {}),
-        });
+        }, cancel);
       }
       return { key, paused };
     }),
 
-    setArchived: (key, archived, opts) => isReadOnly ? skip({ key, archived }) : wrap(async () => {
+    setArchived: (key, archived, opts) => edit({ spot: onItem(key), name: 'state', doing: archived ? 'Archiving' : 'Unarchiving' }, { key, archived }, async (cancel) => {
       if (noggin.findByKey(key)) {
         await noggin.edit({
           key,
           archived,
           ...(opts?.subtree ? { subtree: true } : {}),
           ...(opts?.force ? { force: true } : {}),
-        });
+        }, cancel);
       }
       return { key, archived };
     }),
 
-    markDone: (key, opts = {}) => isReadOnly ? skip({ key, nowDone: false }) : wrap(async () => {
+    markDone: (key, opts = {}) => edit({ spot: onItem(key), name: 'state', doing: 'Marking done' }, { key, nowDone: false }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key, nowDone: false };
       if (opts.archived !== undefined) {
         await noggin.edit({
@@ -417,30 +420,30 @@ export function createNogginActions(
           status: 'done',
           archived: opts.archived,
           ...(opts.force ? { force: true } : {}),
-        });
+        }, cancel);
       } else {
-        await noggin.done({ key, ...(opts.force ? { force: true } : {}) });
+        await noggin.done({ key, ...(opts.force ? { force: true } : {}) }, cancel);
       }
       return { key, nowDone: true };
     }),
 
-    addPrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
+    addPrerequisite: (key, prerequisiteKey) => edit({ spot: onItem(key), name: `prerequisite:${prerequisiteKey}`, doing: 'Adding prerequisite' }, { key, prerequisiteKey }, async (cancel) => {
       if (!noggin.findByKey(key) || !noggin.findByKey(prerequisiteKey)) return { key, prerequisiteKey };
-      await noggin.edit({ key, addPrerequisites: [prerequisiteKey] });
+      await noggin.edit({ key, addPrerequisites: [prerequisiteKey] }, cancel);
       return { key, prerequisiteKey };
     }),
 
-    removePrerequisite: (key, prerequisiteKey) => isReadOnly ? skip({ key, prerequisiteKey }) : wrap(async () => {
+    removePrerequisite: (key, prerequisiteKey) => edit({ spot: onItem(key), name: `prerequisite:${prerequisiteKey}`, doing: 'Removing prerequisite' }, { key, prerequisiteKey }, async (cancel) => {
       if (!noggin.findByKey(key) || !noggin.findByKey(prerequisiteKey)) return { key, prerequisiteKey };
-      await noggin.edit({ key, removePrerequisites: [prerequisiteKey] });
+      await noggin.edit({ key, removePrerequisites: [prerequisiteKey] }, cancel);
       return { key, prerequisiteKey };
     }),
 
     addAttachment: (key, attachment) => {
       const target = typeof attachment === 'string' ? attachment : attachment.target;
-      return isReadOnly ? skip({ key, targets: [] }) : wrap(async () => {
+      return edit({ spot: onItem(key), name: `attachment:${target}`, doing: 'Attaching' }, { key, targets: [] }, async (cancel) => {
         if (!noggin.findByKey(key)) return { key, targets: [] };
-        await noggin.edit({ key, addAttachments: [attachment] });
+        await noggin.edit({ key, addAttachments: [attachment] }, cancel);
         return { key, targets: [target] };
       });
     },
@@ -448,151 +451,157 @@ export function createNogginActions(
     addAttachments: (key, attachments) => {
       const list = [...attachments];
       const targets = list.map((a) => (typeof a === 'string' ? a : a.target));
-      return isReadOnly || list.length === 0 ? skip({ key, targets: [] }) : wrap(async () => {
+      if (list.length === 0) return Promise.resolve({ key, targets: [] });
+      const name = `attachment:${targets.join(' ')}`;
+      return edit({ spot: onItem(key), name, doing: 'Attaching' }, { key, targets: [] }, async (cancel) => {
         if (!noggin.findByKey(key)) return { key, targets: [] };
-        await noggin.edit({ key, addAttachments: list });
+        await noggin.edit({ key, addAttachments: list }, cancel);
         return { key, targets };
       });
     },
 
-    removeAttachment: (key, target) => isReadOnly ? skip({ key, targets: [] }) : wrap(async () => {
+    removeAttachment: (key, target) => edit({ spot: onItem(key), name: `attachment:${target}`, doing: 'Removing attachment' }, { key, targets: [] }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key, targets: [] };
-      await noggin.edit({ key, removeAttachments: [target] });
+      await noggin.edit({ key, removeAttachments: [target] }, cancel);
       return { key, targets: [target] };
     }),
 
-    delete: (key, hasChildren) => isReadOnly ? skip({ deletedKey: key, fallbackFocusKey: null }) : wrap(async () => {
+    delete: (key, hasChildren) => edit({ spot: itemSpot(key), name: 'delete', doing: isLink(key) ? 'Removing link' : 'Deleting' }, { deletedKey: key, fallbackFocusKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       let fallbackFocusKey: NogginItemKey | null = null;
       if (resolved) {
         const { entry, siblings, idx } = resolved;
         const fallback = siblings[idx + 1] ?? siblings[idx - 1] ?? (entry.parentKey ? noggin.findByKey(entry.parentKey) : null);
         fallbackFocusKey = fallback?.key ?? null;
-        await noggin.delete({ key, recursive: hasChildren });
+        await noggin.delete({ key, recursive: hasChildren }, cancel);
       }
       return { deletedKey: key, fallbackFocusKey };
     }),
 
-    restore: (key) => isReadOnly ? skip({ restoredKey: null }) : wrap(async () => {
-      const res = await noggin.restore({ key });
+    restore: (key) => edit({ spot: itemSpot(key), name: 'delete', doing: 'Restoring' }, { restoredKey: null as string | null }, async (cancel) => {
+      const res = await noggin.restore({ key }, cancel);
       return { restoredKey: res.restoredKey };
     }),
 
-    appendNote: (key, text) => isReadOnly ? skip({ key }) : wrap(async () => {
+    appendNote: (key, text) => edit({ spot: onItem(key), doing: 'Adding note' }, { key }, async (cancel) => {
       if (!noggin.findByKey(key)) return { key };
-      await noggin.note({ key, text });
+      await noggin.note({ key, text }, cancel);
       return { key };
     }),
 
-    addSiblingAfter: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    addSiblingAfter: (key) => edit({ spot: itemSpot(key), doing: 'Adding item' }, { newKey: null }, async (cancel) => {
       if (!noggin.findByKey(key)) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: key } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: key } }, cancel);
       return { newKey: r.targetKey };
     }),
 
-    addSiblingBefore: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    addSiblingBefore: (key) => edit({ spot: itemSpot(key), doing: 'Adding item' }, { newKey: null }, async (cancel) => {
       if (!noggin.findByKey(key)) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: key } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: key } }, cancel);
       return { newKey: r.targetKey };
     }),
 
-    addChild: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    addChild: (key) => edit({ spot: onItem(key), doing: 'Adding item' }, { newKey: null }, async (cancel) => {
       if (!noggin.findByKey(key)) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: key } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'into', anchor: key } }, cancel);
       return { newKey: r.targetKey };
     }),
 
-    addFirstSibling: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    addFirstSibling: (key) => edit({ spot: itemSpot(key), doing: 'Adding item' }, { newKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved) return { newKey: null };
       const first = resolved.siblings[0];
       if (!first) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.key } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'before', anchor: first.key } }, cancel);
       return { newKey: r.targetKey };
     }),
 
-    addLastSibling: (key) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    addLastSibling: (key) => edit({ spot: itemSpot(key), doing: 'Adding item' }, { newKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved) return { newKey: null };
       const last = resolved.siblings[resolved.siblings.length - 1];
       if (!last) return { newKey: null };
-      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.key } });
+      const r = await noggin.add({ title: NEW_ITEM_TITLE, placement: { kind: 'after', anchor: last.key } }, cancel);
       return { newKey: r.targetKey };
     }),
 
-    quickAdd: (opts) => isReadOnly ? skip({ newKey: null }) : wrap(async () => {
+    quickAdd: (opts) => {
       const { title, description, status, paused } = opts;
       const trimmed = title.trim();
-      if (!trimmed) return { newKey: null };
-      const placement = quickAddPlacement(noggin, opts);
-      const r = await noggin.add({
-        title: trimmed,
-        ...(description ? { description } : {}),
-        ...(status && status !== 'pending' ? { status } : {}),
-        ...(paused && status !== 'done' ? { paused: true } : {}),
-        ...(placement ? { placement } : {}),
+      if (!trimmed) return Promise.resolve({ newKey: null });
+      const from = quickAddPlacement(noggin, opts)?.anchor;
+      const spot = from ? itemSpot(from) : quickAddSpot(noggin);
+      return edit({ spot, doing: `Adding "${trimmed}"` }, { newKey: null }, async (cancel) => {
+        const placement = quickAddPlacement(noggin, opts);
+        const r = await noggin.add({
+          title: trimmed,
+          ...(description ? { description } : {}),
+          ...(status && status !== 'pending' ? { status } : {}),
+          ...(paused && status !== 'done' ? { paused: true } : {}),
+          ...(placement ? { placement } : {}),
+        }, cancel);
+        return { newKey: r.targetKey };
       });
-      return { newKey: r.targetKey };
-    }),
+    },
 
-    moveUp: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    moveUp: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved || resolved.idx <= 0) return { movedKey: null };
       const prev = resolved.siblings[resolved.idx - 1]!;
-      await noggin.move({ key, placement: { kind: 'before', anchor: prev.key } });
+      await noggin.move({ key, placement: { kind: 'before', anchor: prev.key } }, cancel);
       return { movedKey: key };
     }),
 
-    moveDown: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    moveDown: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved || resolved.idx < 0 || resolved.idx >= resolved.siblings.length - 1) return { movedKey: null };
       const next = resolved.siblings[resolved.idx + 1]!;
-      await noggin.move({ key, placement: { kind: 'after', anchor: next.key } });
+      await noggin.move({ key, placement: { kind: 'after', anchor: next.key } }, cancel);
       return { movedKey: key };
     }),
 
-    moveToFirst: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    moveToFirst: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved || resolved.idx <= 0) return { movedKey: null };
       const first = resolved.siblings[0]!;
-      await noggin.move({ key, placement: { kind: 'before', anchor: first.key } });
+      await noggin.move({ key, placement: { kind: 'before', anchor: first.key } }, cancel);
       return { movedKey: key };
     }),
 
-    moveToLast: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    moveToLast: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       const resolved = entryAndSiblings(key);
       if (!resolved || resolved.idx < 0 || resolved.idx >= resolved.siblings.length - 1) return { movedKey: null };
       const last = resolved.siblings[resolved.siblings.length - 1]!;
-      await noggin.move({ key, placement: { kind: 'after', anchor: last.key } });
+      await noggin.move({ key, placement: { kind: 'after', anchor: last.key } }, cancel);
       return { movedKey: key };
     }),
 
-    demote: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    demote: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       // Become last child of previous sibling.
       const resolved = entryAndSiblings(key);
       if (!resolved || resolved.idx <= 0) return { movedKey: null };
       const prev = resolved.siblings[resolved.idx - 1]!;
-      await noggin.move({ key, placement: { kind: 'into', anchor: prev.key } });
+      await noggin.move({ key, placement: { kind: 'into', anchor: prev.key } }, cancel);
       return { movedKey: key };
     }),
 
-    promote: (key) => isReadOnly ? skip({ movedKey: null }) : wrap(async () => {
+    promote: (key) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       // Become next sibling of parent.
       const entry = noggin.findByKey(key);
       if (!entry || !entry.parentKey) return { movedKey: null };
-      await noggin.move({ key, placement: { kind: 'after', anchor: entry.parentKey } });
+      await noggin.move({ key, placement: { kind: 'after', anchor: entry.parentKey } }, cancel);
       return { movedKey: key };
     }),
 
-    move: (key, placement) => wrap(async () => {
+    move: (key, placement) => edit({ spot: itemSpot(key), name: 'move', doing: 'Moving' }, { movedKey: null }, async (cancel) => {
       if (!noggin.findByKey(key) || !noggin.findByKey(placement.anchor)) return { movedKey: null };
-      await noggin.move({ key, placement: { kind: placement.kind, anchor: placement.anchor } });
+      await noggin.move({ key, placement: { kind: placement.kind, anchor: placement.anchor } }, cancel);
       return { movedKey: key };
     }),
 
-    link: (key, placement) => isReadOnly ? skip({ linkKey: null }) : wrap(async () => {
+    link: (key, placement) => edit({ spot: itemSpot(key), doing: 'Adding link' }, { linkKey: null }, async (cancel) => {
       if (!noggin.findByKey(key) || !noggin.findByKey(placement.anchor)) return { linkKey: null };
-      const r = await noggin.link({ key, placement: { kind: placement.kind, anchor: placement.anchor } });
+      const r = await noggin.link({ key, placement: { kind: placement.kind, anchor: placement.anchor } }, cancel);
       return { linkKey: r.targetKey };
     }),
   };

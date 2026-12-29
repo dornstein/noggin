@@ -31,6 +31,7 @@ import { cn } from '../cn';
 import { useSkillExecution } from '../NogginSkillsProvider';
 import { useSetting } from '../settings';
 import type { TreeContextMenuEntry } from '../types';
+import { itemSpot, SESSION_WORK, useIsWaiting } from '../work.js';
 import {
   buildItemCommands,
   isActionsReadOnly,
@@ -40,7 +41,6 @@ import { isRecommendableCommand, recommendItemActions } from './recommendItemAct
 import { resolveEffectiveSkillMode, SKILL_MODE_META } from './skillMenu';
 import { SkillName } from './SkillName';
 import { changeState, StateButtons, type StateChoice } from './StateButtons';
-import { useIsStartingSession } from './startingSessions';
 import { StateGlyph, STATE_NAME, type ItemState } from './StateGlyph';
 import { VIEW_OPTIONS } from './treeViews';
 
@@ -81,8 +81,6 @@ interface CardCommand {
   readonly description?: string;
   readonly icon?: string;
   readonly disabled?: boolean;
-  /** Still running from an earlier click. */
-  readonly busy?: boolean;
   readonly onClick: () => void;
 }
 
@@ -127,14 +125,15 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
   const { canRunInNestedSession, canRunInCurrentSession, runIn } = useSkillExecution();
   const mode = resolveEffectiveSkillMode(runIn, { canRunInNestedSession, canRunInCurrentSession });
 
-  const { node, menuEntries, skillMenu, startNewSession } = buildItemCommands({
+  const { node, menuEntries, skillMenu } = buildItemCommands({
     ...options,
     onCopyAsLink: actions.copiedReference.set,
     linkSourceKey: actions.copiedReference.get(),
     onAfterMenuClick: onAfterAction,
   });
   const entries = collectEntries(menuEntries);
-  const startingSession = useIsStartingSession(node?.linkTo ?? key);
+  // The ring itself shows in place of the item's state symbol.
+  const startingSession = useIsWaiting(itemSpot(node?.linkTo ?? key), SESSION_WORK);
 
   const record = (id: string) => {
     if (!isRecommendableCommand(id) || recent[0] === id) return;
@@ -144,28 +143,13 @@ function useItemCard({ options, onAfterAction }: ItemCardProps) {
     const entry = entries.get(id);
     if (!entry) return null;
     const { label = entry.label, title = entry.label } = CARD_LABELS[id] ?? {};
-    if (id === 'start-new-session' && startNewSession) {
-      return {
-        id,
-        label,
-        title: startingSession ? 'Starting new session…' : title,
-        icon: entry.icon,
-        busy: startingSession,
-        onClick: () => {
-          record(id);
-          options.onBeforeMenuClick?.();
-          // The popover stays open until then, so its button can show progress.
-          void startNewSession().then(() => onAfterAction?.());
-        },
-      };
-    }
     return {
       id,
       label,
       title,
       shortcut: entry.shortcut,
       icon: entry.icon,
-      disabled: entry.disabled,
+      disabled: entry.disabled || (id === 'start-new-session' && startingSession),
       onClick: () => { record(id); entry.onClick(); },
     };
   };
@@ -218,17 +202,12 @@ function CommandButton({ command, face, tabIndex, className }: {
       className={cn('noggin-card-btn', className)}
       title={command.shortcut ? `${command.title} (${command.shortcut})` : command.title}
       aria-label={command.isSkill ? `Run skill ${command.label}` : command.title}
-      // Not `disabled`, which would drop keyboard focus and dim the spinner.
-      aria-busy={command.busy || undefined}
-      aria-disabled={command.busy || undefined}
       disabled={command.disabled}
       tabIndex={tabIndex}
       onMouseDown={keepFocus}
-      onClick={command.busy ? undefined : command.onClick}
+      onClick={command.onClick}
     >
-      {showIcon && (command.busy
-        ? <Icon name="loading" className="codicon-modifier-spin" />
-        : <Icon name={command.icon!} />)}
+      {showIcon && <Icon name={command.icon!} />}
       {(face !== 'icon' || !showIcon) && (
         command.isSkill ? <SkillName name={command.label} /> : <span>{command.label}</span>
       )}

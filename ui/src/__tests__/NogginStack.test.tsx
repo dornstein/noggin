@@ -754,7 +754,61 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     await user.click(screen.getByRole('button', { name: 'Open' }));
     expect(onOpenLocation).toHaveBeenCalledWith(
       'https://raw.githubusercontent.com/dornstein/noggin/main/examples/sample.yaml',
+      { signal: expect.any(AbortSignal) },
     );
+  });
+
+  it('shows what could not be opened on the row that was clicked, and closes once it opens', async () => {
+    const onOpenLocation = vi.fn(async () => {}).mockRejectedValueOnce(new Error('File is locked'));
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <NogginOpenDialog
+        open={true}
+        onOpenChange={onOpenChange}
+        workspacePath={'C:\\repos\\noggin'}
+        workspaceNoggins={[
+          { uri: 'file:///C:/repos/noggin/.noggin.yaml', title: 'Noggin' },
+          { uri: 'file:///C:/repos/noggin/release.noggin.yaml', title: 'Release' },
+        ]}
+        openUris={[]}
+        recents={[]}
+        metadataByUri={{}}
+        onOpenLocation={onOpenLocation}
+      />,
+    );
+    await user.click(screen.getByText('Release'));
+    const failed = await screen.findByRole('button', { name: 'Opening the noggin failed' });
+    expect(failed.parentElement).toHaveTextContent('Release');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(failed);
+    expect(screen.getByText('File is locked')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('does not create a noggin twice when only opening it failed', async () => {
+    const onCreateInWorkspace = vi.fn(async () => 'file:///C:/repos/noggin/plan.noggin.yaml');
+    const onOpenLocation = vi.fn(async () => {}).mockRejectedValueOnce(new Error('File is locked'));
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <NogginNewDialog
+        open={true}
+        onOpenChange={onOpenChange}
+        workspacePath={'C:\\repos\\noggin'}
+        onOpenLocation={onOpenLocation}
+        onCreateInWorkspace={onCreateInWorkspace}
+      />,
+    );
+    await user.type(screen.getByLabelText('Name'), 'Plan{Enter}');
+    const create = screen.getByRole('button', { name: 'Create in workspace' });
+    await waitFor(() => expect(create).toHaveAttribute('title', 'Creating the noggin failed'));
+    await user.click(create);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onOpenLocation).toHaveBeenCalledTimes(2);
+    expect(onCreateInWorkspace).toHaveBeenCalledTimes(1);
   });
 
   it('warns on existing workspace filename and offers Save elsewhere… / Create in workspace in NogginNewDialog', async () => {
@@ -795,8 +849,8 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     expect(onCreateInWorkspace).toHaveBeenCalledWith({
       title: 'Release prep',
       filename: 'release-prep.noggin.yaml',
-    });
-    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/release-prep.noggin.yaml');
+    }, { signal: expect.any(AbortSignal) });
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/repos/noggin/release-prep.noggin.yaml', { signal: expect.any(AbortSignal) });
   });
 
   it('renders NogginEmptyLauncher with the shared O1 layout and hides Workspace when unattached', async () => {
@@ -815,7 +869,7 @@ describe('NogginOpenDialog, NogginNewDialog & NogginEmptyLauncher', () => {
     expect(screen.getByRole('button', { name: /From disk…/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /From URL…/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Personal/ }));
-    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/Users/me/.noggin.yaml');
+    expect(onOpenLocation).toHaveBeenCalledWith('file:///C:/Users/me/.noggin.yaml', { signal: expect.any(AbortSignal) });
   });
 
   it('ticks the workspace pill on workspaceTransitionKey bump without rendering a pane superscript or flying badge', () => {

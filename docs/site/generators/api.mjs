@@ -64,6 +64,7 @@ const PAGES = [
       { module: 'noggin-api', name: 'NogginStore' },
       { module: 'noggin-api', name: 'TransactionPlan' },
       { module: 'noggin-api', name: 'TransactionResult' },
+      { module: 'noggin-api', name: 'createQueue' },
     ],
   },
 
@@ -98,7 +99,7 @@ const PAGES = [
   {
     slug: 'api/verbs/verb-options/',
     title: 'Verb options',
-    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs. `AttributionOptions` carries `by`, which every mutating verb requires: who is making the change, recorded on each item the verb changes. `InstructionsOptions` (for `setInstructions`) is the exception: instructions carry no attribution, so it takes no `by`.\n',
+    intro: '# Verb options\n\nOne interface per verb. Each is the shape of the `opts` argument accepted by both the free function (`verbs.X(noggin, opts)`) and the bound method (`noggin.X(opts)`). `CloseOptions` is a shared mixin for the closing verbs. `AttributionOptions` carries `by`, which every mutating verb requires: who is making the change, recorded on each item the verb changes. `InstructionsOptions` (for `setInstructions`) is the exception: instructions carry no attribution, so it takes no `by`.\n\n`CancelOptions` isn\'t part of `opts`. It\'s the second argument of every bound method that changes something, and part of the free functions\' [context](../verb-context/).\n',
     symbols: [
       { module: 'noggin-api', name: 'AddOptions' },
       { module: 'noggin-api', name: 'AddItemInput' },
@@ -126,6 +127,7 @@ const PAGES = [
       { module: 'noggin-api', name: 'SetCollaboratorAppearanceResult' },
       { module: 'noggin-api', name: 'CloseOptions' },
       { module: 'noggin-api', name: 'AttributionOptions' },
+      { module: 'noggin-api', name: 'CancelOptions' },
     ],
   },
   {
@@ -137,7 +139,7 @@ const PAGES = [
   {
     slug: 'api/verbs/verb-context/',
     title: 'VerbContext',
-    intro: '# `VerbContext`\n\nOptional per-call context for verbs that stamp timestamps (`add`, `note`, `done`, `edit`, `link`). The only field today is a fixed `now` clock for deterministic timestamps in tests.\n',
+    intro: '# `VerbContext`\n\nOptional context for one call of a verb\'s free function: a `signal` that can stop the change, a function that\'s told what was saved, and a fixed clock and keys for tests.\n',
     symbols: [{ module: 'noggin-api', name: 'VerbContext' }],
   },
   {

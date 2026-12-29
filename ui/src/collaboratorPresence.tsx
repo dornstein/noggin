@@ -4,9 +4,8 @@
 // hover popovers without persisting non-noggin activity to `.noggin.yaml`.
 
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
-import type { Noggin } from '@noggin/engine';
 import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
-import { ArchiveSessionProvider } from './internal/ArchiveSession';
+import { ArchiveSessionProvider, type SessionHandler } from './internal/ArchiveSession';
 
 /** @public Metadata describing the connected Host Chat (or CLI Host conversation). */
 export interface ConnectedSessionInfo {
@@ -47,17 +46,16 @@ export interface CollaboratorPresenceProviderProps {
   /**
    * Archives the chat behind a collaborator in the host, and then the
    * collaborator. Without it, archive buttons archive only the collaborator.
+   * The collaborator's icon shows that it's waiting, or that it failed.
    */
-  readonly onArchiveSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  readonly onArchiveSession?: SessionHandler;
   /** Shows a collaborator's archived chat in the host, for the user to unarchive there. */
-  readonly onOpenSession?: (collaboratorId: string, noggin: Noggin) => Promise<void>;
+  readonly onOpenSession?: SessionHandler;
   /**
    * Why this app can't archive or restore a collaborator, for example because
    * another app looks after its chat. The button is disabled and says so.
    */
   readonly archiveDisabledReason?: (collaboratorId: string, action: 'archive' | 'restore') => string | undefined;
-  /** Told when an archive button fails. */
-  readonly onArchiveError?: (message: string) => void;
   readonly children: ReactNode;
 }
 
@@ -69,7 +67,6 @@ export function CollaboratorPresenceProvider({
   onArchiveSession,
   onOpenSession,
   archiveDisabledReason,
-  onArchiveError,
   children,
 }: CollaboratorPresenceProviderProps): ReactElement {
   return (
@@ -82,7 +79,6 @@ export function CollaboratorPresenceProvider({
             onArchiveSession={onArchiveSession}
             onOpenSession={onOpenSession}
             archiveDisabledReason={archiveDisabledReason}
-            onError={onArchiveError}
           >
             {children}
           </ArchiveSessionProvider>

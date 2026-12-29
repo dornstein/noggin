@@ -3,13 +3,18 @@
 // user's for every noggin (the `agent.instructions` setting). Each
 // layer is a markdown editor whose Save replaces that layer.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { Noggin } from '@noggin/engine';
 import { NogginNoteEditor } from './NogginNoteEditor';
 import { NogginSection } from './NogginSection';
 import { Icon } from './Icon';
-import { useSetting } from './settings';
+import { SETTINGS_SPOT, settingWork, useSavedSetting } from './settings';
 import { cn } from './cn';
+import {
+  nogginInstructionsWork,
+  useInstructionsEditor,
+  type InstructionsLayer as Layer,
+} from './internal/useInstructionsEditor';
 
 /** @public Props for {@link NogginInstructions}. */
 export interface NogginInstructionsProps {
@@ -36,7 +41,7 @@ export function NogginInstructions({ noggin, onClose, className }: NogginInstruc
     });
     return () => sub.dispose();
   }, [noggin]);
-  const [userText, setUserText] = useSetting('agent.instructions');
+  const [userText, saveUserText] = useSavedSetting('agent.instructions');
 
   return (
     <div className={cn('noggin-details noggin-instructions', className)}>
@@ -64,62 +69,31 @@ export function NogginInstructions({ noggin, onClose, className }: NogginInstruc
       <InstructionsLayer
         label="This noggin"
         placeholder="How agents should keep this noggin up to date…"
+        work={nogginInstructionsWork(noggin.location ?? '')}
         saved={docText}
-        save={async (text) => { await noggin.setInstructions({ text }); }}
+        save={(text, opts) => noggin.setInstructions({ text }, opts)}
         autoFocus
       />
       <InstructionsLayer
         label="All my noggins"
         placeholder="How agents should keep all your noggins up to date…"
+        work={{ spot: SETTINGS_SPOT, name: settingWork('agent.instructions') }}
         saved={userText}
-        save={(text) => setUserText(text)}
+        save={saveUserText}
       />
     </div>
   );
 }
 
-interface InstructionsLayerProps {
+interface InstructionsLayerProps extends Layer {
   label: string;
   placeholder: string;
-  saved: string;
-  save: (text: string) => void | Promise<void>;
   autoFocus?: boolean;
 }
 
-type SaveStatus = { kind: 'saved' } | { kind: 'error'; message: string } | null;
-
-function InstructionsLayer({ label, placeholder, saved, save, autoFocus = false }: InstructionsLayerProps) {
+function InstructionsLayer({ label, placeholder, work, saved, save, autoFocus = false }: InstructionsLayerProps) {
   const labelId = useId();
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  // The editor reads its text only on mount. Remount it (new key) when
-  // the layer changes somewhere else, but not when our own save lands.
-  const lastSaved = useRef(saved);
-  const [rev, setRev] = useState(0);
-  useEffect(() => {
-    if (saved !== lastSaved.current) {
-      lastSaved.current = saved;
-      setRev((r) => r + 1);
-    }
-  }, [saved]);
-
-  const [status, setStatus] = useState<SaveStatus>(null);
-  useEffect(() => {
-    if (status?.kind !== 'saved') return;
-    const t = setTimeout(() => setStatus(null), 2000);
-    return () => clearTimeout(t);
-  }, [status]);
-
-  const onSubmit = async (text: string) => {
-    lastSaved.current = text;
-    setStatus(null);
-    try {
-      await saveRef.current(text);
-      setStatus({ kind: 'saved' });
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    }
-  };
+  const { justSaved, editorKey, editorProps } = useInstructionsEditor({ work, saved, save });
 
   return (
     <NogginSection
@@ -127,24 +101,17 @@ function InstructionsLayer({ label, placeholder, saved, save, autoFocus = false 
       headingId={labelId}
       headerDivider
       className="noggin-details-main"
-      tools={status?.kind === 'saved' ? (
+      tools={justSaved ? (
         <span className="noggin-instructions-status" role="status">
           <Icon name="check" /> Saved
         </span>
       ) : undefined}
     >
-      {status?.kind === 'error' && (
-        <div className="noggin-instructions-error" role="alert">{status.message}</div>
-      )}
       <NogginNoteEditor
-        key={rev}
-        initialValue={saved}
+        key={editorKey}
+        {...editorProps}
         placeholder={placeholder}
-        onSubmit={(text) => { void onSubmit(text); }}
-        submitLabel="Save"
-        submitIcon="save"
-        allowEmpty
-        autoFocus={autoFocus && rev === 0}
+        autoFocus={autoFocus && editorKey === 0}
       />
     </NogginSection>
   );

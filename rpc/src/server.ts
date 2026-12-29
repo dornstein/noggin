@@ -9,14 +9,14 @@
 //   server.onDisconnect(() => cleanupSubscriptions());
 //
 // Engine wiring (i.e. `createNogginRpcServer` that maps every protocol
-// method to verbs.X / providers.X / hostServices.X) lives in
+// method to verbs.X / providers.X) lives in
 // `@noggin/rpc-server` and ships in Phase 2; the framework here is
 // just dispatch + correlation + heartbeat reuse.
 
 import type { RpcError, RpcMessage, RpcResponse } from './envelope.ts';
-import { isError, isNotification, isPing, isPong, isRequest, isResponse } from './envelope.ts';
+import { isCancel, isError, isNotification, isPing, isPong, isRequest, isResponse } from './envelope.ts';
 import { Emitter } from './emitter.ts';
-import { NogginRpcError, toErrorPayload, type RpcFrameworkErrorCode } from './errors.ts';
+import { NogginRpcError, canceledError, toErrorPayload, type RpcFrameworkErrorCode } from './errors.ts';
 import type { HeartbeatOptions } from './client.ts';
 import type { RpcDisposable, Transport } from './transport.ts';
 
@@ -29,8 +29,17 @@ export interface RpcServerOptions {
   idGenerator?: () => string;
 }
 
+/** @public What a handler is told about the request it's answering. */
+export interface RpcRequestContext {
+  /** Aborted when the caller cancels. Pass it to whatever is doing the
+   *  work. Anything the handler throws after that is reported to the
+   *  caller as canceled; a value it returns is still delivered. A caller
+   *  that disconnects hasn't canceled. */
+  readonly signal: AbortSignal;
+}
+
 /** Method handler signature. May be sync or async. */
-export type RpcHandler<P = unknown, R = unknown> = (params: P) => R | Promise<R>;
+export type RpcHandler<P = unknown, R = unknown> = (params: P, context: RpcRequestContext) => R | Promise<R>;
 
 /**
  * @public
@@ -45,6 +54,8 @@ export class RpcServer {
   private readonly transport: Transport;
   private readonly opts: Required<RpcServerOptions>;
   private readonly handlers = new Map<string, RpcHandler>();
+  /** Requests being answered, by id. */
+  private readonly running = new Map<string, AbortController>();
   private readonly disconnects = new Emitter<void>();
   private readonly subscriptions: RpcDisposable[] = [];
   private nextId = 0;
@@ -127,13 +138,21 @@ export class RpcServer {
         });
         return;
       }
+      const controller = new AbortController();
+      this.running.set(msg.id, controller);
       try {
-        const result = await handler(msg.params);
+        const result = await handler(msg.params, { signal: controller.signal });
         const response: RpcResponse = { type: 'response', id: msg.id, result };
         if (!this.disposed) this.transport.send(response);
       } catch (e) {
-        this.sendError(msg.id, toErrorPayload(e));
+        this.sendError(msg.id, controller.signal.aborted ? canceledError(msg.method).toPayload() : toErrorPayload(e));
+      } finally {
+        this.running.delete(msg.id);
       }
+      return;
+    }
+    if (isCancel(msg)) {
+      this.running.get(msg.id)?.abort(); // absent when it was already answered
       return;
     }
     if (isNotification(msg)) {

@@ -186,7 +186,7 @@ class LocalStorageNoggin {
   describe() { return this.location; }
 
   // ── Mutator ─────────────────────────────────────────────────────────
-  transact(plan) {
+  transact(plan, { signal } = {}) {
     if (this._disposed) {
       return Promise.reject(new NogginError('localstorage: noggin disposed', { code: 'disposed', exitCode: 2 }));
     }
@@ -194,6 +194,7 @@ class LocalStorageNoggin {
       return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
     }
     const run = async () => {
+      signal?.throwIfAborted();
       const prevHandleDoc = this._doc;
       const done = runTransactionPlan(freezeDocument(this._load()), plan);
       if (done.after !== done.before) this._save(done.after);

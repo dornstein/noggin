@@ -15,9 +15,10 @@ import {
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { quickAddPlacement, type NogginActions, type QuickAddOptions } from '../actions';
+import type { QuickAddOptions } from '../actions';
 import { useSetting } from '../settings';
 import type { NogginSkillOption } from '../types';
+import { WorkIndicator } from '../WorkIndicator';
 import { ComposerInput, useComposerMultiline } from './ComposerInput';
 import { SkillName } from './SkillName';
 import { filterItemSkills } from './skillMenu';
@@ -45,28 +46,6 @@ export const DEFAULT_QUICK_ADD_STATE: QuickAddStateChoice = 'ready';
 
 export function quickAddStateOptionFor(choice: QuickAddStateChoice): QuickAddStateOption {
   return QUICK_ADD_STATE_OPTIONS.find((o) => o.value === choice) ?? QUICK_ADD_STATE_OPTIONS[1]!;
-}
-
-/** Dispatch a quick-add commit via `actions.quickAdd` (falling back to `actions.noggin.add`). */
-export async function commitQuickAdd(
-  actions: NogginActions,
-  opts: QuickAddOptions,
-): Promise<{ newKey: string | null }> {
-  if (actions.readOnly || actions.noggin.readOnly) return { newKey: null };
-  if (actions.quickAdd) {
-    return actions.quickAdd(opts);
-  }
-  const trimmed = opts.title.trim();
-  if (!trimmed) return { newKey: null };
-  const placement = quickAddPlacement(actions.noggin, opts);
-  const r = await actions.noggin.add({
-    title: trimmed,
-    ...(opts.description ? { description: opts.description } : {}),
-    ...(opts.status && opts.status !== 'pending' ? { status: opts.status } : {}),
-    ...(opts.paused && opts.status !== 'done' ? { paused: true } : {}),
-    ...(placement ? { placement } : {}),
-  });
-  return { newKey: r.targetKey };
 }
 
 /** Titles are one line, so the first line is the title and the rest the description. */
@@ -155,10 +134,9 @@ function composerKeysHint({ description }: QuickAddDraft): string {
 }
 
 /** Opens the description; shown until it is. */
-function AddDescriptionButton({ draft, className, disabled }: {
+function AddDescriptionButton({ draft, className }: {
   draft: QuickAddDraft;
   className: string;
-  disabled: boolean;
 }) {
   if (draft.description !== null) return null;
   return (
@@ -167,7 +145,6 @@ function AddDescriptionButton({ draft, className, disabled }: {
       className={className}
       aria-label="Add a description"
       title="Add a description (Shift+Enter)"
-      disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={draft.openDescription}
     >
@@ -176,9 +153,8 @@ function AddDescriptionButton({ draft, className, disabled }: {
   );
 }
 
-function QuickAddDescription({ draft, readOnly, onSubmit, onCancel, onBlur }: {
+function QuickAddDescription({ draft, onSubmit, onCancel, onBlur }: {
   draft: QuickAddDraft;
-  readOnly: boolean;
   onSubmit: (keepOpen: boolean) => void;
   onCancel: () => void;
   onBlur?: (event: ReactFocusEvent<HTMLTextAreaElement>) => void;
@@ -192,7 +168,6 @@ function QuickAddDescription({ draft, readOnly, onSubmit, onCancel, onBlur }: {
       aria-label="Description"
       placeholder="Add a description…"
       value={draft.description}
-      readOnly={readOnly}
       onChange={draft.changeDescription}
       onSubmit={onSubmit}
       onCancel={onCancel}
@@ -355,7 +330,9 @@ function QuickAddActionItem({ action, disabled, title }: {
 }
 
 export interface QuickAddPillProps {
-  /** Commit a quick-added item. */
+  /** Where adding an item shows that it's slow or failed. */
+  spot?: string;
+  /** Add an item. What's typed is cleared right away; see `startWork` for what happens when it fails. */
   onQuickAdd: (opts: QuickAddOptions) => Promise<{ newKey: string | null } | void>;
   /** Hide the pill and disable the shortcut on read-only noggins. */
   readOnly?: boolean;
@@ -378,6 +355,7 @@ export interface QuickAddPillProps {
  * a top-level item unless "Add as child" or "Add as peer" is chosen.
  */
 export function QuickAddPill({
+  spot,
   onQuickAdd,
   readOnly = false,
   scopeRef,
@@ -397,7 +375,6 @@ export function QuickAddPill({
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [savedAction, setSavedAction] = useSetting('quickAdd.action');
-  const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
   const chosenState = quickAddStateOptionFor(stateChoice);
@@ -420,7 +397,6 @@ export function QuickAddPill({
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const pendingFocusRef = useRef<'input' | 'restore' | null>(null);
-  const submittingRef = useRef(false);
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Past one line, or with a description, the text gets the full width with the
@@ -471,10 +447,8 @@ export function QuickAddPill({
     setConfirmed(false);
     pendingFocusRef.current = 'input';
     setOpen(true);
-    queueMicrotask(() => {
-      inputRef.current?.focus({ preventScroll: true });
-    });
-  }, [readOnly, capturePreviousFocus, clearConfirmTimer, inputRef]);
+    queueMicrotask(focusInput);
+  }, [readOnly, capturePreviousFocus, clearConfirmTimer, focusInput]);
 
   const closeFlyout = useCallback((opts?: { restoreFocus?: boolean; reset?: boolean }) => {
     setStateMenuOpen(false);
@@ -493,7 +467,6 @@ export function QuickAddPill({
   }, [resetDraft]);
 
   useEffect(() => {
-    if (submitting) return;
     const pending = pendingFocusRef.current;
     if (!pending) return;
     pendingFocusRef.current = null;
@@ -506,7 +479,7 @@ export function QuickAddPill({
       if (target) target.focus({ preventScroll: true });
       else focusedInBox()?.blur();
     }
-  }, [open, submitting, focusedInBox, inputRef]);
+  }, [open, focusedInBox, inputRef]);
 
   // Going elsewhere ends its use only when nothing is typed (so half-written
   // thoughts are never silently discarded). Clicking an item selects it, which
@@ -565,38 +538,25 @@ export function QuickAddPill({
   }, [readOnly, scopeRef, openFlyout]);
 
   const commit = async (keepOpen: boolean, run: QuickAddAction = action) => {
-    if (submittingRef.current) return;
     if (!draft.hasTitle) {
       inputRef.current?.focus({ preventScroll: true });
       return;
     }
-    submittingRef.current = true;
-    setSubmitting(true);
-    let newKey: string | null | undefined;
-    try {
-      const result = await onQuickAdd({
-        ...draft.fields,
-        status: chosenState.status,
-        ...(chosenState.paused ? { paused: true } : {}),
-        parentKey: run === 'child' && selection ? selection.itemKey : null,
-        ...(run === 'peer' && selection ? { afterKey: selection.rowKey } : {}),
-      });
-      newKey = result?.newKey;
+    const adding = onQuickAdd({
+      ...draft.fields,
+      status: chosenState.status,
+      ...(chosenState.paused ? { paused: true } : {}),
+      parentKey: run === 'child' && selection ? selection.itemKey : null,
+      ...(run === 'peer' && selection ? { afterKey: selection.rowKey } : {}),
+    });
+    if (keepOpen) {
       resetDraft();
-      if (keepOpen) {
-        pendingFocusRef.current = 'input';
-        flashConfirmed(650);
-      } else {
-        closeFlyout({ restoreFocus: true });
-        flashConfirmed(900);
-      }
-    } catch (err) {
-      pendingFocusRef.current = 'input';
-      throw err;
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      focusInput();
+    } else {
+      closeFlyout({ restoreFocus: true });
     }
+    const newKey = (await adding)?.newKey;
+    flashConfirmed(keepOpen ? 650 : 900);
     if (!newKey) return;
     if (run === 'new-session') onStartNewSession?.(newKey);
     const skill = itemSkills.find((s) => run === `skill:${s.name}`);
@@ -605,11 +565,11 @@ export function QuickAddPill({
 
   const pickAction = (next: QuickAddAction) => {
     setSavedAction(next);
-    void commit(false, next).catch(() => {});
+    void commit(false, next);
   };
 
   const handleAddClick = (event: ReactMouseEvent) => {
-    void commit(event.ctrlKey || event.metaKey).catch(() => {});
+    void commit(event.ctrlKey || event.metaKey);
   };
 
   const handleFocus = (event: ReactFocusEvent) => {
@@ -682,31 +642,27 @@ export function QuickAddPill({
             className="noggin-quick-add-input"
             tabIndex={expanded ? 0 : -1}
             aria-label="Quick add item"
-            aria-busy={submitting || undefined}
             placeholder="Quick add…"
             value={draft.title}
-            readOnly={submitting}
-            onChange={(next) => {
-              if (!submittingRef.current) draft.changeTitle(next);
-            }}
+            onChange={draft.changeTitle}
             onLineBreak={draft.openDescription}
-            onSubmit={(keepOpen) => void commit(keepOpen).catch(() => {})}
+            onSubmit={(keepOpen) => void commit(keepOpen)}
             onCancel={() => closeFlyout({ restoreFocus: true })}
           />
           {open && (
-            <AddDescriptionButton draft={draft} className="noggin-quick-add-describe" disabled={submitting} />
+            <AddDescriptionButton draft={draft} className="noggin-quick-add-describe" />
           )}
         </div>
 
         {expanded && (
           <QuickAddDescription
             draft={draft}
-            readOnly={submitting}
-            onSubmit={(keepOpen) => void commit(keepOpen).catch(() => {})}
+            onSubmit={(keepOpen) => void commit(keepOpen)}
             onCancel={() => closeFlyout({ restoreFocus: true })}
           />
         )}
 
+        {expanded && spot && <WorkIndicator spots={[spot]} />}
         {expanded ? (
           <div
             className={cn(
@@ -729,7 +685,6 @@ export function QuickAddPill({
               className="noggin-quick-add-submit"
               aria-label={actionHint}
               title={`${actionHint} (${composerKeysHint(draft)})`}
-              disabled={submitting}
               onClick={handleAddClick}
             >
               <QuickAddActionLabel action={action} />
@@ -741,7 +696,6 @@ export function QuickAddPill({
                   className="noggin-quick-add-more"
                   aria-label="Choose how to add"
                   title="Choose how to add"
-                  disabled={submitting}
                 >
                   <Icon name="chevron-down" />
                 </button>
@@ -783,23 +737,25 @@ export function QuickAddPill({
             </DropdownMenu.Root>
           </div>
         ) : (
-          <button
-            ref={triggerRef}
-            type="button"
-            className={cn('noggin-quick-add-trigger', confirmed && 'is-confirmed')}
-            aria-label="Quick add"
-            aria-expanded={false}
-            title="Quick add item (Q)"
-            onPointerDown={() => {
-              previousFocusRef.current = null;
-              capturePreviousFocus();
-            }}
-            onClick={openFlyout}
-          >
-            <span className="noggin-quick-add-trigger-icon" aria-hidden="true">
-              <Icon name={confirmed ? 'check' : 'add'} />
-            </span>
-          </button>
+          <WorkIndicator spots={spot ? [spot] : []} className="noggin-quick-add-trigger">
+            <button
+              ref={triggerRef}
+              type="button"
+              className={cn('noggin-quick-add-trigger', confirmed && 'is-confirmed')}
+              aria-label="Quick add"
+              aria-expanded={false}
+              title="Quick add item (Q)"
+              onPointerDown={() => {
+                previousFocusRef.current = null;
+                capturePreviousFocus();
+              }}
+              onClick={openFlyout}
+            >
+              <span className="noggin-quick-add-trigger-icon" aria-hidden="true">
+                <Icon name={confirmed ? 'check' : 'add'} />
+              </span>
+            </button>
+          </WorkIndicator>
         )}
       </div>
     </div>
@@ -809,7 +765,7 @@ export function QuickAddPill({
 export interface PhantomChildInputProps {
   /** Target parent item key. */
   parentKey: string;
-  /** Commit the new child item under `parentKey`. */
+  /** Add the new child item under `parentKey`. The row clears or closes right away; the parent shows it when that's slow or fails. */
   onCommit: (opts: QuickAddOptions) => Promise<{ newKey: string | null } | void>;
   /** Dismiss the phantom child row without saving. */
   onCancel: () => void;
@@ -832,14 +788,11 @@ export function PhantomChildInput({
   const { titleRef: inputRef, reset: resetDraft, hasTitle, isEmpty } = draft;
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
   const [stateMenuOpen, setStateMenuOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const pendingRefocusRef = useRef(false);
   const stateMenuOpenRef = useRef(false);
   stateMenuOpenRef.current = stateMenuOpen;
-  const submittingRef = useRef(false);
   const endedRef = useRef(false);
   const settlingRef = useRef(true);
 
@@ -884,12 +837,6 @@ export function PhantomChildInput({
     };
   }, [parentKey, inputRef]);
 
-  useEffect(() => {
-    if (submitting || !pendingRefocusRef.current || endedRef.current) return;
-    pendingRefocusRef.current = false;
-    inputRef.current?.focus({ preventScroll: true });
-  }, [submitting, inputRef]);
-
   const cancel = useCallback((opts?: { restoreFocus?: boolean }) => {
     if (endedRef.current) return;
     endedRef.current = true;
@@ -897,42 +844,30 @@ export function PhantomChildInput({
     onCancel();
   }, [onCancel, restorePreviousFocus]);
 
-  const commit = async (keepOpen: boolean, opts?: { restoreFocus?: boolean }) => {
+  const commit = (keepOpen: boolean, opts?: { restoreFocus?: boolean }) => {
     if (!hasTitle) {
       if (!isEmpty) focusInput();
       else if (!keepOpen) cancel({ restoreFocus: opts?.restoreFocus });
       return;
     }
-    if (submittingRef.current || endedRef.current) return;
-    submittingRef.current = true;
-    setSubmitting(true);
+    if (endedRef.current) return;
     const chosen = quickAddStateOptionFor(stateChoice);
-    try {
-      await onCommit({
-        ...draft.fields,
-        status: chosen.status,
-        ...(chosen.paused ? { paused: true } : {}),
-        parentKey,
-      });
+    void onCommit({
+      ...draft.fields,
+      status: chosen.status,
+      ...(chosen.paused ? { paused: true } : {}),
+      parentKey,
+    });
+    if (keepOpen) {
       resetDraft();
-      if (keepOpen) {
-        pendingRefocusRef.current = true;
-      } else {
-        endedRef.current = true;
-        if (opts?.restoreFocus) restorePreviousFocus();
-        onCancel();
-      }
-    } catch (err) {
-      pendingRefocusRef.current = true;
-      throw err;
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      focusInput();
+    } else {
+      cancel(opts);
     }
   };
 
   const handleBlur = (event: ReactFocusEvent<HTMLTextAreaElement>) => {
-    if (endedRef.current || submittingRef.current || stateMenuOpenRef.current) return;
+    if (endedRef.current || stateMenuOpenRef.current) return;
     const related = event.relatedTarget as HTMLElement | null;
     if (related && shellRef.current?.contains(related)) return;
     if (related && related.closest('[data-radix-popper-content-wrapper]')) return;
@@ -946,7 +881,7 @@ export function PhantomChildInput({
       return;
     }
     // A description still waiting for its title stays, so it isn't lost.
-    if (hasTitle) void commit(false, { restoreFocus: false }).catch(() => {});
+    if (hasTitle) commit(false);
     else if (isEmpty) cancel({ restoreFocus: false });
   };
 
@@ -973,28 +908,23 @@ export function PhantomChildInput({
         ref={inputRef}
         className="noggin-phantom-child-input"
         aria-label="New child item title"
-        aria-busy={submitting || undefined}
         placeholder={placeholder}
         value={draft.title}
-        readOnly={submitting}
-        onChange={(next) => {
-          if (!submittingRef.current) draft.changeTitle(next);
-        }}
+        onChange={draft.changeTitle}
         onLineBreak={draft.openDescription}
-        onSubmit={(keepOpen) => void commit(keepOpen, { restoreFocus: true }).catch(() => {})}
+        onSubmit={(keepOpen) => commit(keepOpen, { restoreFocus: true })}
         onCancel={() => cancel({ restoreFocus: true })}
         onBlur={handleBlur}
       />
-      <AddDescriptionButton draft={draft} className="noggin-phantom-child-btn" disabled={submitting} />
+      <AddDescriptionButton draft={draft} className="noggin-phantom-child-btn" />
       {hasTitle && (
         <button
           type="button"
           className="noggin-phantom-child-btn is-submit"
           aria-label="Add child item"
           title={`Add child item (${composerKeysHint(draft)})`}
-          disabled={submitting}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => void commit(false, { restoreFocus: true }).catch(() => {})}
+          onClick={() => commit(false, { restoreFocus: true })}
         >
           <Icon name="check" />
         </button>
@@ -1011,8 +941,7 @@ export function PhantomChildInput({
       </button>
       <QuickAddDescription
         draft={draft}
-        readOnly={submitting}
-        onSubmit={(keepOpen) => void commit(keepOpen, { restoreFocus: true }).catch(() => {})}
+        onSubmit={(keepOpen) => commit(keepOpen, { restoreFocus: true })}
         onCancel={() => cancel({ restoreFocus: true })}
         onBlur={handleBlur}
       />

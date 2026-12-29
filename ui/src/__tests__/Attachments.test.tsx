@@ -100,7 +100,7 @@ describe('item attachments UI', () => {
 
     // Click opens attachment through host handler.
     await user.click(screen.getByRole('button', { name: /^OAuth 2\.1 RFC/ }));
-    expect(onOpenAttachment).toHaveBeenCalledWith({ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' });
+    expect(onOpenAttachment).toHaveBeenCalledWith({ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' }, { signal: expect.any(AbortSignal) });
 
     // Dropping a file onto the Attachments card normalizes and attaches it.
     const dropZone = container.querySelector('[data-attachment-drop-zone="true"]')!;
@@ -135,7 +135,7 @@ describe('item attachments UI', () => {
       attachments: [{ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' }],
     }));
 
-    // Dropping a file whose path cannot be resolved surfaces a warning instead of failing silently.
+    // Dropping a file whose path can't be read shows on the item.
     const unlocatedFile = new File(['abc'], 'mystery.json', { type: 'application/json' });
     const unlocatedDt = createDataTransfer({ files: [unlocatedFile] });
     rerender(
@@ -151,10 +151,11 @@ describe('item attachments UI', () => {
       fireEvent.drop(container.querySelector('[data-attachment-drop-zone="true"]')!, { dataTransfer: unlocatedDt });
     });
     expect(formatUnresolvedDropMessage(['a.json'], 'use the menu')).toMatch(/paste into \+ Add, or use the menu\.$/);
-    const warning = await screen.findByRole('status');
-    expect(warning).toHaveTextContent(/mystery\.json.*paste into \+ Add\.$/);
-    await user.click(within(warning).getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByRole('status')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Attaching failed' }));
+    const popup = await screen.findByRole('dialog', { name: 'Attaching failed' });
+    expect(popup).toHaveTextContent(/mystery\.json.*paste into \+ Add\./);
+    await user.click(within(popup).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('button', { name: 'Attaching failed' })).toBeNull();
 
     await noggin.dispose();
   });
@@ -237,8 +238,12 @@ describe('item attachments UI', () => {
     const onOpenAttachment = vi.fn();
     render(<NogginMarkdown noggin={noggin} show="path" onOpenAttachment={onOpenAttachment} />);
     const link = screen.getByRole('link', { name: 'OAuth 2.1 RFC' });
+    onOpenAttachment.mockRejectedValueOnce(new Error('No browser'));
     fireEvent.click(link);
-    expect(onOpenAttachment).toHaveBeenCalledWith({ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' });
+    expect(onOpenAttachment).toHaveBeenCalledWith({ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' }, { signal: expect.any(AbortSignal) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Opening the attachment failed' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('No browser');
+    expect(onOpenAttachment).toHaveBeenCalledTimes(1);
 
     const hist = describeHistoryEntry({
       timestamp: '2026-12-08T00:00:00.000Z',

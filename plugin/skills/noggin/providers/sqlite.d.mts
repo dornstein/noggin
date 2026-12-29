@@ -21,7 +21,7 @@ export interface SqliteDatabase {
 
 export function openDatabase(file: string): SqliteDatabase;
 export function pause(file?: string): Promise<void>;
-export function takeTurn(file: string, deadline: number): Promise<(() => void) | null>;
+export function takeTurn(file: string, deadline: number, signal?: AbortSignal): Promise<(() => void) | null>;
 export function isBusy(error: unknown): boolean;
 export function isCantOpen(error: unknown): boolean;
 export function isDamaged(error: unknown): boolean;

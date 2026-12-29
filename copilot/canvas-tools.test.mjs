@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import url from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openStateDb } from '../settings/src/state-db.ts';
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
 import { openPanelState } from './host-state.mjs';
+import { connectPanel } from './test-panel.mjs';
 
 function makeSettings(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -40,65 +41,51 @@ describe('formatCanvasTitle', () => {
   });
 });
 
-describe('canvas-server setHostState SSE broadcast & visibility tracking', () => {
-  it('pushes host-state events, invokes onHostStateChanged, and tracks page visibility', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-sse-'));
-    const assetsDir = path.join(tmp, 'assets');
-    fs.mkdirSync(assetsDir, { recursive: true });
-    fs.writeFileSync(path.join(assetsDir, 'index.html'), '<!doctype html><html></html>', 'utf8');
-    const uriA = url.pathToFileURL(path.join(tmp, '.noggin.yaml')).href;
-    const onHostStateChanged = vi.fn();
+describe("canvas-server's page", () => {
+  let assetsDir;
+  let server;
+  const onHostStateChanged = vi.fn();
+  const onVisibilityChanged = vi.fn();
 
-    const onVisibilityChanged = vi.fn();
-    const server = await startCanvasServer({ assetsDir, onHostStateChanged, onVisibilityChanged });
-    const ac = new AbortController();
-    try {
-      expect(server.isClientVisible()).toBe(false);
-      const sseRes = await fetch(`${server.url}rpc/events`, { signal: ac.signal });
-      const reader = sseRes.body.getReader();
-      const decoder = new TextDecoder();
-      let received = '';
-      const readUntil = async (needle) => {
-        const deadline = Date.now() + 2000;
-        while (!received.includes(needle)) {
-          if (Date.now() > deadline) throw new Error(`Timed out waiting for ${needle}; got: ${received}`);
-          const { value, done } = await reader.read();
-          if (done) break;
-          received += decoder.decode(value, { stream: true });
-        }
-      };
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    assetsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-page-'));
+    server = await startCanvasServer({ assetsDir, onHostStateChanged, onVisibilityChanged });
+  });
 
-      await readUntil('event: hello');
-      await fetch(`${server.url}visibility`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ visible: true }),
-      });
-      expect(server.isClientVisible()).toBe(true);
+  afterEach(() => {
+    server.close();
+    fs.rmSync(assetsDir, { recursive: true, force: true });
+  });
 
-      await fetch(`${server.url}visibility`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ visible: false }),
-      });
-      expect(server.isClientVisible()).toBe(false);
-      expect(onVisibilityChanged.mock.calls).toEqual([[true], [false]]);
+  it('reports what it has open and whether it can be seen, and hears what else is opened', async () => {
+    const stack = { panes: [{ uri: 'file:///c:/a.noggin.yaml', expanded: true, weight: 1 }], focusedUri: 'file:///c:/a.noggin.yaml' };
+    const page = await connectPanel(server.url);
+    expect(server.isClientVisible()).toBe(false);
+    await page.request('visibility', { visible: true });
+    expect(server.isClientVisible()).toBe(true);
+    await page.request('visibility', { visible: false });
+    expect(server.isClientVisible()).toBe(false);
+    expect(onVisibilityChanged.mock.calls).toEqual([[true], [false]]);
 
-      await fetch(`${server.url}host-state`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ panes: [{ uri: uriA, expanded: true, weight: 1 }], focusedUri: uriA }),
-      });
-      expect(onHostStateChanged).toHaveBeenCalledWith(expect.objectContaining({ focusedUri: uriA }));
+    await page.request('stack.save', stack);
+    expect(onHostStateChanged).toHaveBeenCalledWith(stack);
+    server.setHostState(stack);
+    await vi.waitFor(() => expect(page.updates).toEqual([['stack', stack]]));
+    page.close();
+  });
 
-      server.setHostState({ panes: [{ uri: uriA, expanded: true, weight: 1 }], focusedUri: uriA });
-      await readUntil('event: host-state');
-      expect(received).toContain(uriA);
-    } finally {
-      ac.abort();
-      server.close();
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
+  it('is still visible when it reloads and reports before the old page has gone', async () => {
+    const oldPage = await connectPanel(server.url);
+    await oldPage.request('visibility', { visible: true });
+    const newPage = await connectPanel(server.url);
+    await newPage.request('visibility', { visible: true });
+    oldPage.close();
+    await newPage.request('visibility', { visible: true });
+    expect(server.isClientVisible()).toBe(true);
+    newPage.close();
+    await vi.waitFor(() => expect(server.isClientVisible()).toBe(false));
+    expect(onVisibilityChanged.mock.calls).toEqual([[true], [false]]);
   });
 });
 
@@ -240,26 +227,4 @@ describe('canvas state tools (noggin_list, noggin_open, noggin_close)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
-});
-
-it('still knows a reloaded page is visible when it reports before the old one has gone', async () => {
-  const assetsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-canvas-reload-'));
-  const onVisibilityChanged = vi.fn();
-  const server = await startCanvasServer({ assetsDir, onVisibilityChanged });
-  const oldPage = new AbortController();
-  const newPage = new AbortController();
-  try {
-    await fetch(`${server.url}rpc/events`, { signal: oldPage.signal });
-    await fetch(`${server.url}visibility`, { method: 'POST', body: JSON.stringify({ visible: true }) });
-    oldPage.abort();
-    await vi.waitFor(() => expect(server.isClientVisible()).toBe(false));
-    await fetch(`${server.url}rpc/events`, { signal: newPage.signal });
-    expect(server.isClientVisible()).toBe(true);
-    server.close();
-    expect(onVisibilityChanged.mock.calls).toEqual([[true], [false], [true], [false]]);
-  } finally {
-    newPage.abort();
-    server.close();
-    fs.rmSync(assetsDir, { recursive: true, force: true });
-  }
 });

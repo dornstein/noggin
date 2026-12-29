@@ -1,6 +1,5 @@
 // Phase 2 integration tests: drive the createNogginRpcServer adapter
-// end-to-end against a real @noggin/engine memory noggin and a
-// scripted HostServices.
+// end-to-end against a real @noggin/engine memory noggin.
 //
 // Coverage:
 //   - noggin.open returns a session + snapshot
@@ -8,8 +7,6 @@
 //   - noggin.subscribe streams ChangeEvents back as noggin.changed
 //     notifications BEFORE the causing verb response resolves
 //   - verb errors (engine codes) survive the RPC round trip
-//   - host.* calls reach the injected HostServices and return its
-//     scripted answer
 //   - provider.list returns the registered providers
 //   - provider.create / .open reject with 'not-implemented' if no
 //     providerFlows were supplied
@@ -21,7 +18,6 @@ import { createMemoryNotificationStore } from '@noggin/settings';
 import { createMemoryTransportPair } from '../src/transports/memory.ts';
 import { RpcClient } from '../src/client.ts';
 import { createNogginRpcServer } from '../src/server-adapter.ts';
-import { createTestHostServices } from './host-services-test.ts';
 import { tick } from './helpers.ts';
 
 function pair(opts: Parameters<typeof createNogginRpcServer>[0] extends infer T ? Omit<T extends { transport: infer _ } ? T : never, 'transport'> : never) {
@@ -313,33 +309,6 @@ describe('createNogginRpcServer — noggin.* + verb.*', () => {
         .filter((p) => p.subscriptionId === subB).length;
       expect(seenUnderBNew).toBeGreaterThanOrEqual(1);
     } finally { await dispose(); }
-  });
-});
-
-describe('createNogginRpcServer — host.*', () => {
-  it('host.showInputBox routes to the injected HostServices and returns its scripted answer', async () => {
-    const host = createTestHostServices({ showInputBox: { value: 'typed by user' } });
-    const { client, dispose } = pair({ hostServices: host });
-    const r = await client.request<{ value: string | null }>('host.showInputBox', { prompt: 'go?' });
-    expect(r.value).toBe('typed by user');
-    expect(host.calls).toEqual([{ method: 'showInputBox', request: { prompt: 'go?' } }]);
-    await dispose();
-  });
-
-  it('host.pickFile relays paths from the host', async () => {
-    const host = createTestHostServices({ pickFile: { paths: ['/picked.yaml'] } });
-    const { client, dispose } = pair({ hostServices: host });
-    const r = await client.request<{ paths: string[] }>('host.pickFile', { title: 'Open noggin' });
-    expect(r.paths).toEqual(['/picked.yaml']);
-    await dispose();
-  });
-
-  it('rejects host.* when no HostServices was supplied', async () => {
-    const { client, dispose } = pair({});
-    await expect(client.request('host.showInputBox', {})).rejects.toMatchObject({
-      code: 'not-implemented',
-    });
-    await dispose();
   });
 });
 

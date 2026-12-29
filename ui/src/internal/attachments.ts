@@ -2,6 +2,7 @@
 // Platform-neutral (browser-safe, no node:* imports).
 
 import type { Attachment } from '@noggin/engine';
+import type { WorkOptions } from '../work.js';
 
 const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
 
@@ -249,19 +250,21 @@ export interface ResolvedDropResult {
   unresolvedFiles: string[];
 }
 
+/** How an app works out what was dropped. */
+export interface DropOptions {
+  resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
+  normalizeAttachmentTarget?: (rawTarget: string, opts: WorkOptions) => string | Promise<string>;
+}
+
 /**
  * Resolve and normalize a synchronously-captured drop payload (supports both
  * sync Electron `webUtils.getPathForFile` and async host file locators).
  */
 export async function resolveAndNormalizeDrop(
-  dt: DataTransfer | null | undefined,
-  opts: {
-    resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
-    normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
-  } = {},
+  { directTargets, files }: DroppedAttachmentPayload,
+  opts: DropOptions,
+  work: WorkOptions,
 ): Promise<ResolvedDropResult> {
-  // Capture synchronously BEFORE any await so browser DataTransfer clearing cannot lose files/strings.
-  const { directTargets, files } = captureDroppedPayload(dt);
   const raw: string[] = [];
   const unresolvedFiles: string[] = [];
 
@@ -282,7 +285,7 @@ export async function resolveAndNormalizeDrop(
     const cleaned = stripSurroundingQuotes(entry);
     if (!cleaned) continue;
     const next = opts.normalizeAttachmentTarget
-      ? stripSurroundingQuotes(await opts.normalizeAttachmentTarget(cleaned))
+      ? stripSurroundingQuotes(await opts.normalizeAttachmentTarget(cleaned, work))
       : cleaned;
     if (!next || seen.has(next)) continue;
     seen.add(next);

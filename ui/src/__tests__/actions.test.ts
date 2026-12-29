@@ -8,6 +8,7 @@
 // (`../actions`); no mocks. Drift is therefore impossible.
 
 import { describe, it, expect, vi } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
 import { createNogginActions } from '../actions';
 import type { NogginActions } from '../actions';
 import type { NogginNode, TreeContextMenuEntry } from '../types';
@@ -17,6 +18,7 @@ import { buildItemCommands } from '../internal/itemCommands';
 import { stateOf } from '../internal/StateGlyph';
 import { verbs, type Noggin } from '@noggin/engine';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import { itemSpot, useWork } from '../work';
 import { withBy } from './withBy';
 
 function lines(noggin: Noggin): string[] {
@@ -366,9 +368,12 @@ describe('createNogginActions — prerequisites', () => {
     const f = await fixture();
     const [b, c] = [f.keyFor('2'), f.keyFor('3')];
     await f.actions.addPrerequisite(b, c);
-    await expect(f.actions.markDone(b)).rejects.toMatchObject({ code: 'open-prerequisites' });
+    const { result } = renderHook(() => useWork([itemSpot(b)]));
+    void f.actions.markDone(b);
+    await waitFor(() => expect(result.current).toMatchObject([{ phase: 'failed' }]));
     expect(f.noggin.findByKey(b)).toMatchObject({ status: 'pending' });
     await f.actions.markDone(b, { force: true });
+    await waitFor(() => expect(result.current).toEqual([]));
     expect(f.noggin.findByKey(b)).toMatchObject({ status: 'done' });
     expect(f.noggin.findByKey(c)).toMatchObject({ status: 'pending' });
     await f.noggin.dispose();

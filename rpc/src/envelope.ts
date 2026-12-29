@@ -1,9 +1,12 @@
 // Wire envelope shapes for the noggin-rpc transport layer.
 //
-// A `RpcMessage` is the atomic unit a `Transport` carries. Six
+// A `RpcMessage` is the atomic unit a `Transport` carries. Seven
 // kinds, one shared `id` field for correlation where applicable:
 //
 //   request       — caller -> peer, expects a matching response/error
+//   cancel        — caller -> peer, asks it to stop working on a request.
+//                   The peer still answers the request, saying whether
+//                   it stopped or had already finished
 //   response      — peer -> caller, fulfils a request
 //   error         — peer -> caller, rejects a request
 //   notification  — peer -> caller, no response expected (events, fan-out)
@@ -24,6 +27,13 @@ export interface RpcRequest {
   readonly id: string;
   readonly method: string;
   readonly params?: unknown;
+}
+
+/** @public Caller -> peer; asks it to stop working on the request with
+ *  the same id. The request still gets its one response or error. */
+export interface RpcCancel {
+  readonly type: 'cancel';
+  readonly id: string;
 }
 
 /** @public Peer -> caller; fulfils a `RpcRequest` with a result value. */
@@ -73,6 +83,7 @@ export interface RpcPong {
 /** @public The full discriminated union of wire messages. */
 export type RpcMessage =
   | RpcRequest
+  | RpcCancel
   | RpcResponse
   | RpcError
   | RpcNotification
@@ -82,6 +93,11 @@ export type RpcMessage =
 /** @public Type guard for `RpcRequest`. */
 export function isRequest(msg: RpcMessage): msg is RpcRequest {
   return msg.type === 'request';
+}
+
+/** @public Type guard for `RpcCancel`. */
+export function isCancel(msg: RpcMessage): msg is RpcCancel {
+  return msg.type === 'cancel';
 }
 
 /** @public Type guard for `RpcResponse`. */

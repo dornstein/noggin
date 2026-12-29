@@ -7,18 +7,18 @@ import type { DragEvent, FormEvent } from 'react';
 import type { Attachment } from '@noggin/engine';
 import type { NogginActions } from '../actions';
 import { Icon } from '../Icon';
-import { NogginBanner } from '../NogginBanner';
 import { NogginSection } from '../NogginSection';
+import { WorkIndicator } from '../WorkIndicator';
 import { cn } from '../cn';
+import { attachmentSpot, type WorkOptions } from '../work.js';
 import {
   attachmentIconName,
   formatAttachmentDisplay,
-  formatUnresolvedDropMessage,
   isExternalAttachmentDrag,
   isHttpUrl,
-  resolveAndNormalizeDrop,
   stripSurroundingQuotes,
 } from './attachments';
+import { attachDropped, findAttachments, useOpenAttachment } from './nogginWork';
 
 export interface AttachmentsPanelProps {
   /** Target item key (already resolved past transclusion links). */
@@ -26,13 +26,11 @@ export interface AttachmentsPanelProps {
   attachments: readonly Attachment[];
   actions: NogginActions;
   /** Host handler for opening an attachment on click. */
-  onOpenAttachment?: (attachment: Attachment) => void;
+  onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   /** Host helper resolving a dropped File object to an OS path (sync or async). */
   resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
   /** Host helper normalizing a dropped/typed target to git-root relative, `~/`, `file://`, or URL. */
-  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
-  /** Optional host callback when a dropped file's path could not be resolved. */
-  onAttachmentDropError?: (message: string) => void;
+  normalizeAttachmentTarget?: (rawTarget: string, opts: WorkOptions) => string | Promise<string>;
   /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
   attachmentDropHint?: string;
 }
@@ -44,17 +42,16 @@ export function AttachmentsPanel({
   onOpenAttachment,
   resolveDroppedFile,
   normalizeAttachmentTarget,
-  onAttachmentDropError,
   attachmentDropHint,
 }: AttachmentsPanelProps) {
   const readOnly = actions.readOnly === true;
+  const openInHost = useOpenAttachment(onOpenAttachment);
   const headingId = useId();
   const [adding, setAdding] = useState(false);
   const [targetDraft, setTargetDraft] = useState('');
   const [labelDraft, setLabelDraft] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [dragCount, setDragCount] = useState(0);
-  const [dropWarning, setDropWarning] = useState<string | null>(null);
   const dragDepthRef = useRef(0);
   const targetInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -64,7 +61,6 @@ export function AttachmentsPanel({
     setLabelDraft('');
     setDragOver(false);
     setDragCount(0);
-    setDropWarning(null);
     dragDepthRef.current = 0;
   }, [itemKey]);
 
@@ -75,8 +71,8 @@ export function AttachmentsPanel({
   if (readOnly && attachments.length === 0) return null;
 
   const openAttachment = (att: Attachment) => {
-    if (onOpenAttachment) {
-      onOpenAttachment(att);
+    if (openInHost) {
+      openInHost(att);
       return;
     }
     if (isHttpUrl(att.target) && typeof window !== 'undefined') {
@@ -88,9 +84,8 @@ export function AttachmentsPanel({
     e.preventDefault();
     const rawTarget = stripSurroundingQuotes(targetDraft);
     if (!rawTarget) return;
-    setDropWarning(null);
     const normalized = normalizeAttachmentTarget
-      ? stripSurroundingQuotes(await normalizeAttachmentTarget(rawTarget))
+      ? stripSurroundingQuotes(await findAttachments(itemKey, async (opts) => normalizeAttachmentTarget(rawTarget, opts)))
       : rawTarget;
     if (!normalized) return;
     const trimmedLabel = labelDraft.trim();
@@ -131,24 +126,14 @@ export function AttachmentsPanel({
     }
   };
 
-  const handleDrop = async (e: DragEvent<HTMLElement>) => {
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
     if (readOnly || !isExternalAttachmentDrag(e.dataTransfer)) return;
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current = 0;
     setDragOver(false);
     setDragCount(0);
-    setDropWarning(null);
-    const { targets, unresolvedFiles } = await resolveAndNormalizeDrop(e.dataTransfer, {
-      resolveDroppedFile,
-      normalizeAttachmentTarget,
-    });
-    if (targets.length > 0) await actions.addAttachments(itemKey, targets);
-    if (unresolvedFiles.length > 0) {
-      const msg = formatUnresolvedDropMessage(unresolvedFiles, attachmentDropHint);
-      setDropWarning(msg);
-      onAttachmentDropError?.(msg);
-    }
+    void attachDropped(itemKey, e.dataTransfer, actions, { resolveDroppedFile, normalizeAttachmentTarget, attachmentDropHint });
   };
 
   const empty = attachments.length === 0;
@@ -189,7 +174,7 @@ export function AttachmentsPanel({
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      onDrop={(e) => { void handleDrop(e); }}
+      onDrop={handleDrop}
     >
 
       {!empty && (
@@ -207,7 +192,9 @@ export function AttachmentsPanel({
                     title={display.tooltip}
                     onClick={() => openAttachment(att)}
                   >
-                    <Icon name={iconName} className={cn('noggin-attachment-icon', `is-${display.kind}`)} />
+                    <WorkIndicator spots={[attachmentSpot(att.target)]}>
+                      <Icon name={iconName} className={cn('noggin-attachment-icon', `is-${display.kind}`)} />
+                    </WorkIndicator>
                     <span className="noggin-attachment-text">
                       <span className="noggin-attachment-primary">{display.primary}</span>
                       {display.secondary && (
@@ -315,16 +302,6 @@ export function AttachmentsPanel({
             </button>
           )}
         </div>
-      )}
-      {dropWarning && (
-        <NogginBanner
-          tone="warning"
-          compact
-          className="noggin-attachments-warning"
-          onDismiss={() => setDropWarning(null)}
-        >
-          {dropWarning}
-        </NogginBanner>
       )}
     </NogginSection>
   );

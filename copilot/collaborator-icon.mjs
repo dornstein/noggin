@@ -5,7 +5,6 @@
 //
 // Free of the Copilot SDK so it can be unit-tested directly.
 
-import { randomUUID } from 'node:crypto';
 import { COLLABORATOR_ICONS } from '../engine/noggin-api.mjs';
 
 const MAX_MESSAGE_CHARS = 300;
@@ -25,19 +24,14 @@ function describeChat({ title, firstMessage }) {
   ].join('\n');
 }
 
-async function rankIcons(session, { serverName, topic, icons }) {
-  const { action, result, error } = await session.rpc.mcp.executeSampling({
-    requestId: `noggin-icon-${randomUUID()}`,
+async function rankIcons(askModel, { serverName, topic, icons }) {
+  const answer = await askModel({
     serverName,
-    mcpRequestId: 1,
-    request: {
-      systemPrompt: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: { type: 'text', text: `${topic}\nIcons: ${icons.join(', ')}` } }],
-      maxTokens: 40,
-    },
+    systemPrompt: SYSTEM_PROMPT,
+    prompt: `${topic}\nIcons: ${icons.join(', ')}`,
+    maxTokens: 40,
   });
-  if (action !== 'success') throw new Error(error ?? `sampling ${action}`);
-  const words = String(result?.content?.text ?? '').toLowerCase().match(/[a-z]+/g) ?? [];
+  const words = answer.toLowerCase().match(/[a-z]+/g) ?? [];
   return words.filter((word) => icons.includes(word));
 }
 
@@ -49,16 +43,16 @@ async function rankIcons(session, { serverName, topic, icons }) {
  * @param {string} options.by  The chat's collaborator id, already recorded on `noggin`.
  * @param {string} [options.title]
  * @param {string} [options.firstMessage]
- * @param {object} options.session  The joined Copilot session.
+ * @param {ReturnType<typeof import('./copilot-bridge/bridge.mjs').createCopilotBridge>['askModel']} options.askModel
  * @param {string} options.serverName  Who the runtime attributes the model call to.
  * @returns {Promise<string | null>} The saved icon, or null when the chat keeps its default.
  */
-export async function pickCollaboratorIcon({ noggin, by, title, firstMessage, session, serverName }) {
+export async function pickCollaboratorIcon({ noggin, by, title, firstMessage, askModel, serverName }) {
   const topic = describeChat({ title, firstMessage });
   if (!topic) return null;
   const inUse = iconsInUse(noggin.collaborators, by);
   const free = COLLABORATOR_ICONS.filter((icon) => !inUse.has(icon));
-  const ranked = await rankIcons(session, {
+  const ranked = await rankIcons(askModel, {
     serverName,
     topic,
     icons: free.length > 0 ? free : COLLABORATOR_ICONS,

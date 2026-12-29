@@ -16,6 +16,7 @@ import {
 import {
   CollaboratorPresenceProvider,
   GlobalSettingsPalette,
+  MayFinishProvider,
   NogginBanner,
   NogginDetailsDialog,
   NogginEmptyLauncher,
@@ -26,17 +27,25 @@ import {
   NogginSettingsProvider,
   NogginSkillsProvider,
   NogginTree,
+  SESSION_WORK,
+  WorkButton,
   createNogginActions,
   createNogginStackStore,
   detailsItemAt,
+  errorText,
   fileUriToFsPath,
   findById,
+  itemSpot,
   keyFromRowId,
+  nogginSpot,
   normalizeStackUri,
   projectTree,
+  quickAddSpot,
   slugifyNogginFilename,
+  setBackgroundWait,
+  startWork,
   touchRecentUri,
-  uiErrorMessage,
+  useIsWaiting,
   useNogginTheme,
   useSetting,
   type ConnectedSessionInfo,
@@ -54,13 +63,16 @@ import {
   type OpenNogginProperties,
   type SettingsStore,
   type StackDropOpenPayload,
+  type WorkOptions,
 } from '@noggin/ui';
 import {
   RpcClient,
+  createAppClient,
   createProviderFlowsClient,
   createRemoteSettings,
   feedbackUrl,
   openRemoteNoggin,
+  type AppClient,
   type ProviderFlowsClient,
 } from '@noggin/rpc';
 import type { Attachment, Noggin, NogginError } from '@noggin/engine';
@@ -69,7 +81,10 @@ import { version } from '../../engine/package.json';
 
 import { AgentTodosPanel } from './AgentTodos';
 import { buildDraggedSymbol } from './dragSymbol';
-import { createHttpTransport, type ConnectedSessionEventPayload } from './http-transport';
+import { createHttpTransport } from './http-transport';
+import type { AgentTodoSnapshot, PanelRequests, PanelSession, PanelUpdates, VsCodeWait } from './panel-requests';
+
+type PanelClient = AppClient<PanelRequests, PanelUpdates>;
 
 const APP_SETTINGS: readonly AppSettingId[] = [
   'skills.runIn',
@@ -86,11 +101,14 @@ const APP_SETTINGS: readonly AppSettingId[] = [
 ];
 const AGENT_SETTINGS_DESCRIPTION = 'Agent hooks apply to Copilot sessions. Session-start context applies to new sessions.';
 const ATTACHMENT_DROP_HINT = 'drag from VS Code Explorer';
+const LOST_CONNECTION = 'Lost the connection to the noggin.';
+const RELOAD_SPOT = 'reload';
+/** What may still finish something after it's canceled. */
+const HOST = 'VS Code';
 
-function errorText(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
-  return err instanceof Error ? err.message : String(err);
-}
+const showVsCodeWait = (wait: VsCodeWait | null) => {
+  setBackgroundWait(wait && { from: HOST, what: 'Chat names and status', ...wait });
+};
 
 function isMissingFileError(err: unknown): boolean {
   return (err as Partial<NogginError> | null)?.code === 'no-file';
@@ -105,6 +123,8 @@ function stacksEqual(a: NogginStackSnapshot, b: NogginStackSnapshot): boolean {
   }
   return true;
 }
+
+const labelOf = ({ path, title }: NogginSkillItemTarget) => (path ? `${path} ${title}` : title);
 
 /** What the feedback form says about where noggin is running. */
 function appDetails(userAgent: string): string[] {
@@ -134,18 +154,6 @@ interface LivePaneRecord {
   dispose?: () => void;
 }
 
-interface CanvasConfigResponse {
-  location?: string;
-  workspacePath?: string | null;
-  session?: ConnectedSessionEventPayload | null;
-  stack?: NogginStackSnapshot;
-  stale?: boolean;
-  canReload?: boolean;
-  canRunSkills?: boolean;
-  canRunInNestedSession?: boolean;
-  canStartNewSession?: boolean;
-}
-
 export function App(): ReactElement {
   const [settings, setSettings] = useState<SettingsStore | null>(null);
   return (
@@ -166,6 +174,7 @@ function CanvasAppInner({
   const [autoCollapseOnOpen] = useSetting('panes.autoCollapseOnOpen');
   const [recents, setRecents] = useSetting('recents');
   const [userSkills] = useSetting('agent.skills');
+  const [showAgentTodos] = useSetting('agentTodos.enabled');
   const autoCollapseRef = useRef(autoCollapseOnOpen);
   autoCollapseRef.current = autoCollapseOnOpen;
   const recentsRef = useRef(recents);
@@ -179,12 +188,13 @@ function CanvasAppInner({
   const [canRunSkills, setCanRunSkills] = useState(false);
   const [canRunInNestedSession, setCanRunInNestedSession] = useState(false);
   const [canStartNewSession, setCanStartNewSession] = useState(false);
-  const [reloading, setReloading] = useState(false);
+  const reloading = useIsWaiting(RELOAD_SPOT);
   const disconnectedRef = useRef(false);
   const [notifications, setNotifications] = useState<NogginNotification[]>([]);
 
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
-  const [sessionInfo, setSessionInfo] = useState<ConnectedSessionEventPayload | null>(null);
+  const [sessionInfo, setSessionInfo] = useState<PanelSession | null>(null);
+  const [agentTodos, setAgentTodos] = useState<AgentTodoSnapshot | null>(null);
   const [workspaceNoggins, setWorkspaceNoggins] = useState<readonly NogginBrowserEntry[]>([]);
   const [openDialogOpen, setOpenDialogOpen] = useState(false);
   const [openDialogUrlOpen, setOpenDialogUrlOpen] = useState(false);
@@ -198,16 +208,15 @@ function CanvasAppInner({
   }, []);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  const sendFeedback = useCallback(() => {
-    void (async () => {
-      const res = await fetch('attachments/open', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ target: feedbackUrl(appDetails(navigator.userAgent)) }),
-      }).catch(() => null);
-      if (!res?.ok) setError("Couldn't open GitHub in your browser.");
-    })();
-  }, [setError]);
+  const appRef = useRef<PanelClient | null>(null);
+  const request = useCallback<PanelClient['request']>((name, params, options) => (
+    appRef.current?.request(name, params, options) ?? Promise.reject(new Error(LOST_CONNECTION))
+  ), []);
+
+  const sendFeedback = useCallback(
+    (opts: WorkOptions) => request('attachment.open', { target: feedbackUrl(appDetails(navigator.userAgent)) }, opts),
+    [request],
+  );
 
   const persistEnabledRef = useRef(false);
   const persistSeqRef = useRef(0);
@@ -216,16 +225,10 @@ function CanvasAppInner({
     if (!persistEnabledRef.current) return;
     persistSeqRef.current += 1;
     inFlightPersistsRef.current += 1;
-    void fetch('host-state', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(snap),
-    })
+    void request('stack.save', snap)
       .catch(() => {})
-      .finally(() => {
-        inFlightPersistsRef.current = Math.max(0, inFlightPersistsRef.current - 1);
-      });
-  }, []);
+      .finally(() => { inFlightPersistsRef.current -= 1; });
+  }, [request]);
 
   const stackStore = useMemo(
     () => createNogginStackStore({ onStateChange: persistStack }),
@@ -250,15 +253,13 @@ function CanvasAppInner({
 
   const refreshWorkspaceNoggins = useCallback(async () => {
     try {
-      const res = await fetch('workspace/noggins', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = (await res.json()) as { workspacePath?: string | null; noggins?: NogginBrowserEntry[] };
-      if (data.workspacePath !== undefined) setWorkspacePath(data.workspacePath ?? null);
-      if (Array.isArray(data.noggins)) setWorkspaceNoggins(data.noggins);
+      const found = await request('workspace.noggins', undefined);
+      setWorkspacePath(found.workspacePath);
+      setWorkspaceNoggins(found.noggins);
     } catch {
       /* ignore transient discovery error */
     }
-  }, []);
+  }, [request]);
 
   const openHandleForUri = useCallback((uri: string, opts: { forceReload?: boolean } = {}) => {
     const client = clientRef.current;
@@ -381,74 +382,47 @@ function CanvasAppInner({
     activatingRef.current = true;
     void (async () => {
       try {
-        const res = await fetch('host-state', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          panes?: NogginStackSnapshot['panes'];
-          focusedUri?: string | null;
-        };
-        if (
-          Array.isArray(data.panes)
-          && inFlightPersistsRef.current === 0
-          && persistSeqRef.current === seqBefore
-        ) {
-          applyExternalStack({
-            panes: data.panes,
-            focusedUri: typeof data.focusedUri === 'string' ? data.focusedUri : null,
-          });
-        }
+        const stack = await request('stack.read', undefined);
+        if (inFlightPersistsRef.current === 0 && persistSeqRef.current === seqBefore) applyExternalStack(stack);
       } catch {
         /* ignore transient activation failure */
       } finally {
         activatingRef.current = false;
       }
     })();
-  }, [applyExternalStack, refreshWorkspaceNoggins]);
+  }, [applyExternalStack, refreshWorkspaceNoggins, request]);
 
   // Connect HTTP SSE+POST RPC transport and bootstrap config + saved host stack.
   useEffect(() => {
     let cancelled = false;
     const subs: { dispose(): void }[] = [];
-    const transport = createHttpTransport({
-      onStale: () => { if (!cancelled) setStale(true); },
-      onReloadError: (message) => {
-        if (cancelled) return;
-        setReloading(false);
-        setError(`Couldn't reload extensions: ${message}`);
-      },
-      onOpenNoggin: (uri) => {
-        if (cancelled) return;
+    const transport = createHttpTransport();
+    const client = new RpcClient(transport);
+    const app: PanelClient = createAppClient(client);
+    clientRef.current = client;
+    appRef.current = app;
+    subs.push(
+      app.onUpdate('stale', () => setStale(true)),
+      app.onUpdate('openNoggin', ({ uri }) => {
         openUriRef.current(uri);
         void refreshWorkspaceNoggins();
-      },
-      onWorkspaceChanged: ({ workspacePath: nextWs, ensureUri }) => {
-        if (cancelled) return;
-        setWorkspacePath(nextWs ?? null);
-        if (ensureUri) {
-          openUriRef.current(ensureUri);
-        }
+      }),
+      app.onUpdate('workspace', ({ workspacePath: nextWorkspacePath, ensureUri }) => {
+        setWorkspacePath(nextWorkspacePath);
+        if (ensureUri) openUriRef.current(ensureUri);
         void refreshWorkspaceNoggins();
-      },
-      onSession: (nextSession) => {
-        if (cancelled) return;
-        setSessionInfo(nextSession);
-      },
-      onHostState: (nextStack) => {
-        if (cancelled) return;
-        applyExternalStack(nextStack);
-      },
-      onNotifications: (items) => {
-        if (cancelled) return;
-        setNotifications(items);
-      },
-      onCapabilities: (caps) => {
-        if (cancelled) return;
-        if (typeof caps.canRunInNestedSession === 'boolean') setCanRunInNestedSession(caps.canRunInNestedSession);
-        if (typeof caps.canStartNewSession === 'boolean') setCanStartNewSession(caps.canStartNewSession);
-      },
-    });
-    const client = new RpcClient(transport);
-    clientRef.current = client;
+      }),
+      app.onUpdate('session', setSessionInfo),
+      app.onUpdate('stack', applyExternalStack),
+      app.onUpdate('notifications', setNotifications),
+      app.onUpdate('vscodeWait', showVsCodeWait),
+      { dispose: () => setBackgroundWait(null) },
+      app.onUpdate('capabilities', (now) => {
+        if (now.canRunInNestedSession !== undefined) setCanRunInNestedSession(now.canRunInNestedSession);
+        if (now.canStartNewSession !== undefined) setCanStartNewSession(now.canStartNewSession);
+      }),
+      app.onUpdate('todos', setAgentTodos),
+    );
     flowsRef.current = createProviderFlowsClient(client);
 
     const remoteSettings = createRemoteSettings(client);
@@ -463,26 +437,17 @@ function CanvasAppInner({
 
     void (async () => {
       try {
-        const res = await fetch('config', { cache: 'no-store' });
-        if (!res.ok) throw new Error(`Couldn't load the canvas configuration (HTTP ${res.status}).`);
-        const config = (await res.json()) as CanvasConfigResponse;
+        const config = await app.request('config', undefined);
         if (cancelled) return;
-        if (config.stale) setStale(true);
-        if (config.canReload) setCanReload(true);
-        if (config.canRunSkills) setCanRunSkills(true);
-        if (config.canRunInNestedSession) setCanRunInNestedSession(true);
-        if (config.canStartNewSession) setCanStartNewSession(true);
-        setWorkspacePath(config.workspacePath ?? null);
-        if (config.session !== undefined) setSessionInfo(config.session ?? null);
-
-        void fetch('notifications', { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: { notifications?: NogginNotification[] } | null) => {
-            if (!cancelled && Array.isArray(data?.notifications)) {
-              setNotifications(data.notifications);
-            }
-          })
-          .catch(() => {});
+        setStale(config.stale);
+        setCanReload(config.canReload);
+        setCanRunSkills(config.canRunSkills);
+        setCanRunInNestedSession(config.canRunInNestedSession);
+        setCanStartNewSession(config.canStartNewSession);
+        setWorkspacePath(config.workspacePath);
+        setSessionInfo(config.session);
+        setNotifications(config.notifications);
+        showVsCodeWait(config.vscodeWait);
 
         if (config.stack && config.stack.panes.length > 0) {
           stackStore.replaceAll(config.stack);
@@ -509,10 +474,20 @@ function CanvasAppInner({
       liveMapRef.current.clear();
       for (const sub of subs) sub.dispose();
       clientRef.current = null;
+      appRef.current = null;
       flowsRef.current = null;
       transport.close();
     };
   }, [activateSession, applyExternalStack, onSettingsReady, openHandleForUri, refreshWorkspaceNoggins, setError, stackStore]);
+
+  useEffect(() => {
+    if (!showAgentTodos) return undefined;
+    void request('todos.watch', { on: true }).catch(() => {});
+    return () => {
+      setAgentTodos(null);
+      void request('todos.watch', { on: false }).catch(() => {});
+    };
+  }, [request, showAgentTodos]);
 
   // Notify the server whenever this session's canvas webview becomes visible or
   // focused again (covering tab occlusion, CSS display/size hiding, and focus),
@@ -523,14 +498,8 @@ function CanvasAppInner({
     let hasSize = true;
     let inView = true;
     const reportVisibility = () => {
-      if (disconnectedRef.current) return;
       const visible = document.visibilityState === 'visible' && hasSize && inView;
-      void fetch('visibility', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ visible }),
-        keepalive: true,
-      }).catch(() => {});
+      void request('visibility', { visible }).catch(() => {});
     };
     const onVisibility = () => {
       reportVisibility();
@@ -579,153 +548,80 @@ function CanvasAppInner({
       ro?.disconnect();
       io?.disconnect();
     };
-  }, [activateSession]);
+  }, [activateSession, request]);
 
   const triggerReload = useCallback(() => {
-    setReloading(true);
-    setNotice(null);
-    void (async () => {
+    void startWork({ spot: RELOAD_SPOT, doing: 'Reloading extensions', mayFinish: HOST }, async (signal) => {
       try {
-        const res = await fetch('reload', { method: 'POST' });
-        if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          setReloading(false);
-          setError(data.error || `Couldn't reload extensions (HTTP ${res.status}).`);
-        }
+        await request('reload', undefined, { signal });
       } catch (err) {
-        if (!disconnectedRef.current) {
-          setReloading(false);
-          setError(errorText(err));
-        }
+        if (!disconnectedRef.current) throw err;
+        // Reloading closes the connection and then replaces this page, so it's still going.
+        await new Promise(() => {});
       }
-    })();
-  }, [setError]);
-
-  const resolveAndOpenLocation = useCallback(async (rawInput: string) => {
-    const res = await fetch('noggin/resolve', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ input: rawInput }),
     });
-    const data = (await res.json().catch(() => ({}))) as { uri?: string; error?: string };
-    if (!res.ok || !data.uri) throw new Error(data.error || `Could not resolve location: ${rawInput}`);
-    openUri(data.uri);
-  }, [openUri]);
+  }, [request]);
 
-  const onBrowseOsFile = useCallback(async (): Promise<string | null> => {
+  const resolveAndOpenLocation = useCallback(async (rawInput: string, opts: WorkOptions) => {
+    openUri(await request('noggin.resolve', { input: rawInput }, opts));
+  }, [openUri, request]);
+
+  const onBrowseOsFile = useCallback(async (opts: WorkOptions): Promise<string | null> => {
     if (!flowsRef.current) return null;
-    return flowsRef.current.open('file://', workspacePath ? { defaultPath: workspacePath } : undefined);
+    return flowsRef.current.open('file://', workspacePath ? { defaultPath: workspacePath } : undefined, opts);
   }, [workspacePath]);
 
-  const onCreateInWorkspace = useCallback(async ({ title, filename }: { title: string; filename: string }): Promise<string | null> => {
-    const res = await fetch('noggin/create', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title, filename }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { uri?: string; error?: string };
-    if (!res.ok || !data.uri) throw new Error(data.error || 'Could not create noggin');
+  const onCreateInWorkspace = useCallback(async ({ title, filename }: { title: string; filename: string }, opts: WorkOptions): Promise<string | null> => {
+    const uri = await request('noggin.create', { title, filename }, opts);
     void refreshWorkspaceNoggins();
-    return data.uri;
-  }, [refreshWorkspaceNoggins]);
+    return uri;
+  }, [refreshWorkspaceNoggins, request]);
 
-  const onCreateChooseFolder = useCallback(async ({ title, defaultFilename }: { title: string; defaultFilename: string }): Promise<string | null> => {
+  const onCreateChooseFolder = useCallback(async ({ title, defaultFilename }: { title: string; defaultFilename: string }, opts: WorkOptions): Promise<string | null> => {
     if (!flowsRef.current) return null;
     const uri = await flowsRef.current.create('file://', {
       ...(workspacePath ? { defaultPath: workspacePath } : {}),
       defaultFilename,
       title,
-    });
+    }, opts);
     if (uri) void refreshWorkspaceNoggins();
     return uri;
   }, [workspacePath, refreshWorkspaceNoggins]);
 
-  const onLocateMissing = useCallback((missingUri: string) => {
-    void (async () => {
-      try {
-        const picked = await onBrowseOsFile();
-        if (!picked) return;
-        stackStore.close(missingUri);
-        stackStore.dismissUndo();
-        openUri(picked);
-      } catch (err) {
-        setError(errorText(err));
-      }
-    })();
-  }, [onBrowseOsFile, openUri, setError, stackStore]);
+  const onLocateMissing = useCallback(async (missingUri: string, opts: WorkOptions) => {
+    const picked = await onBrowseOsFile(opts);
+    if (!picked) return;
+    stackStore.close(missingUri);
+    stackStore.dismissUndo();
+    openUri(picked);
+  }, [onBrowseOsFile, openUri, stackStore]);
 
-  const onRecreateMissing = useCallback((missingUri: string) => {
-    void (async () => {
-      try {
-        const res = await fetch('noggin/recreate', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ uri: missingUri }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { uri?: string; error?: string };
-        if (!res.ok) throw new Error(data.error || 'Could not recreate noggin');
-        openHandleForUri(missingUri, { forceReload: true });
-        void refreshWorkspaceNoggins();
-      } catch (err) {
-        setError(errorText(err));
-      }
-    })();
-  }, [openHandleForUri, refreshWorkspaceNoggins, setError]);
+  const onRecreateMissing = useCallback(async (missingUri: string, opts: WorkOptions) => {
+    await request('noggin.recreate', { uri: missingUri }, opts);
+    openHandleForUri(missingUri, { forceReload: true });
+    void refreshWorkspaceNoggins();
+  }, [openHandleForUri, refreshWorkspaceNoggins, request]);
 
-  const onViewSource = useCallback((sourceUri: string) => {
-    void (async () => {
-      try {
-        const res = await fetch('attachments/open', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ target: sourceUri }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { opened?: boolean; error?: string };
-        if (!res.ok || !data.opened) {
-          setError(data.error || `Could not open ${sourceUri}`);
-        }
-      } catch (err) {
-        setError(errorText(err));
-      }
-    })();
-  }, [setError]);
+  const onViewSource = useCallback(
+    (sourceUri: string, opts: WorkOptions) => request('attachment.open', { target: sourceUri }, opts),
+    [request],
+  );
 
-  const onSaveLocalCopy = useCallback((sourceUri: string) => {
-    void (async () => {
-      try {
-        const rec = liveMapRef.current.get(sourceUri);
-        const defaultFilename = slugifyNogginFilename(rec?.title || 'copy');
-        const res = await fetch('noggin/save-copy', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ sourceUri, defaultFilename }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { uri?: string | null; error?: string };
-        if (!res.ok) throw new Error(data.error || 'Could not save local copy');
-        if (data.uri) {
-          openUri(data.uri);
-          void refreshWorkspaceNoggins();
-        }
-      } catch (err) {
-        setError(errorText(err));
-      }
-    })();
-  }, [openUri, refreshWorkspaceNoggins, setError]);
+  const onSaveLocalCopy = useCallback(async (sourceUri: string, opts: WorkOptions) => {
+    const rec = liveMapRef.current.get(sourceUri);
+    const defaultFilename = slugifyNogginFilename(rec?.title || 'copy');
+    const saved = await request('noggin.saveCopy', { sourceUri, defaultFilename }, opts);
+    if (!saved) return;
+    openUri(saved);
+    void refreshWorkspaceNoggins();
+  }, [openUri, refreshWorkspaceNoggins, request]);
 
-  const onDropOpen = useCallback((payload: StackDropOpenPayload) => {
-    if (payload.uri) {
-      void resolveAndOpenLocation(payload.uri).catch((err) => setError(errorText(err)));
-      return;
-    }
-    const file = payload.files[0];
-    if (!file) return;
-    const rawPath = (file as { path?: string }).path;
-    if (rawPath) {
-      void resolveAndOpenLocation(rawPath).catch((err) => setError(errorText(err)));
-    } else {
-      setWarning('Drop a file URI or use Open → From disk… to open files from disk.');
-    }
-  }, [resolveAndOpenLocation, setError, setWarning]);
+  const onDropOpen = useCallback(async ({ uri, files }: StackDropOpenPayload, opts: WorkOptions) => {
+    if (!uri && !files[0]) return;
+    const target = uri || (files[0] as { path?: string }).path;
+    if (!target) throw new Error("What you dropped doesn't say where the file is. Use Open → From disk… instead.");
+    await resolveAndOpenLocation(target, opts);
+  }, [resolveAndOpenLocation]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -740,74 +636,47 @@ function CanvasAppInner({
   }, []);
 
   const runSkill = useCallback(
-    async (
+    (
       nogginUri: string,
       skill: NogginSkillOption,
       mode: NogginSkillRunMode = canRunInNestedSession ? 'nested' : 'chat',
       item?: NogginSkillItemTarget,
     ) => {
-      try {
-        const itemLabel = item
-          ? (item.path ? `${item.path} ${item.title}` : item.title)
-          : undefined;
-        const res = await fetch('skills/run', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            nogginUri,
-            skillName: skill.name,
-            mode,
-            ...(item ? { itemKey: item.key, itemLabel, itemTitle: item.title } : {}),
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-          fallback?: boolean;
-          fallbackFrom?: 'nested';
-          fallbackReason?: string;
-        };
-        if (!res.ok || data.ok === false) {
-          setError(data.error || `Could not run skill "${skill.name}" (HTTP ${res.status}).`);
-          return;
+      void startWork({
+        spot: item ? itemSpot(item.key) : nogginSpot(nogginUri, 'skills'),
+        name: `skill:${skill.name}`,
+        doing: `Starting the ${skill.name} skill`,
+        mayFinish: HOST,
+      }, async (signal) => {
+        const run = await request('skill.run', {
+          nogginUri,
+          skillName: skill.name,
+          mode,
+          ...(item ? { itemKey: item.key, itemLabel: labelOf(item), itemTitle: item.title } : {}),
+        }, { signal });
+        if (run.fallback) {
+          if (run.fallbackFrom === 'nested') setCanRunInNestedSession(false);
+          if (run.fallbackReason) setWarning(run.fallbackReason);
         }
-        if (data.fallback) {
-          if (data.fallbackFrom === 'nested') setCanRunInNestedSession(false);
-          if (data.fallbackReason) setWarning(data.fallbackReason);
-        }
-      } catch (err) {
-        setError(errorText(err));
-      }
+      });
     },
-    [canRunInNestedSession, setError, setWarning],
+    [canRunInNestedSession, request, setWarning],
   );
 
   const startNewSession = useCallback(
-    async (nogginUri: string, item: NogginSkillItemTarget) => {
-      try {
-        const itemLabel = item.path ? `${item.path} ${item.title}` : item.title;
-        const res = await fetch('sessions/start', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            nogginUri,
-            itemKey: item.key,
-            itemLabel,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-        };
-        if (!res.ok || data.ok === false) {
-          if (res.status === 501) setCanStartNewSession(false);
-          setError(data.error || `Could not start new session (HTTP ${res.status}).`);
+    (nogginUri: string, item: NogginSkillItemTarget) => {
+      void startWork({
+        spot: itemSpot(item.key), name: SESSION_WORK, doing: 'Starting a new session', mayFinish: HOST,
+      }, async (signal) => {
+        try {
+          await request('session.start', { nogginUri, itemKey: item.key, itemLabel: labelOf(item) }, { signal });
+        } catch (err) {
+          if ((err as { code?: string }).code === 'unavailable') setCanStartNewSession(false);
+          throw err;
         }
-      } catch (err) {
-        setError(errorText(err));
-      }
+      });
     },
-    [setError],
+    [request],
   );
 
   const getPaneData = useCallback((uri: string): NogginPaneData => {
@@ -880,16 +749,12 @@ function CanvasAppInner({
     stackStore.close(uri);
   }, [stackStore]);
 
-  const handleRenameNoggin = useCallback(async (uri: string, nextTitle: string) => {
+  const handleRenameNoggin = useCallback(async (uri: string, nextTitle: string, opts: WorkOptions) => {
     const rec = liveMapRef.current.get(uri);
     if (!rec?.noggin || rec.noggin.readOnly) return;
-    try {
-      await rec.noggin.setTitle({ title: nextTitle });
-      void refreshWorkspaceNoggins();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }, [refreshWorkspaceNoggins, setError]);
+    await rec.noggin.setTitle({ title: nextTitle }, opts);
+    void refreshWorkspaceNoggins();
+  }, [refreshWorkspaceNoggins]);
 
   const recentEntries = useMemo<NogginBrowserEntry[]>(
     () => recents.map((uri) => ({ uri, ...metadataByUri[uri] })),
@@ -958,74 +823,54 @@ function CanvasAppInner({
   }, [sessionInfo, connectedSession]);
 
   const handleNotificationAction = useCallback(
-    async ({ notification, action, replyText, answer, allowRecentlyDismissed }: NogginNotificationActionRequest) => {
-      const res = await fetch('notifications/action', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          id: notification.id,
-          seq: notification.seq,
-          action,
-          ...(replyText !== undefined ? { replyText } : {}),
-          ...(answer ? { answer } : {}),
-          ...(replyText !== undefined || answer ? { answering: notification.summary } : {}),
-          ...(allowRecentlyDismissed ? { allowRecentlyDismissed: true } : {}),
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        code?: string;
-        warning?: string;
-        dismissed?: boolean;
-        notification?: NogginNotification;
-      };
-      if (!res.ok || data.ok === false) {
-        const err = new Error(data.error || `Notification action "${action}" failed (HTTP ${res.status}).`) as Error & { code?: string };
-        if (data.code) err.code = data.code;
+    async ({ notification, action, replyText, answer, allowRecentlyDismissed }: NogginNotificationActionRequest, opts: WorkOptions) => {
+      const answering = replyText !== undefined || answer ? notification.summary : undefined;
+      const result = await request('notification.act', {
+        id: notification.id, seq: notification.seq, action, replyText, answer, answering, allowRecentlyDismissed,
+      }, opts).catch((err) => {
         // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
-        if (data.code === 'reply-refused') {
+        if (err.code === 'reply-refused') {
           setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, replyRefused: true } : n)));
         }
         throw err;
-      }
-      if (data.notification) {
-        const updated = data.notification;
+      });
+      if (result.notification) {
+        const updated = result.notification;
         setNotifications((prev) => {
           const filtered = prev.filter((n) => n.id !== notification.id && n.id !== updated.id);
           return [...filtered, updated].sort((a, b) => (a.seq - b.seq) || a.id.localeCompare(b.id));
         });
-      } else if (data.dismissed !== false) {
+      } else if (result.dismissed !== false) {
         setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
       }
-      if (data.warning) setWarning(data.warning);
-      return data.warning ? { warning: data.warning } : undefined;
+      if (result.warning) setWarning(result.warning);
+      return result.warning ? { warning: result.warning } : undefined;
     },
-    [setWarning],
+    [request, setWarning],
   );
 
-  const actOnChat = useCallback(async (action: 'archive' | 'open', collaboratorId: string, nogginUri: string) => {
-    const res = await fetch(`chats/${action}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ collaboratorId, nogginUri }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new Error(data.error || `Couldn't ${action} the chat (HTTP ${res.status}).`);
-  }, []);
-  const archiveSession = useCallback((id: string, noggin: Noggin) => actOnChat('archive', id, noggin.location), [actOnChat]);
-  const openSession = useCallback((id: string, noggin: Noggin) => actOnChat('open', id, noggin.location), [actOnChat]);
+  const archiveSession = useCallback(
+    (collaboratorId: string, { location }: Noggin, opts: WorkOptions) => request('chat.archive', { collaboratorId, nogginUri: location }, opts),
+    [request],
+  );
+  const openSession = useCallback(
+    (collaboratorId: string, { location }: Noggin, opts: WorkOptions) => request('chat.open', { collaboratorId, nogginUri: location }, opts),
+    [request],
+  );
   // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
-  const openChatOf = useCallback((n: NogginNotification) => actOnChat('open', n.collaboratorId, n.nogginUri), [actOnChat]);
+  const openChatOf = useCallback(
+    ({ collaboratorId, nogginUri }: NogginNotification, opts: WorkOptions) => request('chat.open', { collaboratorId, nogginUri }, opts),
+    [request],
+  );
 
   return (
+    <MayFinishProvider who={HOST}>
     <CollaboratorPresenceProvider
       presence={livePresence}
       connectedSession={connectedSession}
       sessions={liveSessionsById}
       onArchiveSession={canRunInNestedSession ? archiveSession : undefined}
       onOpenSession={canRunInNestedSession ? openSession : undefined}
-      onArchiveError={setError}
     >
     <NogginNotificationsProvider
       notifications={notifications}
@@ -1052,7 +897,7 @@ function CanvasAppInner({
             </button>
           )}
         >
-          {reloading ? 'Reloading extensions…' : 'Lost the connection to the noggin.'}
+          {reloading ? 'Reloading extensions…' : LOST_CONNECTION}
         </NogginBanner>
       )}
       {stale && !staleDismissed && !disconnected && (
@@ -1060,14 +905,9 @@ function CanvasAppInner({
           tone="warning"
           onDismiss={reloading ? undefined : () => setStaleDismissed(true)}
           action={canReload ? (
-            <button
-              type="button"
-              className="noggin-banner-action"
-              disabled={reloading}
-              onClick={triggerReload}
-            >
-              {reloading ? 'Reloading…' : 'Reload'}
-            </button>
+            <WorkButton spot={RELOAD_SPOT} className="noggin-banner-action" onClick={triggerReload}>
+              Reload
+            </WorkButton>
           ) : undefined}
         >
           Plugin updated on disk — reload extensions to use the new version.
@@ -1105,16 +945,15 @@ function CanvasAppInner({
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
         onViewSource={onViewSource}
-        onRunSkill={canRunSkills ? (uri, skill, mode) => runSkill(uri, skill, mode) : undefined}
+        onRunSkill={canRunSkills ? runSkill : undefined}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => (
           <CanvasPaneTree
             key={pane.uri}
             pane={pane}
-            onRunSkill={canRunSkills ? (skill, target, mode) => { void runSkill(pane.uri, skill, mode, target); } : undefined}
+            request={request}
+            onRunSkill={canRunSkills ? (skill, target, mode) => runSkill(pane.uri, skill, mode, target) : undefined}
             onStartNewSession={canStartNewSession ? (target) => startNewSession(pane.uri, target) : undefined}
-            onError={setError}
-            onWarning={setWarning}
           />
         )}
         emptyState={(
@@ -1122,7 +961,7 @@ function CanvasAppInner({
             workspacePath={workspacePath}
             workspaceNoggins={workspaceNoggins}
             recents={recentEntries}
-            onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
+            onOpenLocation={resolveAndOpenLocation}
             onBrowseOsFile={onBrowseOsFile}
           />
         )}
@@ -1137,7 +976,7 @@ function CanvasAppInner({
         openUris={stackStore.panes.map((p) => p.uri)}
         recents={recents}
         metadataByUri={metadataByUri}
-        onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
+        onOpenLocation={resolveAndOpenLocation}
         onBrowseOsFile={onBrowseOsFile}
       />
 
@@ -1146,32 +985,31 @@ function CanvasAppInner({
         onOpenChange={setNewDialogOpen}
         workspacePath={workspacePath}
         workspaceNoggins={workspaceNoggins}
-        onOpenLocation={(raw) => resolveAndOpenLocation(raw)}
+        onOpenLocation={resolveAndOpenLocation}
         onCreateInWorkspace={workspacePath ? onCreateInWorkspace : undefined}
         onCreateChooseFolder={onCreateChooseFolder}
       />
 
-      <AgentTodosPanel />
+      {showAgentTodos && <AgentTodosPanel snapshot={agentTodos} />}
     </div>
     </NogginSkillsProvider>
     </NogginNotificationsProvider>
     </CollaboratorPresenceProvider>
+    </MayFinishProvider>
   );
 }
 
 // Per-pane tree + details dialog + drag-to-chat + attachment wiring.
 function CanvasPaneTree({
   pane,
+  request,
   onRunSkill,
   onStartNewSession,
-  onError,
-  onWarning,
 }: {
   pane: NogginPaneData;
+  request: PanelClient['request'];
   onRunSkill?: (skill: NogginSkillOption, target: NogginSkillItemTarget, mode?: NogginSkillRunMode) => void;
-  onStartNewSession?: (target: NogginSkillItemTarget) => Promise<void>;
-  onError: (message: string | null) => void;
-  onWarning: (message: string | null) => void;
+  onStartNewSession?: (target: NogginSkillItemTarget) => void;
 }): ReactElement {
   const { uri, noggin, tick, loading } = pane;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1192,45 +1030,30 @@ function CanvasPaneTree({
     if (detailsId && !findById(nodes, detailsId)) setDetailsId(null);
   }, [detailsId, nodes]);
 
-  const runVerb = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
-    try { return await fn(); }
-    catch (err) { onError(errorText(err)); return null; }
-  }, [onError]);
-
-  const actions = useMemo(() => {
-    if (!noggin) return null;
-    return createNogginActions(noggin, {
-      middleware: async (fn) => {
-        try { return await fn(); }
-        catch (err) { onError(errorText(err)); throw err; }
-      },
-    });
-  }, [noggin, onError]);
+  const actions = useMemo(() => (noggin ? createNogginActions(noggin) : null), [noggin]);
 
   const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
     setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
 
-  const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
+  const onRenameEnd = useCallback(({ committed }: { committed: boolean }) => {
     const id = renamingId;
     const wasNew = renamingIsNew;
     setRenamingId(null);
     setRenamingIsNew(false);
-    if (committed || !wasNew || !id || !noggin) return;
+    if (committed || !wasNew || !id || !noggin || !actions) return;
     const key = keyFromRowId(id);
     const live = noggin.findByKey(key);
     if (live && 'title' in live && !live.title.trim()) {
-      const hasKids = noggin.childrenOf(live.key).length > 0;
-      await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
+      void actions.delete(live.key, noggin.childrenOf(live.key).length > 0);
     }
-  }, [renamingId, renamingIsNew, noggin, runVerb]);
+  }, [renamingId, renamingIsNew, noggin, actions]);
 
   const onAddFirstItem = useCallback(async (title: string) => {
-    if (!noggin) return;
-    const result = await runVerb(() => noggin.add({ title }));
-    if (result?.targetKey) setSelectedId(result.targetKey);
-  }, [noggin, runVerb]);
+    const added = await actions?.quickAdd({ title });
+    if (added?.newKey) setSelectedId(added.newKey);
+  }, [actions]);
 
   const detailsItem = useMemo(
     () => (noggin && detailsId ? detailsItemAt(noggin, nodes, detailsId) : null),
@@ -1245,38 +1068,15 @@ function CanvasPaneTree({
     ]));
   }, [fsPath]);
 
-  const normalizeAttachmentTarget = useCallback(async (rawTarget: string): Promise<string> => {
-    try {
-      const res = await fetch('attachments/normalize', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ target: rawTarget, noggin: uri }),
-      });
-      if (!res.ok) return rawTarget.trim();
-      const data = (await res.json()) as { target?: string };
-      return data.target ?? rawTarget.trim();
-    } catch {
-      return rawTarget.trim();
-    }
-  }, [uri]);
+  const normalizeAttachmentTarget = useCallback(
+    (target: string, opts: WorkOptions) => request('attachment.normalize', { target, noggin: uri }, opts),
+    [request, uri],
+  );
 
-  const onOpenAttachment = useCallback((att: Attachment) => {
-    void (async () => {
-      try {
-        const res = await fetch('attachments/open', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ target: att.target, noggin: uri }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { opened?: boolean; error?: string };
-        if (!res.ok || !data.opened) {
-          onError(data.error || `Could not open attachment: ${att.target}`);
-        }
-      } catch (err) {
-        onError(errorText(err));
-      }
-    })();
-  }, [uri, onError]);
+  const onOpenAttachment = useCallback(
+    (att: Attachment, opts: WorkOptions) => request('attachment.open', { target: att.target, noggin: uri }, opts),
+    [request, uri],
+  );
 
   return (
     <div className="noggin-zones">
@@ -1286,7 +1086,7 @@ function CanvasPaneTree({
         ) : (
           <NogginTree
             nodes={nodes}
-            emptyState={<EmptyTree onAdd={onAddFirstItem} readOnly={noggin.readOnly === true} />}
+            emptyState={<EmptyTree onAdd={onAddFirstItem} spot={quickAddSpot(noggin)} readOnly={noggin.readOnly === true} />}
             fileId={uri}
             selectedId={selectedId}
             renamingId={renamingId}
@@ -1298,7 +1098,6 @@ function CanvasPaneTree({
             onRowDragStart={fsPath ? onRowDragStart : undefined}
             onOpenAttachment={onOpenAttachment}
             normalizeAttachmentTarget={normalizeAttachmentTarget}
-            onAttachmentDropError={onWarning}
             attachmentDropHint={ATTACHMENT_DROP_HINT}
             skills={pane.skills}
             onRunSkill={onRunSkill}
@@ -1331,8 +1130,14 @@ function ThemeFromSetting(): null {
   return null;
 }
 
-function EmptyTree({ onAdd, readOnly }: { onAdd: (title: string) => void; readOnly?: boolean }): ReactElement {
+function EmptyTree({ onAdd, spot, readOnly }: { onAdd: (title: string) => void; spot: string; readOnly?: boolean }): ReactElement {
   const [value, setValue] = useState('');
+  const submit = () => {
+    const title = value.trim();
+    if (!title) return;
+    onAdd(title);
+    setValue('');
+  };
   if (readOnly) {
     return (
       <div className="noggin-empty">
@@ -1343,13 +1148,7 @@ function EmptyTree({ onAdd, readOnly }: { onAdd: (title: string) => void; readOn
   return (
     <div className="noggin-empty">
       <p>This noggin is empty.</p>
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        const title = value.trim();
-        if (!title) return;
-        onAdd(title);
-        setValue('');
-      }}>
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <input
           type="text"
           aria-label="First item title"
@@ -1358,7 +1157,7 @@ function EmptyTree({ onAdd, readOnly }: { onAdd: (title: string) => void; readOn
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="submit" disabled={!value.trim()}>Add</button>
+        <WorkButton spot={spot} disabled={!value.trim()} onClick={submit}>Add</WorkButton>
       </form>
     </div>
   );

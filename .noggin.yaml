@@ -861,13 +861,13 @@ collaborators:
     color: 4
     icon: bulb
     firstSeenAt: '2026-12-25T14:44:51.702Z'
-    lastSeenAt: '2026-12-28T20:03:46.521Z'
+    lastSeenAt: '2026-12-29T00:45:13.390Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
       key: i-20261228-022033-0ec48a
       kind: write
-      at: '2026-12-28T19:38:37.942Z'
+      at: '2026-12-29T00:45:13.390Z'
   - id: agent:copilot/7a1d9f67-1a49-4e9f-9b89-4b41475f9b4e
     name: '✦ explain: User identity and multi-person collabor…'
     color: 3
@@ -1183,13 +1183,13 @@ collaborators:
     color: 0
     icon: layers
     firstSeenAt: '2026-12-28T00:55:15.806Z'
-    lastSeenAt: '2026-12-28T19:29:32.535Z'
+    lastSeenAt: '2026-12-29T00:50:27.906Z'
     workspace: c:\repos\noggin
     branch: users/davidorn/reliable-saving
     attention:
-      key: i-20261228-151556-b7d337
+      key: i-20261228-022033-0ec48a
       kind: write
-      at: '2026-12-28T19:29:32.535Z'
+      at: '2026-12-29T00:50:27.906Z'
   - id: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
     name: '[validate] Get regular progress updates from chats working on a skill or card reply'
     color: 2
@@ -13406,12 +13406,21 @@ items:
     status: pending
     createdAt: '2026-12-22T19:20:04.181Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T19:20:04.181Z'
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T20:19:46.974Z'
     history:
       - timestamp: '2026-12-22T19:20:04.181Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
         kind: created
+      - timestamp: '2026-12-28T20:19:46.974Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Happened again on 28 Dec, in CI on `main` right after PR #19 merged (v0.23.0), on code
+          that had passed on the PR. This time it was "single-click selects only; the filter button
+          in its actions scopes to that node and hides the roster". The log shows the "Orientation
+          view" stream selected instead of "Markdown plans", which fits the cause described here. So
+          at least three tests that use `setup()` can fail this way.
   - key: i-20261223-155100-beb930
     parentKey: null
     title: Stop idle noggin processes from using a CPU core on Windows
@@ -16306,8 +16315,8 @@ items:
     status: in_progress
     createdAt: '2026-12-28T02:20:33.895Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T19:38:37.942Z'
+    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+    lastChangedAt: '2026-12-29T00:50:27.906Z'
     history:
       - timestamp: '2026-12-28T02:20:33.895Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16784,6 +16793,370 @@ items:
           - Checking what's uncommitted in the working tree first. On 28 Dec it had other chats'
           changes in files this touches (`copilot/canvas/App.tsx`,
           `ui/src/internal/NotificationCard.tsx`, `ui/src/styles.css`).
+      - timestamp: '2026-12-28T20:11:51.269Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Checked the boundaries doc against the three shared pieces (28 Dec). Proposed, waiting
+          for David's answer. The doc isn't changed.**
+
+
+          Boundaries 1, 2, 3, 6, 7, 8, 9 and 10 need no new rule. What does change:
+
+
+          1. **Boundary 5 and 11: how a screen asks for things.** The doc has no rule for the middle
+          piece. 5 lets a screen ask the app for "anything else" any way it likes. Today the VS Code
+          panel has 19 requests of its own beside the connection (`copilot/canvas/App.tsx`), and the
+          desktop app has three small bridges (`updater`, `help`, `dnd` in
+          `desktop/src/preload/index.ts`).
+             - Proposed for 5: "A screen asks for everything through the connection: noggins, and anything it needs from the app. Every request can be canceled, and every failure comes back in the same form." Crossing it: "a second way for a screen to ask the app for something".
+             - Proposed for 11, under Fine: "carrying an app's own requests. The connection passes them on, with the cancel and the failure, without knowing what they're for." Crossing it: "a request only one app understands in the connection's own list".
+             - Open question: does this hold for the desktop app too, or only the VS Code panel? Suggested: both.
+          2. **Boundary 12: fixes to the agreed wording.**
+             - Say "from a screen", or it also covers the command line and agent tools.
+             - "An error shown somewhere other than where the user clicked" contradicts the agreed design for edits (the item's row) and menus. Say "anywhere but the spot that was waiting".
+             - Add under Fine: saying what's wrong with something being typed; saying a noggin can't be opened or the panel is out of date; listening for VS Code's events and offering it tools; a warning in the chat when no noggin panel is open to show it.
+             - It needs a "Drawn in" line, like every other boundary. The files don't exist yet.
+          3. **Links and the map.** The Connection row should add "and ask the app for anything
+          else". 4's "Drawn in" gets the click-and-wait piece and the background status an app
+          supplies. 8's gets the new VS Code module, where "never read another chat" can be
+          enforced.
+
+
+          **Missing from the build plan:** canceling an edit needs work in the engine too. The save
+          waits in the engine (up to 30 seconds), and `transact` in `engine/noggin-api.d.mts` has no
+          way to cancel it. By boundary 2, the engine decides what canceling an edit means.
+          Suggested: it either stops the edit completely or arrives too late, and then the edit
+          stays, the same as for clicks.
+      - timestamp: '2026-12-28T20:43:26.306Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Proposed doc changes, redone with the named parts and the map (28 Dec). Waiting for
+          David's answer.** Replaces the list in the previous note. The doc isn't changed; if
+          agreed, this goes in with the code.
+
+
+          **Parts and map**
+
+          - New part `$vscode-bridge`, a new folder in `copilot/`: the only part that talks to VS
+          Code and Copilot. Knows how to ask, cancel and listen, and how long answers take. Knows
+          nothing about noggins.
+
+          - Only these lines change:
+
+
+          ```
+
+          $vscode-bridge  ->  @vscode                      (new)
+
+          $app-front      ->  loses $app-back
+
+          $app-back       ->  loses @vscode, gains $vscode-bridge and $app-front
+
+          ```
+
+
+          - `$app-back` gains `$app-front` only for the list of things the front can ask for. The
+          front owns that list and the back answers it, as `$screens` does with `NogginActions`.
+          Without this, the front would still have to import from the back.
+
+          - Click-and-wait isn't a part. It stays inside `$screens`, because the map can't catch a
+          component drawing its own spinner.
+
+
+          **Boundary 5** (replaces "and asks `$app-back` for anything else")
+
+          > `$app-front` asks for everything through `$connection`: noggins, and anything it needs
+          from `$app-back`. News from `$app-back` arrives the same way. Every request can be
+          canceled, and every failure comes back in the same form.
+
+          - Crossing it: a second way for the two to talk.
+
+          - Fine: getting the path of a file dropped on the desktop window. Electron only offers
+          that in the window's own process (its `webUtils` docs).
+
+
+          **Boundary 11**
+
+          - Add: `$connection` carries an app's own requests without knowing what they're for.
+          `$vscode-bridge` knows nothing about noggins, and never hands VS Code's own session object
+          to another part.
+
+          - Crossing it: one app's request in `$connection`'s own list.
+
+
+          **Boundary 12** (agreed wording, corrected and using part names)
+
+          > **Waiting and failing are handled in one place.** Anything the user starts on a screen
+          that can take time or fail goes through one piece of code in `$screens`, which shows the
+          spinner, the cancel and the error in one spot. Slow or failing background work shows in
+          one other spot. A cancel goes all the way to whatever is doing the work, and is never
+          reported as a failure.
+
+          - Why: waiting, canceling and errors have to look and work the same everywhere, and a fix
+          has to reach all of them.
+
+          - Crossing it: a screen drawing its own spinner or keeping its own record of what's busy;
+          an error shown anywhere but the spot that was waiting; not using a documented way to
+          cancel.
+
+          - Fine: showing that an agent is working; saying what's wrong with something being typed;
+          saying a noggin can't be opened or the panel is out of date; a warning in the chat when no
+          noggin panel is open.
+
+          - "Drawn in" gets filled in with the code.
+
+
+          **Desktop app:** both apps are covered, because `$app-front` is one part with one line. It
+          moves its `updater`, `help` and `dnd` bridges, except the dropped-file path.
+
+
+          **Today, checked in the code**
+
+          - Panel to back: 19 `fetch` calls in `copilot/canvas/App.tsx`. Back to panel: 8 kinds of
+          news beside the connection in `copilot/canvas/http-transport.ts`, plus the agent's todo
+          list in `AgentTodos.tsx`.
+
+          - VS Code and Copilot: calls in 7 files in `copilot/`. Only `extension.mjs` imports the
+          SDK; the rest are handed the session, which the map alone wouldn't catch.
+
+
+          **No doc change, but needed in the build:** canceling an edit. Nothing in `$engine`,
+          `$providers` or `$saver` can cancel a save, which can wait up to 30 seconds. Boundary 2
+          already says `$engine` decides what it means.
+
+
+          **The test** can read the map out of the doc and check every import against it, and also
+          fail on `fetch` or `EventSource` in `$app-front` outside the code that carries the
+          connection.
+      - timestamp: '2026-12-28T20:53:29.907Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Two bridges, not one (proposed 28 Dec, after David asked). Corrects the note above.**
+
+
+          Wrong before: I treated Copilot and VS Code as one outside thing, reached only through the
+          Copilot SDK. `copilot/extension.mjs` also uses `@vscode/agent-host`, which goes to VS Code
+          directly (it opens chats and files), and my import check missed it.
+
+
+          Proposed: `$copilot-bridge -> @copilot`, and `$vscode-bridge -> $copilot-bridge, @vscode`.
+
+          - They're different programs. Copilot runs the agent (messages, questions, the panel,
+          picking an icon). VS Code owns the chats and windows (list, start, archive, message
+          another chat, open a chat or file).
+
+          - Each can be there without the other. Outside VS Code its tools are missing, and
+          `copilot/skill-runner.mjs` already falls back to Copilot to start a session.
+
+          - They cancel and fail differently. Several Copilot calls have a documented cancel. VS
+          Code's tools have none for the caller, and can report a failure inside an ordinary answer.
+
+          - VS Code's chat tools are called through Copilot's session, so the VS Code bridge uses
+          the Copilot one, never the reverse.
+
+
+          The names in the note above are being replaced (item "Name the parts in the boundaries
+          doc"). Ask David to agree to the item 65 changes again once the names are settled; the
+          card asking that has been taken down.
+      - timestamp: '2026-12-28T21:13:17.300Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Changes to the boundaries doc, in the agreed part names. Waiting for David's answer.**
+          Replaces the wording in the two notes above. The doc isn't changed: by its own rule, these
+          go in with the code.
+
+
+          **Two new parts** (new folders in `copilot/`)
+
+
+          | Part | What it does |
+
+          |---|---|
+
+          | `$copilot-bridge` | Every call to Copilot, and every event from it: messages, questions,
+          the panel, picking an icon. Knows how to cancel each kind |
+
+          | `$vscode-bridge` | Every call to VS Code: list, start, archive and message chats, and
+          open a chat or file. Knows how to cancel each kind |
+
+
+          **The map: only these lines change**
+
+
+          ```
+
+          $copilot-bridge    ->  @copilot                        (new)
+
+          $vscode-bridge     ->  $copilot-bridge, @vscode        (new)
+
+          $plugin-ui         ->  loses $plugin-backend
+
+          $plugin-backend    ->  loses @copilot and @vscode
+                                 gains $copilot-bridge, $vscode-bridge, $plugin-ui
+          $desktop-ui        ->  loses $desktop-backend
+
+          $desktop-backend   ->  gains $desktop-ui
+
+          ```
+
+
+          - `$vscode-bridge` uses `$copilot-bridge` because VS Code's chat tools are called through
+          Copilot's session.
+
+          - Each backend gains its own UI only for the list of what that UI can ask for. The UI owns
+          the list and the backend answers it.
+
+
+          **Boundary 5** (replaces "The app's UI reaches them through `$shared-rpc`, and asks its
+          own backend for anything else")
+
+          > The app's UI asks its backend for everything through `$shared-rpc`: noggins, and
+          anything else it needs. Updates from the backend come back the same way. Every request can
+          be canceled, and every failure comes back in the same form.
+
+          - Crossing it, added: a second way for an app's UI and backend to talk, or a backend using
+          its UI for anything but the list of what that UI can ask for.
+
+          - Fine: getting the path of a file dropped on the desktop window. Electron only offers
+          that in the window's own process.
+
+
+          **Boundary 11** (add `$copilot-bridge` and `$vscode-bridge` to the title)
+
+          > `$shared-rpc` carries an app's own requests without knowing what they're for.
+          `$copilot-bridge` and `$vscode-bridge` know nothing about noggins, and never hand
+          Copilot's session to another part.
+
+          - Crossing it, added: one app's request in `$shared-rpc`'s own list.
+
+          - `$vscode-bridge` gets what it needs from `$copilot-bridge` as a function for calling VS
+          Code's tools, not as the session.
+
+
+          **Boundary 12** (new; the one David agreed to, corrected and in part names)
+
+          > **Waiting and failing are handled in one place.** Anything the user starts in an app's
+          UI that can take time or fail goes through one piece of code in `$shared-ui`, which shows
+          the spinner, the cancel and the error in one spot. Slow or failing background work shows
+          in one other spot. A cancel goes all the way to whatever is doing the work, and is never
+          reported as a failure.
+
+          - Why: waiting, canceling and errors have to look and work the same everywhere, and a fix
+          has to reach all of them.
+
+          - Crossing it: a UI drawing its own spinner or keeping its own record of what's busy; an
+          error shown anywhere but the spot that was waiting; not using a documented way to cancel.
+
+          - Fine: showing that an agent is working; saying what's wrong with something being typed;
+          saying a noggin can't be opened or the panel is out of date; a warning in the chat when no
+          noggin panel is open.
+
+
+          **Both apps are covered.** The desktop app moves its update, help, and prompt channels
+          onto `$shared-rpc`.
+
+
+          **Missed before:** the desktop app also has a channel running the other way, where its
+          backend asks the window to show a prompt (`desktop/src/shared/host-services-rpc.ts`).
+          `$shared-rpc` can send updates to a UI but can't ask it a question. Suggested: the
+          question goes out as an update and the answer comes back as a request, so nothing new is
+          needed.
+
+
+          **Order for the build:** `$shared-rpc` (own requests, cancel, one form of failure), then
+          the two bridges, then the waiting and failing piece in `$shared-ui`, then move everything
+          over. Canceling an edit also needs work in `$engine`, `$noggin-storage` and
+          `$safe-file-access`, because nothing there can cancel a save today.
+      - timestamp: '2026-12-28T21:14:56.713Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Agreed by David (28 Dec): the changes to the boundaries doc in the note above, and
+          starting the build.** Both apps are covered. The doc changes go in with the code.
+      - timestamp: '2026-12-28T21:54:00.614Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Progress: 4 of 9 steps are done, all uncommitted on `users/davidorn/reliable-saving`.
+
+
+          - The shared connection carries each app's own requests, and any of them can be canceled.
+
+          - Calls to VS Code and to Copilot each go through their own bridge.
+
+          - The plugin's panel and the desktop's window now ask their backends for everything over
+          that connection. On the desktop, the unused `host.*` requests and prompt channel are gone.
+
+
+          Next: canceling an edit while it's still saving (5), the spinner and error piece (6),
+          moving every click and edit onto it (7), the background spot (8), then the boundaries doc
+          and a test that checks its map (9).
+      - timestamp: '2026-12-28T22:06:06.380Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Step 5 of 9 is done: any edit can now be canceled while it's still saving, from either app
+          all the way down to the file. It either stops completely or was already saved, never half
+          done. Tests cover every step of a save, waiting for another program, waiting behind
+          another edit, and a save that looked failed but had worked. Next: step 6, the shared piece
+          that shows the ring, the Cancel popup and the error icon.
+      - timestamp: '2026-12-28T22:28:30.996Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          Step 6 of 9 is done: edits, starting a chat, quick add, and the close and archive dialogs
+          all show waiting and failure through one shared piece (`ui/src/work.ts`,
+          `ui/src/WorkIndicator.tsx`). Next is step 7: every other spinner and error banner in the
+          shared UI, then in both apps.
+      - timestamp: '2026-12-28T23:09:58.715Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Seven of nine steps are done.** Every click and edit in both apps now shows its progress
+          and its errors in the same way, on the thing that was clicked. The tests for all of it
+          pass.
+
+
+          Left:
+
+          - The one spot in the title row for slow or failing background work (starting now).
+
+          - The boundaries doc, a test that checks it, and a live check in the panel.
+      - timestamp: '2026-12-28T23:31:05.797Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          All nine steps are built, for both apps, and running in this panel. Nothing is committed.
+
+
+          Checked: each state looked at in a scratch copy of the panel (a waiting, canceled and
+          failed click; a failed edit and Try again; a chat being archived; a skill starting; the
+          background spot when slow, failing, and in a narrow panel). The full pre-PR check passes,
+          and so do the desktop app's end-to-end tests. The boundaries doc has the agreed changes,
+          and a new check (scripts/check-boundaries.mjs) fails the build when code breaks its map.
+
+
+          Waiting on David: may $vscode-bridge read files? VS Code hands back a long chat list as a
+          saved file, and the agreed map doesn't allow reading it. The check lists it as unsettled
+          until he answers.
+      - timestamp: '2026-12-29T00:45:13.390Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David said yes (28 Dec): $vscode-bridge may use @files. It's on the map in
+          docs/architecture-boundaries.md and off the check's unsettled list, and the check passes.
+          Nothing is left to build here; it's ready to commit when David says so.
+      - timestamp: '2026-12-29T00:50:27.906Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          David asked for everything pending to be shipped (28 Dec). This work and the boundaries
+          work are going out together as v0.24.0, from the branch
+          `users/davidorn/waiting-and-failing`.
   - key: i-20261228-162236-454d01
     parentKey: null
     title: Say on the card when VS Code would refuse an answer from this chat
@@ -17975,8 +18348,8 @@ items:
     status: done
     createdAt: '2026-12-28T18:51:09.151Z'
     createdBy: user
-    lastChangedBy: user
-    lastChangedAt: '2026-12-28T20:02:24.164Z'
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T20:25:05.075Z'
     history:
       - timestamp: '2026-12-28T18:51:09.151Z'
         by: user
@@ -18082,6 +18455,92 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-28T20:25:05.075Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          David's two ideas for making the boundaries doc stronger, to settle before item 65's
+          changes go into it: (1) one word and one naming convention for the parts, used in every
+          boundary's title and body; (2) a small notation for which parts may use which. **What
+          follows is a proposal; nothing is agreed and the doc hasn't been edited.**
+
+
+          **Names.** The only word is "part". A part's name is written `$name`, always in code
+          style, because two bare dollar signs on a line turn into math on GitHub. Ten parts, where
+          the doc's table has seven rows:
+
+
+          - `$engine`: `engine/`, without its providers folder
+
+          - `$providers`: `engine/providers/`, without the two saver files
+
+          - `$saver`: `safe-file.mjs` and `sqlite.mjs`. They sit in the providers folder but aren't
+          providers
+
+          - `$computer-state`: `settings/`. Settings, cards, and which noggin each chat has open
+
+          - `$connection`: `rpc/`
+
+          - `$screens`: `ui/`
+
+          - `$app-front`: what the user sees of one app. `copilot/canvas/`, `desktop/src/renderer/`
+
+          - `$app-back`: the code behind it, which can reach the computer. The rest of `copilot/`
+          and `desktop/`
+
+          - `$cli`: `cli/`
+
+          - `$agent-tools`: `mcp/`, and the guide in `SKILL.md`
+
+
+          **Notation.** `$a -> $b` means `$a` may use `$b`. `$b(x)` means only x from `$b`. `@x` is
+          something outside noggin. Anything not on a part's line is off limits, which is what makes
+          "always go through B" hold. Being handed something isn't using it.
+
+
+          ```
+
+          $engine         ->  nothing
+
+          $saver          ->  @files
+
+          $providers      ->  $engine, $saver, @files, @web, @browser-storage
+
+          $computer-state ->  $saver, @files, @browser-storage
+
+          $connection     ->  $engine, $providers(memory), $computer-state
+
+          $screens        ->  $engine(helpers), $computer-state(helpers)
+
+          $app-front      ->  $screens, $connection, $engine(helpers)
+
+          $app-back       ->  $connection, $engine, $providers, $computer-state, $agent-tools,
+                              @files, @web, @vscode, @electron
+          $cli            ->  $engine, $providers, @files
+
+          $agent-tools    ->  $engine, $providers, $computer-state, @files
+
+          ```
+
+
+          "Helpers" are functions and definitions that can't open, change, or save anything.
+
+
+          **Checked against today's code** (every import in 214 source files, leaving out tests and
+          the docs site; what's in parentheses was checked by reading, not by the script). Two
+          things aren't on the map:
+
+
+          1. `$app-front` goes straight to `$app-back`: 19 requests in `copilot/canvas/App.tsx`, and
+          the desktop app's own bridges. This is the open question on item 65.
+
+          2. The desktop app's `$app-front` saves recent and open noggins straight to
+          `@browser-storage`. No boundary mentions that.
+
+
+          **Still to settle, in this order:** the ten names; whether the map becomes a rule; the two
+          places above; whether a test enforces it. An import test can't see requests sent as
+          messages, so those need their own check.
     attachments:
       - target: docs/architecture-boundaries.md
         label: Noggin's architectural boundaries
@@ -18196,6 +18655,189 @@ items:
         to: done
     after:
       - i-20261228-192735-3576a4
+  - key: i-20261228-203529-434be7
+    parentKey: i-20261228-185109-488b2f
+    title: Name the parts in the boundaries doc, and map which may use which
+    description: >-
+      David asked for this on 28 Dec, before item 65's changes go into the boundaries doc. The doc
+      used several words for noggin's parts, and nothing said which parts may use which others.
+
+
+      It covers one word ("part"), a `$name` for each of the ten parts used in every boundary, and a
+      short map with one line per part. David agreed to the names, dropped the "helpers" idea as
+      overengineering, and will review the edited doc.
+    status: in_progress
+    createdAt: '2026-12-28T20:35:29.942Z'
+    createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+    lastChangedAt: '2026-12-28T21:09:27.408Z'
+    history:
+      - timestamp: '2026-12-28T20:35:29.942Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: created
+      - timestamp: '2026-12-28T20:35:29.942Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-28T20:35:52.250Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          The doc is edited and waiting for David's review; not committed. It has the ten names, the
+          map, and every boundary reworded to use the names. Boundary numbers haven't changed.
+
+
+          Two entries on `$app-front`'s line in the map are there only because today's code does
+          them, and David may want either one off:
+
+
+          - `$app-back`: apps ask it for things directly, beside `$connection`. Boundary 5 already
+          allowed this. The open question on item 65 decides whether it comes off, and for which
+          app.
+
+          - `@browser-storage`: the desktop window saves recent and open noggins there. No boundary
+          mentioned it before.
+
+
+          No test enforces the map yet.
+      - timestamp: '2026-12-28T20:43:26.713Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-28T20:53:43.471Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-28T20:53:43.833Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Reopened (28 Dec).** David found several names too vague: `$connection` (to what?),
+          `$screens`, `$app-front` and `$app-back` (which app?), `$saver`, and `@browser-storage`.
+          He asked for radically clearer ones.
+
+
+          **Proposed, waiting for his answer. The doc still has the old names.** Rule: a name says
+          what the part is and what it's for, and parts with the same ending do the same job.
+
+
+          - `$engine`, `$cli`, `$agent-tools`: keep
+
+          - `$providers` -> `$noggin-storage` (each kind inside it is still a "provider")
+
+          - `$saver` -> `$safe-file-access`
+
+          - `$computer-state` -> `$settings-and-chat-state`
+
+          - `$connection` -> `$ui-backend-link`
+
+          - `$screens` -> `$shared-ui`
+
+          - `$app-front` -> split into `$plugin-ui` and `$desktop-ui`
+
+          - `$app-back` -> split into `$plugin-backend` and `$desktop-backend`
+
+          - `@browser-storage` -> `@page-storage`; `@vscode` -> split into `@vscode` and `@copilot`
+
+
+          **Why split the apps:** the two share no code, and lumping them together hid which one
+          does what. Checked against today's imports: neither app uses the other, only the desktop
+          uses `@electron`, and only the plugin uses `@copilot`, `@vscode` and `$agent-tools`. So
+          each gets a shorter, exact line in the map.
+
+
+          **Found:** `$shared-ui` is about 34,700 lines. The plugin's own UI is about 2,000 and the
+          desktop's about 3,000 (styles not counted). The desktop window keeps recent noggins, open
+          noggins and layout in page storage, though it isn't in a browser. Whether that should move
+          to `$settings-and-chat-state` hasn't been asked yet.
+      - timestamp: '2026-12-28T21:02:47.472Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **Second round of names (28 Dec). David said the first round was better but not there yet.
+          The doc still has the old names.** The rest of the first round's names stand unless he
+          says otherwise.
+
+
+          **`$ui-backend-link` -> `$shared-rpc`.** He asked if it's one generic conduit for both
+          apps.
+
+          - It's one piece of code (`rpc/`) that both apps use. Each app runs its own copy, between
+          its own UI and its own backend. It never joins the two apps.
+
+          - It isn't generic today: it knows noggins, their verbs and settings. With item 65 it
+          would also carry each app's own requests, without knowing what they're for.
+
+          - Why the last name confused: `-ui` and `-backend` are endings for one app's halves, so it
+          looked like part of one app. "Link" is also already a noggin word (an item can be a link).
+          `shared-` now means "both apps use this same code", as in `$shared-ui`.
+
+
+          **`$settings-and-chat-state` -> `$settings` and `$chat-state`.** He asked if they should
+          be separate. Yes:
+
+          - Settings are what the user chose. Chat state is what noggin keeps track of about chats:
+          cards, which noggin each chat has open, and chats waiting to be archived.
+
+          - Different users: the desktop app uses settings and no chat state. The plugin and the MCP
+          server use both.
+
+          - Saved differently: `settings.json` through the file saver, against the `state.db`
+          database.
+
+          - Almost no shared code: about 900 lines against 2,250 in `settings/`. All they share is
+          `normalize.ts`, two small functions for noggin addresses.
+
+          - No files need to move: a part can be some of the files in a folder.
+
+
+          Lines in the map: `$settings -> $safe-file-access, @files, @page-storage`; `$chat-state ->
+          $safe-file-access, @files`. The address functions need a home both may use (`$engine`
+          fits), or a line in Known exceptions until they move.
+
+
+          **Found because of the split:** `rpc/src/server-adapter.ts` clears cards whose item was
+          closed, archived or deleted, so today the link uses `$chat-state`. That's the plugin
+          backend's job, not the link's. `copilot/extension.mjs` and `mcp/noggin-mcp.mjs` each make
+          the same call too. It would go in Known exceptions; fixing it is David's call.
+      - timestamp: '2026-12-28T21:09:27.408Z'
+        by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
+        kind: note
+        text: >-
+          **The new names are in the doc (28 Dec), not committed.** David agreed to separate
+          `$settings` and `$chat-state`, and to list the link's card clearing under Known
+          exceptions. Both are in, along with the rest of the proposed names: thirteen parts, with
+          the plugin and the desktop app split.
+
+
+          **He asked if `$shared-rpc` is free of any tie to a particular UI or backend.** Yes,
+          checked in `rpc/src/`: no working code names an app or checks which one it's in, and it
+          uses neither app's code. Each app hands it a way to carry messages and what it needs
+          (settings, file dialogs), and it answers "not implemented" for anything it wasn't given.
+          Two qualifications:
+
+          - It includes an adapter for Electron's messages, which boundary 11 already allows. It's
+          handed Electron's objects and doesn't know about our desktop app.
+
+          - It clears old cards, and only the plugin has cards. That's the exception now recorded.
+
+
+          Boundary 11 now says it: "`$shared-rpc` doesn't know which UI is asking or which backend
+          is answering."
+
+
+          **Today's imports match the new map in 215 files, except for two things:** that exception,
+          and `$chat-state` using two small functions from `$settings` for noggin addresses
+          (`settings/src/normalize.ts`). The second isn't in the doc, because David hasn't agreed to
+          it. Asked him.
+
+
+          Next: his answer on that, then restate item 65's changes in the new names.
+    attachments:
+      - target: docs/architecture-boundaries.md
+        label: Noggin's architectural boundaries
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

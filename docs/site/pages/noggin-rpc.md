@@ -31,10 +31,10 @@ or server in a different language against this spec.
 
 A noggin-rpc connection always has two ends:
 
-- **Server.** The trusted side. Holds the engine, provider registry,
-  and `HostServices` (file pickers, input boxes, etc.). Runs in the
-  desktop main process, the Copilot canvas server, or another
-  server-side runtime.
+- **Server.** The trusted side. Holds the engine and provider
+  registry, and answers the app's own requests. Runs in the desktop
+  main process, the Copilot canvas server, or another server-side
+  runtime.
 - **Client.** The UI side. Holds the React components, the
   optimistic update layer (Phase 3), and a `RemoteNoggin` adapter
   that translates UI verb calls into RPC requests.
@@ -45,12 +45,13 @@ per renderer.
 
 ## Envelope
 
-Every wire message is one of six discriminated shapes. JSON-serialisable
+Every wire message is one of seven discriminated shapes. JSON-serialisable
 and order-preserving over the transport.
 
 ```ts
 type RpcMessage =
   | { type: 'request';      id: string; method: string; params?: unknown }
+  | { type: 'cancel';       id: string }
   | { type: 'response';     id: string; result?: unknown }
   | { type: 'error';        id: string; error: RpcErrorPayload }
   | { type: 'notification'; method: string; params?: unknown }
@@ -71,6 +72,13 @@ Implementations MUST:
 - Treat a `request` with no registered handler as
   `rpc.method-not-found` (server) or as an out-of-band error (client).
 - Reply to a `ping` with a `pong` of the same id.
+- Answer every `request` exactly once, including one that gets a
+  `cancel`. If the work had already finished, answer with its result.
+  Otherwise answer with the error `rpc.canceled`, which is never shown
+  as a failure.
+- Ignore a `cancel` for a request that was already answered.
+- Keep working on a request when its caller disconnects. Only `cancel`
+  means stop.
 
 Implementations MUST NOT:
 
@@ -83,7 +91,7 @@ Implementations MUST NOT:
 
 ## Method surface
 
-Five families of methods. The TypeScript shapes are normative — when
+Six families of methods. The TypeScript shapes are normative — when
 this page and the types in
 [`rpc/src/protocol.ts`](https://github.com/dornstein/noggin/blob/main/rpc/src/protocol.ts)
 disagree, the types win.
@@ -175,25 +183,16 @@ Verbs MUST return errors using engine codes (`path-required`,
 `path-not-found`, `cycle`, etc.) so the client can pattern-match on
 them with the same code paths used in-process.
 
-### `host.*` — host services
+### `app.*` — an app's own requests
 
-These flow **client → server** even though they're called "host"
-services. The UI lives in the client process; the host runtime
-(e.g. Electron main) lives in the server process.
+Everything an app's UI asks its backend for that isn't about noggins or
+settings, such as reloading or opening a chat. The protocol carries them
+without knowing what they are: each app's UI declares its own list, and
+its backend answers it with `createNogginRpcServer({ requests })`. The UI
+makes them with `createAppClient`. Updates the backend sends unasked are
+`app.*` notifications.
 
-| Method | Purpose |
-|---|---|
-| `host.pickFile` | Show a file-open dialog; returns selected paths (or `[]` on cancel). |
-| `host.pickNewFile` | Show a save-as dialog; returns the chosen path or `null`. |
-| `host.showInputBox` | Single-line text input modal. |
-| `host.showQuickPick` | List of options with optional filter. |
-| `host.showConfirm` | Yes/no modal. |
-| `host.showError` | Error toast / dialog. Always resolves `{ acknowledged: true }`. |
-| `host.openExternal` | Hand a URL or path to the OS default handler. |
-
-Servers that don't implement a host service (e.g. a headless test
-server) reject calls to it with `rpc.method-not-found`. Clients should
-degrade gracefully — these are UI conveniences, not core verbs.
+They cancel and fail like every other request.
 
 ### `provider.*` — registry and discovery
 
@@ -205,10 +204,8 @@ degrade gracefully — these are UI conveniences, not core verbs.
 | `provider.open` | Drive the provider's user-facing flow for opening an existing noggin (e.g. file picker). Returns a `location` or `null`. |
 | `provider.listInstances` | Provider-specific catalog (recents, known cloud noggins, …). |
 
-`provider.create` and `provider.open` are deliberately separate from
-`host.pickFile`: the provider gets to choose its own UX flow (it may
-use `host.*` building blocks internally, but the contract here is
-"give me a noggin location," not "give me a file path").
+Both ask for a noggin location, not a file path: each provider chooses
+its own way of asking the user.
 
 ### `settings.*` — machine-wide settings
 
@@ -352,9 +349,8 @@ do not survive a disconnect.
 
 ## Server adapter
 
-Building a noggin-rpc server by hand means wiring 28 methods to the
-engine, provider registry, and host services. The
-`createNogginRpcServer` adapter does that for you:
+Building a noggin-rpc server by hand means wiring every method to the
+engine and provider registry. The `createNogginRpcServer` adapter does that for you:
 
 ```ts
 import { createNogginRpcServer } from '@noggin/rpc';
@@ -364,13 +360,12 @@ import { ipcMain } from 'electron';
 const transport = createElectronIpcMainTransport(ipcMain, mainWindow.webContents);
 createNogginRpcServer({
   transport,
-  hostServices,                 // your HostServices implementation
   providerFlows: {              // optional: provider-level UX flows
     create:     (scheme) => /* run a Save As dialog, return location */,
     pickToOpen: (scheme) => /* run an Open dialog, return location */,
   },
 });
-// That's it. Every `noggin.*`, `verb.*`, `host.*`, `provider.*`
+// That's it. Every `noggin.*`, `verb.*`, `provider.*`
 // method is now answered correctly.
 ```
 
@@ -387,39 +382,11 @@ The adapter manages:
   hooks the engine's `onDidChange` to push `noggin.changed`
   notifications, and hooks `onDidError` to push `noggin.errored`.
   `noggin.unsubscribe` is idempotent; unknown ids resolve silently.
-- **Host services.** `host.*` calls go straight to the injected
-  `HostServices` implementation. Missing services reject with
-  `code: 'not-implemented'`.
 - **Provider registry.** `provider.list` enumerates `providers.list()`
   from `@noggin/engine`. `provider.create` / `provider.open` /
   `provider.listInstances` / `provider.describe` delegate to the
   injected `providerFlows`; without them they reject with
   `code: 'not-implemented'`.
-
-### `HostServices`
-
-The interface a host implementation fulfills. Seven methods, one
-per `host.*` RPC. Cancellation is encoded in the response shape
-(`{ value: null }`, `{ paths: [] }`, `{ confirmed: false }`); throw
-only for actual failures.
-
-```ts
-interface HostServices {
-  pickFile(opts: HostPickFileRequest):           Promise<HostPickFileResponse>;
-  pickNewFile(opts: HostPickNewFileRequest):     Promise<HostPickNewFileResponse>;
-  showInputBox(opts: HostShowInputBoxRequest):   Promise<HostShowInputBoxResponse>;
-  showQuickPick(opts: HostShowQuickPickRequest): Promise<HostShowQuickPickResponse>;
-  showConfirm(opts: HostShowConfirmRequest):     Promise<HostShowConfirmResponse>;
-  showError(opts: HostShowErrorRequest):         Promise<HostShowErrorResponse>;
-  openExternal(opts: HostOpenExternalRequest):   Promise<HostOpenExternalResponse>;
-}
-```
-
-The desktop app's main process implements this against Electron's
-`dialog.*` and `shell.openExternal`; other hosts can supply their own
-`HostServices` implementation (or omit it for headless/web surfaces).
-The RPC layer never sees those differences — the server-adapter routes
-through `HostServices` and the wire shape is identical.
 
 ## Client-side optimistic application
 
@@ -516,9 +483,8 @@ package ships:
 - `NogginRpcError` + the wire ↔ thrown converters.
 - Three transports: `MemoryTransport`, `ElectronIpcTransport`,
   `PostMessageTransport`.
-- `createNogginRpcServer` + `HostServices` — the server adapter
-  that maps every `RpcProtocol` method to engine / provider / host
-  calls.
+- `createNogginRpcServer` — the server adapter that maps every
+  `RpcProtocol` method to engine / provider calls.
 - `RemoteNoggin` — the client-side optimistic adapter that
   implements the engine's `Noggin` interface over a transport.
 - `openRemoteNoggin` — one-call factory (open + subscribe + ready).

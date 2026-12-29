@@ -24,9 +24,9 @@ exposed as bound methods on every noggin.
   methods onto a noggin instance. Providers call this in their
   constructors so consumers can use the ergonomic `noggin.add(opts)`
   form.
-- [`VerbContext`](verb-context/) — optional per-call context for
-  verbs that stamp timestamps (mostly a `now` clock override for
-  deterministic tests).
+- [`VerbContext`](verb-context/) — optional context for one call: a
+  signal that can stop it, a function that's told what was saved, and
+  a fixed clock and keys for tests.
 - [`CopyResult`](copy-result/) — the `copy` verb's return shape
   (mapping of source-key → dest-key, plus a count).
 
@@ -39,6 +39,22 @@ the engine's clock, on each item it changes. Hosts fill `by` in once
 rather than at each call site: the noggin-rpc client is opened with
 `by: 'user'`, the CLI defaults to `user`, and the MCP server uses the
 client's name. A call without `by` fails with `by-required`.
+
+## Stopping a change
+
+Saving can take a while, for example when another process is saving
+the same file. To let someone stop it, pass an
+[`AbortSignal`](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal):
+
+```ts
+const stopping = new AbortController();
+const adding = noggin.add({ title: 'Buy milk', by: 'user' }, { signal: stopping.signal });
+stopping.abort();
+```
+
+The change either stops completely or was already saved, and is never
+left half done. If it stopped, the call rejects with the signal's
+`reason`. If it was already saved, the call resolves as usual.
 
 ## Keys, not paths
 

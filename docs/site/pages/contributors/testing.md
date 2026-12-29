@@ -54,7 +54,7 @@ the tiers its code can actually produce bugs in:
 | `rpc` | framework + protocol | — | — | — |
 | `ui` | pure helpers | tree / details widgets | sizing · drag · virtualization | — |
 | `docs/site` playground | — | — | — | shared-UI journeys |
-| `desktop` | RPC contract, host-prompt client, keymap / menu logic | renderer glue (`HostServicesReactImpl`, App gestures) | — | `_electron.launch()` smoke |
+| `desktop` | RPC contract, opening attachments, keymap / menu logic | renderer glue (App gestures) | — | `_electron.launch()` smoke |
 
 The engine is pure data + verbs, so it lives entirely in tier 1; the
 shared UI components stop at tier 3 — a component isn't an app.
@@ -77,7 +77,6 @@ the whole multi-host design rests on them staying interchangeable:
 | Contract | Implementations | Runs at |
 |---|---|---|
 | `Noggin` | in-process engine · `RemoteNoggin` | **1** — both (`RemoteNoggin` over a memory transport) |
-| `HostServices` | test stub · Electron | **1** with the runtime mocked → **4** for the real dialogs |
 | `Transport` | memory · electron-ipc · postMessage | **1** for memory → **4** for the real IPC / postMessage |
 | text tree format | CLI · MCP · Copilot tools (all call the engine's formatter) | **1** |
 
@@ -86,9 +85,8 @@ Write the behavioural suite **once per contract**, then run it against
 tier 1 (pure, or with the runtime mocked); the ones welded to a real
 runtime (the real transports, the real OS dialogs) project up to tier 4.
 This is what keeps multiple hosts honest: a divergence between two
-`HostServices` implementations — say, one seeds a new file and the
-other doesn't — is a *conformance failure*, not a mystery bug someone
-hits in production.
+`Transport` implementations is a *conformance failure*, not a mystery
+bug someone hits in production.
 
 The **process boundary** is the marquee case. The `noggin-rpc` bridge —
 preload shape, channel names, transport framing, the optimistic
@@ -179,8 +177,8 @@ Work down the list; stop at the first match:
 | rpc · 1 | **Mature** — framework + protocol |
 | ui · 2 | **Mature** — ~60 tests across the tree / details widgets |
 | ui · 3 | **Started** — virtualized-tree auto-sizer |
-| desktop · 1 | **Started** — RPC contract, host-prompt client, keymap, kebab-menu builder, renderer + Electron host-services, provider flows; `applyChanges` now imports the real module |
-| desktop · 2 | **Started** — `HostServicesReactImpl` (jsdom, per-file environment) |
+| desktop · 1 | **Started** — RPC contract, keymap, kebab-menu builder, opening attachments, provider flows; `applyChanges` now imports the real module |
+| desktop · 2 | **None yet** |
 | desktop · 4 | **Started** — `_electron.launch()` smoke: preload bridges, Ctrl+B, kebab entries |
 | playground · 4 | **Started** — CLI → tab-switch → tree render, cross-tab sync |
 

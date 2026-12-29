@@ -1,15 +1,14 @@
 // The dialog that opens when the user marks done an item that still
 // has open subitems or open prerequisites. It lists both, live; each
-// list's "Close all" closes its rows one at a time (deepest first),
-// and the bottom button marks the item done, with `force` while
-// anything is still open.
+// list's "Close all" closes its rows (deepest first), and the bottom
+// button marks the item done, with `force` while anything is still
+// open.
 //
 // "Close all" never closes anything that isn't listed: a row whose own
 // close would need something else closed first (open subitems that
 // aren't its listed ones, or open prerequisites) is left open and
 // marked with the reason. The engine refuses those closes too; the
-// dialog checks first so the refusal shows on the row instead of in
-// the host's error banner.
+// dialog checks first so the row can say why.
 
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -17,11 +16,10 @@ import * as Dialog from '@radix-ui/react-dialog';
 import type { Entry, Noggin } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
 import { countOpenDescendants, isLinkEntry, itemFor, prerequisitesOf } from '../treeOps';
-import { uiErrorMessage } from '../errors';
-import type { RenderableError } from '../errors';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { StateGlyph, underlyingStateOf, type LiveItemState } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
+import { underlyingStateOf, type LiveItemState } from './StateGlyph';
 
 interface CloseRow {
   /** The entry's key (a link's own key, for a link row). */
@@ -37,13 +35,6 @@ interface CloseRow {
 }
 
 type Section = 'subitems' | 'prerequisites';
-// 'blocked' rows show closeBlocker's current reason at render time, so
-// the reason tracks the live noggin instead of the moment Close all ended.
-type RowStatus =
-  | { kind: 'queued' }
-  | { kind: 'closing' }
-  | { kind: 'blocked' }
-  | { kind: 'failed'; reason: string };
 
 function isWaiting(noggin: Noggin, itemKey: string): boolean {
   const item = itemFor(noggin, itemKey);
@@ -87,11 +78,11 @@ export function prerequisiteRows(noggin: Noggin, key: string): CloseRow[] {
     .filter((r): r is CloseRow => r !== null);
 }
 
-/** Why closing `key`'s item on its own would be refused, or null. */
-export function closeBlocker(noggin: Noggin, key: string): string | null {
-  const open = countOpenDescendants(noggin, key);
+/** Why closing `key`'s item on its own would be refused, or null. Items in `closing` count as done. */
+export function closeBlocker(noggin: Noggin, key: string, closing: ReadonlySet<string> = new Set()): string | null {
+  const open = countOpenDescendants(noggin, key, closing);
   if (open > 0) return `${open} open subitem${open === 1 ? '' : 's'}`;
-  const prereqs = prerequisitesOf(noggin, key).filter((p) => p.status !== 'done');
+  const prereqs = prerequisitesOf(noggin, key).filter((p) => p.status !== 'done' && !closing.has(p.key));
   if (prereqs.length === 1) return `Waiting on \u201c${prereqs[0]!.title || '(untitled)'}\u201d`;
   if (prereqs.length > 1) return `Waiting on ${prereqs.length} prerequisites`;
   return null;
@@ -138,11 +129,9 @@ export function CloseItemDialog({ actions, itemKey, onClose, onItemClosed }: {
     const sub = noggin.onDidChange(() => bump());
     return () => sub.dispose();
   }, [noggin]);
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
 
-  const [status, setStatus] = useState<ReadonlyMap<string, RowStatus>>(new Map());
-  const [running, setRunning] = useState<Section | 'item' | null>(null);
+  // Rows that Close all had to leave open, by section and key.
+  const [blocked, setBlocked] = useState<ReadonlySet<string>>(new Set());
   // Rows stay listed once shown, so closing one turns it ✓ instead of
   // dropping it from the list.
   const shown = useRef(new Set<string>());
@@ -167,72 +156,38 @@ export function CloseItemDialog({ actions, itemKey, onClose, onItemClosed }: {
     ? subitemRows(noggin, itemKey)
     : prerequisiteRows(noggin, itemKey);
 
-  const closeAll = async (section: Section) => {
-    const sk = (k: string) => `${section}:${k}`;
-    const update = (k: string, s?: RowStatus) => setStatus((prev) => {
-      const next = new Map(prev);
-      if (s) next.set(sk(k), s);
-      else next.delete(sk(k));
-      return next;
-    });
-    let pending = rowsOf(section)
+  const closeAll = (section: Section) => {
+    let left = rowsOf(section)
       .filter((r) => !r.done)
-      .sort((a, b) => b.depth - a.depth)
-      .map((r) => r.key);
-    if (pending.length === 0) return;
-    setRunning(section);
-    for (const k of pending) update(k, { kind: 'queued' });
+      .sort((a, b) => b.depth - a.depth);
+    const closing = new Set<string>();
     // A row can be blocked only by a row closed later in the same pass
     // (e.g. a sibling it waits on), so keep passing while rows close.
-    let progressed = true;
-    while (pending.length && progressed && alive.current) {
-      progressed = false;
-      const next: string[] = [];
-      for (const k of pending) {
-        if (!alive.current) return;
-        const row = rowsOf(section).find((r) => r.key === k);
-        if (!row || row.done) { update(k); continue; }
-        if (closeBlocker(noggin, row.itemKey)) { next.push(k); continue; }
-        update(k, { kind: 'closing' });
-        try {
-          await actions.markDone(row.itemKey);
-          update(k);
-          progressed = true;
-        } catch (err) {
-          update(k, { kind: 'failed', reason: uiErrorMessage(err as RenderableError) });
-        }
-      }
-      pending = next;
+    // Edits are carried out in order, so none has to wait here for the last.
+    for (let before = -1; before !== left.length;) {
+      before = left.length;
+      left = left.filter((row) => {
+        if (closing.has(row.itemKey)) return false;
+        if (closeBlocker(noggin, row.itemKey, closing)) return true;
+        closing.add(row.itemKey);
+        void actions.markDone(row.itemKey);
+        return false;
+      });
     }
-    if (!alive.current) return;
-    for (const k of pending) {
-      const row = rowsOf(section).find((r) => r.key === k);
-      update(k, row && closeBlocker(noggin, row.itemKey) ? { kind: 'blocked' } : undefined);
-    }
-    setRunning(null);
+    setBlocked((prev) => new Set([
+      ...[...prev].filter((k) => !k.startsWith(`${section}:`)),
+      ...left.map((row) => `${section}:${row.key}`),
+    ]));
   };
 
-  const shownStatus = (section: Section) => (row: CloseRow): RowStatus | undefined => {
-    const s = status.get(`${section}:${row.key}`);
-    if (s?.kind === 'blocked') {
-      const reason = row.done ? null : closeBlocker(noggin, row.itemKey);
-      return reason ? { kind: 'failed', reason } : undefined;
-    }
-    if (s?.kind === 'failed' && row.done) return undefined;
-    return s;
-  };
+  // Looked up as it shows, so the reason keeps up with the noggin.
+  const blockerOf = (section: Section) => (row: CloseRow): string | null => (
+    !row.done && blocked.has(`${section}:${row.key}`) ? closeBlocker(noggin, row.itemKey) : null
+  );
 
-  const markDone = async () => {
-    setRunning('item');
-    try {
-      await actions.markDone(itemKey, anyOpen ? { force: true } : {});
-      onItemClosed?.();
-      onClose();
-    } catch {
-      // The host's actions middleware reports the error.
-    } finally {
-      if (alive.current) setRunning(null);
-    }
+  const markDone = () => {
+    void actions.markDone(itemKey, anyOpen ? { force: true } : {}).then(() => onItemClosed?.());
+    onClose();
   };
 
   return (
@@ -248,35 +203,38 @@ export function CloseItemDialog({ actions, itemKey, onClose, onItemClosed }: {
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title">
-            <span className={cn('noggin-state', titleState, titleArchived && 'is-archived')}>
-              <StateGlyph state={titleState} archived={titleArchived} size={16} />
-            </span>
+            <ItemStateIcon
+              item={item}
+              state={titleState}
+              archived={titleArchived}
+              size={16}
+              className={cn('noggin-state', titleState, titleArchived && 'is-archived')}
+            />
             <span>{item.title || '(untitled)'}</span>
           </Dialog.Title>
           {subitems.length > 0 && (
             <CloseSection
               label="Open subitems"
               rows={subitems}
-              status={shownStatus('subitems')}
-              onCloseAll={() => void closeAll('subitems')}
-              disabled={running !== null || !subitems.some((r) => !r.done)}
+              blockerOf={blockerOf('subitems')}
+              onCloseAll={() => closeAll('subitems')}
+              disabled={!subitems.some((r) => !r.done)}
             />
           )}
           {prereqs.length > 0 && (
             <CloseSection
               label="Prerequisites"
               rows={prereqs}
-              status={shownStatus('prerequisites')}
-              onCloseAll={() => void closeAll('prerequisites')}
-              disabled={running !== null || !prereqs.some((r) => !r.done)}
+              blockerOf={blockerOf('prerequisites')}
+              onCloseAll={() => closeAll('prerequisites')}
+              disabled={!prereqs.some((r) => !r.done)}
             />
           )}
           <div className="noggin-dialog-buttons">
             <button
               type="button"
               className="noggin-dialog-btn primary"
-              disabled={running !== null}
-              onClick={() => void markDone()}
+              onClick={markDone}
             >
               {anyOpen ? 'Mark done anyway' : 'Mark done'}
             </button>
@@ -290,10 +248,10 @@ export function CloseItemDialog({ actions, itemKey, onClose, onItemClosed }: {
   );
 }
 
-function CloseSection({ label, rows, status, onCloseAll, disabled }: {
+function CloseSection({ label, rows, blockerOf, onCloseAll, disabled }: {
   label: string;
   rows: CloseRow[];
-  status: (row: CloseRow) => RowStatus | undefined;
+  blockerOf: (row: CloseRow) => string | null;
   onCloseAll: () => void;
   disabled: boolean;
 }) {
@@ -307,24 +265,24 @@ function CloseSection({ label, rows, status, onCloseAll, disabled }: {
       </div>
       <ul className="noggin-close-rows" aria-live="polite">
         {rows.map((r) => {
-          const s = status(r);
-          const state = r.state;
+          const blocker = blockerOf(r);
           return (
             <li
               key={r.key}
-              className={cn('noggin-close-row', r.done && 'done', s?.kind === 'failed' && 'failed')}
+              className={cn('noggin-close-row', r.done && 'done', blocker && 'failed')}
               style={{ paddingLeft: 4 + r.depth * 16 }}
             >
-              <span className={cn('noggin-state', state, r.archived && 'is-archived')}>
-                {s?.kind === 'closing'
-                  ? <Icon name="loading" className="codicon-modifier-spin" title="Closing" />
-                  : <StateGlyph state={state} archived={r.archived} />}
-              </span>
+              <ItemStateIcon
+                item={{ key: r.key, linkTo: r.itemKey }}
+                state={r.state}
+                archived={r.archived}
+                className={cn('noggin-state', r.state, r.archived && 'is-archived')}
+              />
               {r.isLink && <Icon name="link" className="link-icon" title="Link" />}
               <span className="noggin-close-title">{r.title || '(untitled)'}</span>
-              {s?.kind === 'failed' && (
+              {blocker && (
                 <span className="noggin-close-failed">
-                  <Icon name="error" /> {s.reason}
+                  <Icon name="error" /> {blocker}
                 </span>
               )}
             </li>

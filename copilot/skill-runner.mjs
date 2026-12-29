@@ -1,39 +1,21 @@
 // Skill execution runner for canvas-triggered noggin skills, plus standalone
 // "Start new session" creation for items:
 //   - Skills run in:
-//       * `nested`: a nested Host Chat inside the current Host Session (`create_session` with `relationship: 'currentSession'`)
-//       * `chat`: the current session (`session.send`)
+//       * `nested`: a nested Host Chat inside the current Host Session
+//       * `chat`: the current session
 //   - `startItemSession`: starts a new independent top-level Host Session for an
-//     item (`create_session` with `relationship: 'independent'`, or SDK `session.rpc.management.create`)
-//     with a read-only orienting prompt (completely decoupled from skills).
+//     item, through VS Code or else Copilot, with a read-only orienting prompt
+//     (completely decoupled from skills).
 //
-// Free of direct Copilot SDK imports so it can be unit-tested cleanly.
+// Free of the Copilot SDK so it can be unit-tested directly.
 
+import { unavailable } from './copilot-bridge/bridge.mjs';
 import { buildNewItemSessionPrompt, buildSkillRunPrompt } from './skill-command.mjs';
-
-/** VS Code's `create_session` rejects longer titles. */
-const MAX_HOST_TITLE_CHARS = 200;
 
 /** Strip a leading outline path number (e.g. `33.4 Foo` -> `Foo`) from a display label. */
 export function stripOutlinePathPrefix(label) {
   if (typeof label !== 'string') return '';
   return label.replace(/^\s*\d+(?:\.\d+)*\.?\s+/, '').replace(/\s+/g, ' ').trim();
-}
-
-const NEW_SESSION_UNAVAILABLE_PATTERNS = [
-  /method not found.*management/i,
-  /session management.*(?:disabled|unavailable|not enabled|not supported)/i,
-  /creation handler|no.*create handler|sessionCreationHandler/i,
-  /unknown tool.*create_session|tool.*create_session.*not found|create_session.*(?:not available|unavailable|not supported)/i,
-  /session\.management\.create.*(?:not available|unavailable|disabled|not supported)/i,
-];
-
-/** True when a new-session creation error indicates the host/runtime does not support creating sessions. */
-export function isNewSessionUnavailableError(error) {
-  if (!error) return false;
-  if (error.code === -32601) return true;
-  const msg = String(error?.message ?? error);
-  return NEW_SESSION_UNAVAILABLE_PATTERNS.some((re) => re.test(msg));
 }
 
 /** The title of a skill session: `[<skill>]` or `[<skill>] <itemTitle>`, with the item's whole title. */
@@ -49,35 +31,16 @@ export function buildItemSessionTitle({ itemTitle }) {
   return rawTitle || 'New noggin session';
 }
 
-function parseCreatedSessionInfo(result) {
-  const raw = typeof result === 'string' ? result : result?.textResultForLlm;
-  if (typeof raw !== 'string') return {};
-  const trimmed = raw.trim();
-  if (trimmed.startsWith('{')) {
-    try {
-      const parsed = JSON.parse(trimmed);
-      const openLink = typeof parsed?.openLink === 'string' && parsed.openLink.trim() ? parsed.openLink.trim() : undefined;
-      const session = typeof parsed?.session === 'string' && parsed.session.trim() ? parsed.session.trim() : undefined;
-      const sessionId = typeof parsed?.sessionId === 'string' && parsed.sessionId.trim() ? parsed.sessionId.trim() : undefined;
-      const id = sessionId ?? session ?? openLink;
-      return {
-        ...(id ? { sessionId: id } : {}),
-        ...(openLink ? { openLink } : {}),
-      };
-    } catch { /* fall through to link regex */ }
-  }
-  const linkMatch = /agent-host-session:\/\/[^\s)"'\]>]+/i.exec(trimmed);
-  if (linkMatch) {
-    return { sessionId: linkMatch[0], openLink: linkMatch[0] };
-  }
-  return {};
-}
-
 /**
  * Create the extension's canvas skill runner.
+ *
+ * @param {object} deps
+ * @param {Pick<ReturnType<typeof import('./copilot-bridge/bridge.mjs').createCopilotBridge>, 'send' | 'canStartSessions' | 'startSession'>} deps.copilot
+ * @param {Pick<ReturnType<typeof import('./vscode-bridge/bridge.mjs').createVsCodeBridge>, 'startChat'>} deps.vscode
  */
 export function createSkillRunner({
-  getSession,
+  copilot,
+  vscode,
   openNoggin,
   getWorkspacePath,
   getProjectPath,
@@ -100,20 +63,7 @@ export function createSkillRunner({
   }
 
   async function probeNewSessionCapability() {
-    try {
-      const s = await getSession();
-      if (
-        typeof s?.rpc?.management?.configure === 'function'
-        && typeof s?.rpc?.management?.create === 'function'
-      ) {
-        const policy = await s.rpc.management.configure({});
-        sdkManagementCreateAvailable = Boolean(policy?.enabled && policy?.create);
-      } else {
-        sdkManagementCreateAvailable = false;
-      }
-    } catch {
-      sdkManagementCreateAvailable = false;
-    }
+    sdkManagementCreateAvailable = await copilot.canStartSessions();
     return canStartNewSession();
   }
 
@@ -143,25 +93,6 @@ export function createSkillRunner({
     return null;
   }
 
-  async function executeHostCreateSession(s, { title, prompt, relationship, workspace }) {
-    const args = {
-      title: title.length > MAX_HOST_TITLE_CHARS ? `${title.slice(0, MAX_HOST_TITLE_CHARS - 1).trimEnd()}…` : title,
-      prompt,
-      relationship,
-      // Without `worktree: false`, VS Code can put the session in a new git worktree.
-      ...(workspace ? { workspace, worktree: false } : {}),
-    };
-    const result = await s.rpc.tools.execute({
-      name: 'create_session',
-      arguments: args,
-    });
-    if (typeof result !== 'string' && result?.resultType && result.resultType !== 'success') {
-      const msg = String(result.error || result.textResultForLlm || 'Could not create a new session.');
-      throw new Error(msg);
-    }
-    return parseCreatedSessionInfo(result);
-  }
-
   async function runSkill({
     skill,
     nogginUri,
@@ -171,7 +102,7 @@ export function createSkillRunner({
     mode,
     requestId,
     onSend = async () => {},
-  }) {
+  }, { signal } = {}) {
     const effectiveMode = mode === 'nested' || mode === 'chat'
       ? mode
       : (canRunInNestedSession() ? 'nested' : 'chat');
@@ -187,7 +118,6 @@ export function createSkillRunner({
       requestId,
       ...(typeof isNestedSession === 'boolean' ? { isNestedSession } : {}),
     });
-    const s = await getSession();
 
     const runInCurrentSession = async ({ fallback = false, fallbackFrom, fallbackReason } = {}) => {
       const nested = typeof isCurrentSessionNested === 'function'
@@ -196,7 +126,7 @@ export function createSkillRunner({
       const { displayPrompt, prompt } = promptForMode('chat', nested);
       // The chat records the display text, not the prompt.
       await onSend(displayPrompt);
-      await s.send({ prompt, displayPrompt });
+      await copilot.send({ prompt, displayPrompt }, { signal });
       return {
         skillName: skill.name,
         mode: 'chat',
@@ -211,29 +141,15 @@ export function createSkillRunner({
     const resolvedTitle = itemKey ? await resolveTargetItemTitle(nogginUri, itemKey, itemLabel) : '';
     const sessionTitle = buildNewSessionTitle({ skillName: skill.name, itemTitle: resolvedTitle });
 
-    if (hostCreateSessionAvailable && typeof s?.rpc?.tools?.execute === 'function') {
+    if (hostCreateSessionAvailable) {
       try {
         const { prompt } = promptForMode('nested');
-        const created = await executeHostCreateSession(s, {
-          title: sessionTitle,
-          prompt,
-          relationship: 'currentSession',
-        });
-        return {
-          skillName: skill.name,
-          mode: 'nested',
-          backend: 'vscode',
-          sessionTitle,
-          ...(created.sessionId ? { sessionId: created.sessionId } : {}),
-          ...(created.openLink ? { openLink: created.openLink } : {}),
-        };
+        const created = await vscode.startChat({ title: sessionTitle, prompt, nested: true }, { signal });
+        return { skillName: skill.name, mode: 'nested', backend: 'vscode', sessionTitle, ...created };
       } catch (error) {
-        if (isNewSessionUnavailableError(error)) {
-          hostCreateSessionAvailable = false;
-          logWarning(`noggin: host create_session unavailable: ${error?.message ?? error}`);
-        } else {
-          throw error;
-        }
+        if (error?.code !== 'unavailable') throw error;
+        hostCreateSessionAvailable = false;
+        logWarning(`noggin: VS Code can't start chats: ${error.message}`);
       }
     }
 
@@ -248,8 +164,7 @@ export function createSkillRunner({
     nogginUri,
     itemKey,
     itemLabel,
-  }) {
-    const s = await getSession();
+  }, { signal } = {}) {
     const resolvedTitle = await resolveTargetItemTitle(nogginUri, itemKey, itemLabel);
     const sessionTitle = buildItemSessionTitle({ itemTitle: resolvedTitle });
     const prompt = buildNewItemSessionPrompt({
@@ -258,61 +173,33 @@ export function createSkillRunner({
       itemLabel: itemLabel || resolvedTitle || undefined,
     });
 
-    if (hostCreateSessionAvailable && typeof s?.rpc?.tools?.execute === 'function') {
+    if (hostCreateSessionAvailable) {
       try {
         const workspace = await resolveWorkspaceForNewSession();
-        const created = await executeHostCreateSession(s, {
-          title: sessionTitle,
-          prompt,
-          relationship: 'independent',
-          ...(workspace ? { workspace } : {}),
-        });
-        return {
-          backend: 'vscode',
-          sessionTitle,
-          ...(created.sessionId ? { sessionId: created.sessionId } : {}),
-          ...(created.openLink ? { openLink: created.openLink } : {}),
-        };
+        const created = await vscode.startChat({ title: sessionTitle, prompt, workspace }, { signal });
+        return { backend: 'vscode', sessionTitle, ...created };
       } catch (error) {
-        if (isNewSessionUnavailableError(error)) {
-          hostCreateSessionAvailable = false;
-          logWarning(`noggin: host create_session unavailable: ${error?.message ?? error}`);
-        } else {
-          throw error;
-        }
+        if (error?.code !== 'unavailable') throw error;
+        hostCreateSessionAvailable = false;
+        logWarning(`noggin: VS Code can't start sessions: ${error.message}`);
       }
     }
 
-    if (sdkManagementCreateAvailable === null) {
-      await probeNewSessionCapability();
-    }
+    if (sdkManagementCreateAvailable === null) await probeNewSessionCapability();
 
-    if (sdkManagementCreateAvailable === true && typeof s?.rpc?.management?.create === 'function') {
+    if (sdkManagementCreateAvailable) {
       try {
         const cwd = await resolveWorkspaceForNewSession();
-        const created = await s.rpc.management.create({
-          prompt,
-          name: sessionTitle,
-          ...(cwd ? { cwd } : {}),
-        });
-        return {
-          backend: 'sdk',
-          sessionTitle,
-          ...(created?.sessionId ? { sessionId: created.sessionId } : {}),
-        };
+        const created = await copilot.startSession({ prompt, name: sessionTitle, cwd }, { signal });
+        return { backend: 'sdk', sessionTitle, ...created };
       } catch (error) {
-        if (isNewSessionUnavailableError(error)) {
-          sdkManagementCreateAvailable = false;
-          logWarning(`noggin: session.rpc.management.create unavailable: ${error?.message ?? error}`);
-        } else {
-          throw error;
-        }
+        if (error?.code !== 'unavailable') throw error;
+        sdkManagementCreateAvailable = false;
+        logWarning(`noggin: Copilot can't start sessions: ${error.message}`);
       }
     }
 
-    const err = new Error('Starting a new session is unavailable in this host.');
-    err.status = 501;
-    throw err;
+    throw unavailable('Starting a new session is unavailable in this host.');
   }
 
   return {

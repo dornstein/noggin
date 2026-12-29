@@ -29,9 +29,11 @@ import { cn } from './cn';
 import { NogginBanner } from './NogginBanner';
 import { NogginInstructionsDialog } from './NogginSettings';
 import { useSkillExecution } from './NogginSkillsProvider';
+import { WorkButton, WorkIndicator } from './WorkIndicator';
 import { DropdownActionsMenu, renderRadixDropdownItem } from './internal/TreeContextMenuView';
 import { isInternalTreeDragActive } from './internal/attachments';
 import { copyText } from './internal/clipboard';
+import { openDropped, renameNoggin } from './internal/nogginWork';
 import { NogginPaneToolsContext } from './internal/paneToolsContext';
 import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
 import {
@@ -47,6 +49,8 @@ import type {
   NogginSkillRunMode,
   TreeContextMenuEntry,
 } from './types';
+import { nogginSpot, startWork, type WorkOptions } from './work.js';
+import { nogginInstructionsWork } from './internal/useInstructionsEditor';
 
 /** @public Live or cached data supplied by a host for one pane in {@link NogginPaneStack}. */
 export interface NogginPaneData {
@@ -87,17 +91,17 @@ export interface NogginPaneProps {
   readonly globalSettingsPalette?: ReactNode;
   readonly onToggleExpanded: () => void;
   readonly onFocus: () => void;
-  readonly onRenameTitle?: (nextTitle: string) => void | Promise<void>;
+  readonly onRenameTitle?: (nextTitle: string, opts: WorkOptions) => Promise<unknown>;
   readonly onMoveUp?: () => void;
   readonly onMoveDown?: () => void;
   readonly onClose: () => void;
   readonly onCloseOthers?: () => void;
   readonly onRefreshUri?: () => void;
-  readonly onLocateMissing?: () => void;
-  readonly onRecreateMissing?: () => void;
-  readonly onSaveLocalCopy?: () => void;
+  readonly onLocateMissing?: (opts: WorkOptions) => Promise<unknown>;
+  readonly onRecreateMissing?: (opts: WorkOptions) => Promise<unknown>;
+  readonly onSaveLocalCopy?: (opts: WorkOptions) => Promise<unknown>;
   readonly onCopyUri?: (uri: string) => void;
-  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
+  readonly onViewSource?: (sourceUri: string, opts: WorkOptions) => Promise<unknown>;
   readonly onRunSkill?: (skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   readonly renderBody: (data: NogginPaneData) => ReactNode;
   readonly paneRef?: (el: HTMLElement | null) => void;
@@ -125,27 +129,30 @@ export interface NogginPaneStackProps {
   /** Rendered when `store.panes` is empty (typically `<NogginEmptyLauncher />`). */
   readonly emptyState?: ReactNode;
   /** Called when a pane title is edited inline. Defaults to calling `noggin.setTitle`. */
-  readonly onRenameTitle?: (uri: string, nextTitle: string) => void | Promise<void>;
+  readonly onRenameTitle?: (uri: string, nextTitle: string, opts: WorkOptions) => Promise<unknown>;
   /** Called when the user closes a pane (after `store.close(uri)`). */
   readonly onDidClose?: (uri: string) => void;
   /** Called when the user undoes a close (after `store.undoClose()`). */
   readonly onDidUndoClose?: (uri: string) => void;
-  /** Refresh a read-only URL or retry a failed open. */
+  /** Refresh a read-only URL or retry a failed open. The pane shows how it goes, from {@link NogginPaneData}. */
   readonly onRefreshUri?: (uri: string) => void;
   /** Locate a missing local file (e.g. via OS file picker). */
-  readonly onLocateMissing?: (uri: string) => void;
+  readonly onLocateMissing?: (uri: string, opts: WorkOptions) => Promise<unknown>;
   /** Recreate a missing local `.yaml` file. */
-  readonly onRecreateMissing?: (uri: string) => void;
+  readonly onRecreateMissing?: (uri: string, opts: WorkOptions) => Promise<unknown>;
   /** Save a local writable copy of a read-only URL noggin. */
-  readonly onSaveLocalCopy?: (uri: string) => void;
+  readonly onSaveLocalCopy?: (uri: string, opts: WorkOptions) => Promise<unknown>;
   /** Optional notification when the user copies a pane URI. */
   readonly onCopyUri?: (uri: string) => void;
   /** Show a noggin's source, given its `sourceUri`. */
-  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
-  /** Run a whole-noggin skill against one pane (surfaces the ✦ Skills dropdown when provided). */
+  readonly onViewSource?: (sourceUri: string, opts: WorkOptions) => Promise<unknown>;
+  /**
+   * Run a whole-noggin skill against one pane (surfaces the ✦ Skills dropdown when provided).
+   * Call {@link startWork} on the `nogginSpot(uri, 'skills')` spot to show how it goes.
+   */
   readonly onRunSkill?: (uri: string, skill: NogginSkillOption, mode?: NogginSkillRunMode) => void | Promise<void>;
   /** Handle a `.yaml` file or URL dropped between panes. */
-  readonly onDropOpen?: (payload: StackDropOpenPayload) => void;
+  readonly onDropOpen?: (payload: StackDropOpenPayload, opts: WorkOptions) => Promise<unknown>;
   readonly className?: string;
 }
 
@@ -244,11 +251,29 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     const trimmed = draft.trim();
     if (trimmed === rawTitle) return;
     if (onRenameTitle) {
-      void onRenameTitle(trimmed);
+      void renameNoggin(uri, (opts) => onRenameTitle(trimmed, opts));
     } else if (noggin) {
-      void noggin.setTitle({ title: trimmed });
+      void renameNoggin(uri, (opts) => noggin.setTitle({ title: trimmed }, opts));
     }
   };
+
+  const bannerButton = (
+    className: string,
+    label: string,
+    what: string,
+    doing: string,
+    run: ((opts: WorkOptions) => Promise<unknown>) | undefined,
+  ) => run && (
+    <WorkButton
+      spot={nogginSpot(uri, what)}
+      className={className}
+      onClick={() => {
+        void startWork({ spot: nogginSpot(uri, what), doing }, (signal) => run({ signal }));
+      }}
+    >
+      {label}
+    </WorkButton>
+  );
 
   const counts = useMemo(
     () => computeCounts(data),
@@ -359,6 +384,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
           {renderHeading()}
         </button>
       )}
+      {editing !== source && <WorkIndicator spots={[nogginSpot(uri, 'title')]} />}
 
       {readOnly && (
         <span className="noggin-stack-pane-readonly" title="Read-only" aria-label="Read-only">
@@ -416,31 +442,26 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   const skillsButton = expanded && paneSkillEntries.length > 0 && !data.missing ? (
     <DropdownMenu.Root open={skillsMenuOpen} onOpenChange={setSkillsMenuOpen}>
       <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
+        <WorkButton
+          spot={nogginSpot(uri, 'skills')}
           className={cn(
             'noggin-stack-pane-tool',
             'noggin-skills-trigger',
             single && 'noggin-tools-island-btn',
           )}
+          icon={<Icon name="sparkle" />}
+          iconClassName={single ? 'noggin-palette-icon' : undefined}
           aria-label={`Run skill (${paneLabel})`}
           title="Run or manage noggin skills"
         >
-          {single ? (
-            <>
-              <span className="noggin-tools-island-meta">
-                <span className="noggin-tools-island-meta-inner">
-                  <span className="noggin-palette-label">Skills</span>
-                </span>
+          {single && (
+            <span className="noggin-tools-island-meta">
+              <span className="noggin-tools-island-meta-inner">
+                <span className="noggin-palette-label">Skills</span>
               </span>
-              <span className="noggin-palette-icon" aria-hidden="true">
-                <Icon name="sparkle" />
-              </span>
-            </>
-          ) : (
-            <Icon name="sparkle" />
+            </span>
           )}
-        </button>
+        </WorkButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -460,6 +481,11 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const instructionsDisabled = !noggin;
   const hasInstructions = Boolean(noggin?.instructions?.trim());
+  const instructionsIcon = (
+    <WorkIndicator spots={[nogginInstructionsWork(noggin?.location ?? '').spot]} passive>
+      <Icon name="book" />
+    </WorkIndicator>
+  );
 
   const instructionsButton = expanded ? (
     <button
@@ -482,13 +508,13 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
               {hasInstructions && <span className="noggin-palette-hint">Set</span>}
             </span>
           </span>
-          <span className="noggin-palette-icon" aria-hidden="true">
-            <Icon name="book" />
+          <span className="noggin-palette-icon">
+            {instructionsIcon}
             {hasInstructions && <span className="noggin-tree-search-dot" aria-hidden="true" />}
           </span>
         </>
       ) : (
-        <Icon name="book" />
+        instructionsIcon
       )}
     </button>
   ) : null;
@@ -617,16 +643,8 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
                 tone="warning"
                 action={(
                   <span className="noggin-stack-pane-banner-actions">
-                    {onLocateMissing && (
-                      <button type="button" className="noggin-banner-action" onClick={onLocateMissing}>
-                        Locate…
-                      </button>
-                    )}
-                    {onRecreateMissing && (
-                      <button type="button" className="noggin-banner-action" onClick={onRecreateMissing}>
-                        Recreate
-                      </button>
-                    )}
+                    {bannerButton('noggin-banner-action', 'Locate…', 'locate', 'Locating the noggin', onLocateMissing)}
+                    {bannerButton('noggin-banner-action', 'Recreate', 'recreate', 'Recreating the noggin', onRecreateMissing)}
                     <button type="button" className="noggin-banner-action" onClick={onClose}>
                       Close
                     </button>
@@ -673,11 +691,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
                       <Icon name="refresh" /> Refresh
                     </button>
                   )}
-                  {onSaveLocalCopy && (
-                    <button type="button" className="noggin-stack-inline-btn primary" onClick={onSaveLocalCopy}>
-                      Save local copy…
-                    </button>
-                  )}
+                  {bannerButton('noggin-stack-inline-btn primary', 'Save local copy…', 'local-copy', 'Saving a local copy', onSaveLocalCopy)}
                 </span>
               </div>
             </div>
@@ -813,7 +827,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
     const uri = extractDroppedUri(e.dataTransfer);
     if (files.length === 0 && !uri) return;
     e.preventDefault();
-    onDropOpen({ files, uri, insertAt });
+    void openDropped((opts) => onDropOpen({ files, uri, insertAt }, opts));
   };
 
   const handleClose = useCallback((uri: string) => {
@@ -886,12 +900,12 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
             paneRef={setPaneRef(activeEntry.uri)}
             onToggleExpanded={() => {}}
             onFocus={() => store.setFocused(activeEntry.uri)}
-            onRenameTitle={onRenameTitle ? (next) => onRenameTitle(activeEntry.uri, next) : undefined}
+            onRenameTitle={onRenameTitle ? (next, opts) => onRenameTitle(activeEntry.uri, next, opts) : undefined}
             onClose={() => handleClose(activeEntry.uri)}
             onRefreshUri={onRefreshUri ? () => onRefreshUri(activeEntry.uri) : undefined}
-            onLocateMissing={onLocateMissing ? () => onLocateMissing(activeEntry.uri) : undefined}
-            onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(activeEntry.uri) : undefined}
-            onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(activeEntry.uri) : undefined}
+            onLocateMissing={onLocateMissing ? (opts) => onLocateMissing(activeEntry.uri, opts) : undefined}
+            onRecreateMissing={onRecreateMissing ? (opts) => onRecreateMissing(activeEntry.uri, opts) : undefined}
+            onSaveLocalCopy={onSaveLocalCopy ? (opts) => onSaveLocalCopy(activeEntry.uri, opts) : undefined}
             onCopyUri={onCopyUri}
             onViewSource={onViewSource}
             onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(activeEntry.uri, skill, mode) : undefined}
@@ -924,7 +938,7 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
                   paneRef={setPaneRef(entry.uri)}
                   onToggleExpanded={() => store.toggleExpanded(entry.uri)}
                   onFocus={() => store.setFocused(entry.uri)}
-                  onRenameTitle={onRenameTitle ? (next) => onRenameTitle(entry.uri, next) : undefined}
+                  onRenameTitle={onRenameTitle ? (next, opts) => onRenameTitle(entry.uri, next, opts) : undefined}
                   onMoveUp={idx > 0 ? () => store.move(entry.uri, -1) : undefined}
                   onMoveDown={idx < panes.length - 1 ? () => store.move(entry.uri, 1) : undefined}
                   onClose={() => handleClose(entry.uri)}
@@ -934,9 +948,9 @@ export function NogginPaneStack(props: NogginPaneStackProps): ReactElement {
                     for (const u of others) onDidClose?.(u);
                   } : undefined}
                   onRefreshUri={onRefreshUri ? () => onRefreshUri(entry.uri) : undefined}
-                  onLocateMissing={onLocateMissing ? () => onLocateMissing(entry.uri) : undefined}
-                  onRecreateMissing={onRecreateMissing ? () => onRecreateMissing(entry.uri) : undefined}
-                  onSaveLocalCopy={onSaveLocalCopy ? () => onSaveLocalCopy(entry.uri) : undefined}
+                  onLocateMissing={onLocateMissing ? (opts) => onLocateMissing(entry.uri, opts) : undefined}
+                  onRecreateMissing={onRecreateMissing ? (opts) => onRecreateMissing(entry.uri, opts) : undefined}
+                  onSaveLocalCopy={onSaveLocalCopy ? (opts) => onSaveLocalCopy(entry.uri, opts) : undefined}
                   onCopyUri={onCopyUri}
                   onViewSource={onViewSource}
                   onRunSkill={onRunSkill ? (skill, mode) => onRunSkill(entry.uri, skill, mode) : undefined}

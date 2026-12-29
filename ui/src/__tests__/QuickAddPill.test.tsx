@@ -224,11 +224,8 @@ describe('QuickAddPill', () => {
     });
   });
 
-  it('keeps the input enabled and focused across async Ctrl+Enter burst capture', async () => {
-    let resolveAdd!: (value: { newKey: string }) => void;
-    const onQuickAdd = vi.fn().mockImplementation(
-      () => new Promise<{ newKey: string }>((resolve) => { resolveAdd = resolve; }),
-    );
+  it('is ready for the next item right away on Ctrl+Enter, without waiting for the last one', async () => {
+    const onQuickAdd = vi.fn(() => new Promise<{ newKey: string }>(() => {}));
     render(<ScopedHost onQuickAdd={onQuickAdd} />);
 
     const input = screen.getByRole('textbox', { name: 'Quick add item' }) as HTMLTextAreaElement;
@@ -236,20 +233,12 @@ describe('QuickAddPill', () => {
     fireEvent.change(input, { target: { value: 'Burst 1' } });
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
-    await waitFor(() => {
-      expect(onQuickAdd).toHaveBeenCalledTimes(1);
-    });
-    // Input uses readOnly (not disabled) so the browser never blurs it mid-commit
-    expect(input.disabled).toBe(false);
-    expect(input.readOnly).toBe(true);
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
 
-    resolveAdd({ newKey: 'k-1' });
-
-    await waitFor(() => {
-      expect(input.readOnly).toBe(false);
-      expect(input.value).toBe('');
-      expect(document.activeElement).toBe(input);
-    });
+    fireEvent.change(input, { target: { value: 'Burst 2' } });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    expect(onQuickAdd.mock.calls.map(([opts]: any[]) => opts.title)).toEqual(['Burst 1', 'Burst 2']);
   });
 });
 
@@ -558,11 +547,8 @@ describe('PhantomChildInput and item flyout "+"', () => {
     });
   });
 
-  it('keeps phantom input focused across async Ctrl+Enter burst capture', async () => {
-    let resolveCommit!: (value: { newKey: string }) => void;
-    const onCommit = vi.fn().mockImplementation(
-      () => new Promise<{ newKey: string }>((resolve) => { resolveCommit = resolve; }),
-    );
+  it('clears the phantom input for the next child right away on Ctrl+Enter', async () => {
+    const onCommit = vi.fn(() => new Promise<{ newKey: string }>(() => {}));
     const onCancel = vi.fn();
     render(<PhantomChildInput parentKey="k-parent" onCommit={onCommit} onCancel={onCancel} />);
 
@@ -570,19 +556,9 @@ describe('PhantomChildInput and item flyout "+"', () => {
     fireEvent.change(input, { target: { value: 'Child 1' } });
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
-    await waitFor(() => {
-      expect(onCommit).toHaveBeenCalledTimes(1);
-    });
-    expect(input.disabled).toBe(false);
-    expect(input.readOnly).toBe(true);
-
-    resolveCommit({ newKey: 'k-child-1' });
-
-    await waitFor(() => {
-      expect(input.readOnly).toBe(false);
-      expect(input.value).toBe('');
-      expect(document.activeElement).toBe(input);
-    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
     expect(onCancel).not.toHaveBeenCalled();
   });
 

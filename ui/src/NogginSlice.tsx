@@ -3,7 +3,7 @@
 
 import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from 'react';
 import { cn } from './cn';
-import { StateGlyph } from './internal/StateGlyph';
+import { ItemStateIcon } from './internal/ItemStateIcon';
 import { rowLabelText, type TreeRowLabel } from './internal/TreeToolbar';
 import type { NogginSliceItem, NogginSliceNode } from './sliceTree';
 
@@ -113,12 +113,14 @@ function SliceNodeView({
       >
         <div className="noggin-slice-row-line noggin-item-anchor">
           <span className="noggin-slice-row-left">
-            <span
+            <ItemStateIcon
+              item={item}
+              state={item.state}
+              archived={item.archived}
+              size={14}
               className={cn('noggin-state', item.archived ? 'archived' : item.state)}
               aria-hidden="true"
-            >
-              <StateGlyph state={item.state} archived={item.archived} size={14} />
-            </span>
+            />
             <SliceRowLabel item={item} show={show} />
             <span
               className={weight === 'strong' ? 'noggin-slice-title-strong' : 'noggin-slice-title'}
@@ -178,12 +180,14 @@ function SliceNodeView({
       <div className="noggin-slice-row-line noggin-item-anchor">
         <span className="noggin-slice-scaffold-chain">
           <span className="noggin-slice-scaffold-seg">
-            <span
+            <ItemStateIcon
+              item={deepest}
+              state={deepest.state}
+              archived={deepest.archived}
+              size={11}
               className={cn('noggin-state', deepest.archived ? 'archived' : deepest.state)}
               aria-hidden="true"
-            >
-              <StateGlyph state={deepest.state} archived={deepest.archived} size={11} />
-            </span>
+            />
             <SliceRowLabel item={deepest} show={show} />
             <span className="noggin-slice-title">{deepest.title}</span>
           </span>
@@ -229,12 +233,14 @@ function SliceNodeView({
                       onItemContextMenu(e, seg);
                     } : undefined}
                   >
-                    <span
+                    <ItemStateIcon
+                      item={seg}
+                      state={seg.state}
+                      archived={seg.archived}
+                      size={11}
                       className={cn('noggin-state', seg.archived ? 'archived' : seg.state)}
                       aria-hidden="true"
-                    >
-                      <StateGlyph state={seg.state} archived={seg.archived} size={11} />
-                    </span>
+                    />
                     <SliceRowLabel item={seg} show={show} />
                     <span className="noggin-slice-title">{seg.title}</span>
                   </span>

@@ -11,13 +11,12 @@
 // docs at `docs/site/noggin-rpc.html` (generated from the TSDoc here).
 //
 // Phase 1 ships these as types only. Phase 2 (`@noggin/rpc-server`)
-// wires every method to the actual engine + provider + host services.
+// wires every method to the actual engine + providers.
 //
 // ── Method families ──
 //
 //   noggin.*   lifecycle (open/close, snapshot/show, subscribe)
 //   verb.*     mutating verbs (add, move, done, …) and `copy`
-//   host.*     host-services that the server invokes on behalf of the UI
 //              (file pickers, input boxes, quick picks, …)
 //   provider.* provider registry introspection / instance management
 //   settings.* machine-wide settings (read all, set one)
@@ -264,127 +263,6 @@ export interface VerbCopyRequest {
   readonly opts: CopyOptions;
 }
 
-// ── host.* ──────────────────────────────────────────────────────────────────
-//
-// `host.*` calls flow client -> server even though they're "host"
-// services: the UI lives in the client process; the host runtime
-// (e.g. Electron main) lives in the server process.
-// The server's `HostServices` implementation does the OS-level work
-// (file pickers, etc.) and returns the result over the wire.
-
-/** @public Generic file-picker filter. */
-export interface FileFilter {
-  readonly name: string;
-  readonly extensions: readonly string[];
-}
-
-/** @public Request for {@link RpcProtocol['host.pickFile']}. */
-export interface HostPickFileRequest {
-  readonly title?: string;
-  readonly defaultPath?: string;
-  readonly filters?: readonly FileFilter[];
-  /** When true, allow selecting multiple files. Default false. */
-  readonly multiple?: boolean;
-}
-
-/** @public Response for {@link RpcProtocol['host.pickFile']}. */
-export interface HostPickFileResponse {
-  /** Empty array if the user cancelled. */
-  readonly paths: readonly string[];
-}
-
-/** @public Request for {@link RpcProtocol['host.pickNewFile']}. */
-export interface HostPickNewFileRequest {
-  readonly title?: string;
-  readonly defaultPath?: string;
-  readonly filters?: readonly FileFilter[];
-}
-
-/** @public Response for {@link RpcProtocol['host.pickNewFile']}. */
-export interface HostPickNewFileResponse {
-  /** null if the user cancelled. */
-  readonly path: string | null;
-}
-
-/** @public Request for {@link RpcProtocol['host.showInputBox']}. */
-export interface HostShowInputBoxRequest {
-  readonly title?: string;
-  readonly prompt?: string;
-  readonly placeholder?: string;
-  readonly value?: string;
-  readonly password?: boolean;
-}
-
-/** @public Response for {@link RpcProtocol['host.showInputBox']}. */
-export interface HostShowInputBoxResponse {
-  /** null if the user cancelled. */
-  readonly value: string | null;
-}
-
-/** @public A pickable item for `host.showQuickPick`. */
-export interface QuickPickItem {
-  readonly label: string;
-  readonly description?: string;
-  readonly detail?: string;
-  /** Arbitrary value the caller wants echoed back on selection. */
-  readonly value?: unknown;
-}
-
-/** @public Request for {@link RpcProtocol['host.showQuickPick']}. */
-export interface HostShowQuickPickRequest {
-  readonly title?: string;
-  readonly placeholder?: string;
-  readonly items: readonly QuickPickItem[];
-}
-
-/** @public Response for {@link RpcProtocol['host.showQuickPick']}. */
-export interface HostShowQuickPickResponse {
-  /** null if the user cancelled; otherwise the selected item. */
-  readonly selected: QuickPickItem | null;
-}
-
-/** @public Request for {@link RpcProtocol['host.showConfirm']}. */
-export interface HostShowConfirmRequest {
-  readonly title?: string;
-  readonly message: string;
-  /** Label for the affirmative button. Default 'OK'. */
-  readonly confirmLabel?: string;
-  /** Label for the cancel button. Default 'Cancel'. */
-  readonly cancelLabel?: string;
-}
-
-/** @public Response for {@link RpcProtocol['host.showConfirm']}. */
-export interface HostShowConfirmResponse {
-  /** True if the user picked confirm, false if cancel or dismissed. */
-  readonly confirmed: boolean;
-}
-
-/** @public Request for {@link RpcProtocol['host.showError']}. */
-export interface HostShowErrorRequest {
-  readonly message: string;
-  /** Optional secondary detail (e.g. a stack or hint). */
-  readonly detail?: string;
-}
-
-/** @public Response for {@link RpcProtocol['host.showError']}. */
-export interface HostShowErrorResponse {
-  /** Always true; included so the wire shape stays uniform. */
-  readonly acknowledged: true;
-}
-
-/** @public Request for {@link RpcProtocol['host.openExternal']}. */
-export interface HostOpenExternalRequest {
-  /** URL, local file path, or attachment target to open. */
-  readonly target: string;
-  /** Optional noggin location used to resolve relative or `~/` file targets. */
-  readonly nogginLocation?: string;
-}
-
-/** @public Response for {@link RpcProtocol['host.openExternal']}. */
-export interface HostOpenExternalResponse {
-  readonly opened: boolean;
-}
-
 // ── provider.* ──────────────────────────────────────────────────────────────
 
 /** @public Request for {@link RpcProtocol['provider.list']}. */
@@ -407,8 +285,7 @@ export interface ProviderListResponse {
  *
  * "Create" is the provider's user-facing flow for producing a new
  * noggin instance — typically a "Save As…" dialog that returns a
- * location string. The server's `HostServices` are the building
- * blocks the provider uses to drive the flow.
+ * location string.
  */
 export interface ProviderCreateRequest {
   readonly scheme: string;
@@ -552,15 +429,6 @@ export interface RpcProtocol {
   'verb.archiveCollaborator': { request: VerbArchiveCollaboratorRequest; response: ArchiveCollaboratorResult };
   'verb.setCollaboratorAppearance': { request: VerbSetCollaboratorAppearanceRequest; response: SetCollaboratorAppearanceResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
-
-  // ── host.* ──
-  'host.pickFile':       { request: HostPickFileRequest;        response: HostPickFileResponse };
-  'host.pickNewFile':    { request: HostPickNewFileRequest;     response: HostPickNewFileResponse };
-  'host.showInputBox':   { request: HostShowInputBoxRequest;    response: HostShowInputBoxResponse };
-  'host.showQuickPick':  { request: HostShowQuickPickRequest;   response: HostShowQuickPickResponse };
-  'host.showConfirm':    { request: HostShowConfirmRequest;     response: HostShowConfirmResponse };
-  'host.showError':      { request: HostShowErrorRequest;       response: HostShowErrorResponse };
-  'host.openExternal':   { request: HostOpenExternalRequest;    response: HostOpenExternalResponse };
 
   // ── provider.* ──
   'provider.list':           { request: ProviderListRequest;          response: ProviderListResponse };

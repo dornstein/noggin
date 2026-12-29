@@ -162,8 +162,9 @@ function readerFor(real, { hadContents = false, missingIsNew = false, anyContent
   };
 }
 
-async function readWhenSafe(reader, deadline) {
+async function readWhenSafe(reader, deadline, signal) {
   for (;;) {
+    signal?.throwIfAborted();
     try {
       const found = reader.attempt();
       if (found) return found;
@@ -187,7 +188,7 @@ export function readFileSafely(file, opts = {}) {
 // system drops it if the process ends. Nothing else may open lock.db: on Mac
 // and Linux, closing a file drops every lock this process has on it.
 
-async function takeLock(folder, deadline) {
+async function takeLock(folder, deadline, signal) {
   const file = path.join(folder, 'lock.db');
   let deniedSince = null;
   for (;;) {
@@ -204,6 +205,7 @@ async function takeLock(folder, deadline) {
       while (id !== null && fileId(file) === id) {
         if (!tryLock(db)) {
           if (now() >= deadline) throw heldError(folder);
+          signal?.throwIfAborted();
           await pause(folder);
           continue;
         }
@@ -219,6 +221,7 @@ async function takeLock(folder, deadline) {
       }
     } catch (error) {
       if (error instanceof SafeFileError) throw error;
+      signal?.throwIfAborted();
       const folderWentAway = error.code === 'ENOENT' || (isCantOpen(error) && !fs.existsSync(folder));
       if (!folderWentAway && !isBusy(error)) {
         deniedSince ??= now();
@@ -273,22 +276,27 @@ function heldError(folder) {
  * the file alone, and anything the caller wants back. It may be run more than
  * once, and only its last run is saved. If it throws, nothing is saved.
  *
+ * Aborting `signal` stops it if the change isn't saved yet: it throws the
+ * signal's reason, and the file is as it was. After that, it finishes as usual.
+ *
  * `deadline` is on the `performance.now()` clock. `onStep` is for tests.
  */
-export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, onStep, ...readerOpts } = {}) {
+export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_MS, signal, onStep, ...readerOpts } = {}) {
   const real = realFile(file); // 1
   const folder = lockFolder(real);
   const reader = readerFor(real, readerOpts);
   /** The last version whose rename failed, in case it worked after all. */
   let attempted = null;
+  /** After a failed rename, it can't stop until it has seen whether that worked. */
+  const stopSignal = () => (attempted ? undefined : signal);
   await onStep?.(1);
 
   for (;;) {
-    const endTurn = await takeTurn(folder, deadline); // 2
+    const endTurn = await takeTurn(folder, deadline, stopSignal()); // 2
     if (!endTurn) throw heldError(folder);
     let lock = null;
     try {
-      lock = await takeLock(folder, deadline);
+      lock = await takeLock(folder, deadline, stopSignal());
       await onStep?.(2);
       const saved = await saveWithLock(lock);
       if (saved) {
@@ -307,8 +315,9 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
   async function saveWithLock(lock) {
     let version = null;
     for (;;) {
-      const current = await readWhenSafe(reader, deadline); // 3, and 6 once there's a version
+      const current = await readWhenSafe(reader, deadline, stopSignal()); // 3, and 6 once there's a version
       if (attempted && sameBytes(current.bytes, attempted.bytes)) return finish(attempted);
+      signal?.throwIfAborted();
 
       if (!version || !sameBytes(current.bytes, version.madeFrom)) {
         await onStep?.(3);
@@ -328,6 +337,7 @@ export async function saveFile(file, change, { deadline = now() + SAVE_TIMEOUT_M
         const why = attempted ? `Another program has the file open. (${attempted.error.message})` : 'It took too long.';
         throw new SafeFileError('timeout', why);
       }
+      signal?.throwIfAborted();
       try {
         fs.renameSync(version.path, real); // 7
       } catch (error) {

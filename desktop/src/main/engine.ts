@@ -7,32 +7,27 @@
 //
 // This module is small on purpose. It exposes:
 //
-//   attachRpcServer(window) → NogginRpcServer
+//   attachRpcServer(window, requests) → AttachedRpcServer
 //     Pair an `ElectronIpcMainTransport` to the given window's
 //     webContents, build a server that owns the engine + provider
-//     registry + host services, and return a handle the caller can
-//     dispose when the window closes.
+//     registry and answers the window's own requests, and return a
+//     handle the caller can dispose when the window closes.
 //
-// Provider flows (pickToOpen / create / listInstances) and host
-// services are injected from siblings to keep this file focused on
-// "what does main know about the engine".
+// Provider flows (pickToOpen / create) and the answers to the window's
+// own requests come from siblings to keep this file focused on "what
+// does main know about the engine".
 
 import { ipcMain, type BrowserWindow } from 'electron';
 
 import { createElectronIpcMainTransport } from '@noggin/rpc/transports/electron-ipc';
-import {
-  createNogginRpcServer,
-  type CreateNogginRpcServerOptions,
-  type NogginRpcServer,
-  type ProviderFlows,
-} from '@noggin/rpc';
+import { createNogginRpcServer, type AppRequestHandlers, type NogginRpcServer } from '@noggin/rpc';
 
 import '@noggin/engine/providers/file';     // registers file://
 import '@noggin/engine/providers/memory';   // registers memory://
 import '@noggin/engine/providers/http';     // registers http:// and https:// (read-only)
 import { openFileSettingsStore, type FileSettingsStore } from '@noggin/settings/file';
 
-import { createElectronHostServices } from './host-services-electron.js';
+import type { DesktopRequests, DesktopUpdates } from '../renderer/src/desktop-requests.js';
 import { createElectronProviderFlows } from './provider-flows-electron.js';
 
 const RPC_CHANNEL = 'noggin-rpc';
@@ -50,7 +45,7 @@ function settingsStore(): FileSettingsStore {
 /** Public handle returned by {@link attachRpcServer}. */
 export interface AttachedRpcServer {
   /** The underlying server. Disposed by {@link dispose}. */
-  readonly server: NogginRpcServer;
+  readonly server: NogginRpcServer<DesktopUpdates>;
   /** Tear down the server and free its transport. Idempotent. */
   dispose(): Promise<void>;
 }
@@ -63,25 +58,25 @@ export interface AttachedRpcServer {
  *
  * One server per window. Each call constructs its own transport bound
  * to that window's `webContents`, so multiple windows speak
- * independent RPC streams.
+ * independent RPC streams. Call it before the page loads: anything the
+ * page sends before this is lost.
  */
-export function attachRpcServer(window: BrowserWindow): AttachedRpcServer {
+export function attachRpcServer(
+  window: BrowserWindow,
+  requests: AppRequestHandlers<DesktopRequests>,
+): AttachedRpcServer {
   const transport = createElectronIpcMainTransport(
     ipcMain,
     window.webContents,
     { channel: RPC_CHANNEL },
   );
 
-  const hostServices = createElectronHostServices(window);
-  const providerFlows: ProviderFlows = createElectronProviderFlows(window);
-
-  const opts: CreateNogginRpcServerOptions = {
+  const server = createNogginRpcServer<DesktopRequests, DesktopUpdates>({
     transport,
-    hostServices,
-    providerFlows,
+    providerFlows: createElectronProviderFlows(window),
     settings: settingsStore(),
-  };
-  const server = createNogginRpcServer(opts);
+    requests,
+  });
 
   let disposed = false;
   return {

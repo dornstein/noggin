@@ -3,9 +3,7 @@
 // A "provider flow" is the provider's own user-facing pick / create UX,
 // run entirely in the host process: the server drives the native dialog
 // (and, for create, seeds a new empty noggin) and returns a canonical
-// location the engine can open. Keeping the dialog + path→URL + seeding
-// in the host — not the renderer — is the separation of concerns behind
-// routing the sidebar `+` menu through here instead of `host.pickFile`.
+// location the engine can open.
 //
 // Thin binding of the shared `@noggin/rpc` helper to this renderer's
 // singleton `RpcClient` — see `createProviderFlowsClient` for the
@@ -17,7 +15,7 @@ import { getRpcClient } from './rpc-client';
 const flows = createProviderFlowsClient(getRpcClient());
 
 /** Run the provider's "open" flow for `scheme`. Returns a canonical
- *  location, or null on cancel / when the bridge is unavailable. */
+ *  location, or null when the user closed the dialog. */
 export const open = flows.open;
 
 /** Run the provider's "create" flow for `scheme` (native save dialog +

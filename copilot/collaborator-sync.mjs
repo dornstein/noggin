@@ -9,10 +9,16 @@
 //
 // Free of the Copilot SDK so it can be unit-tested directly.
 
-import { collaboratorIdForHostChat } from './chat-title.mjs';
+import { normalizeHarness } from './vscode-bridge/chats.mjs';
 
 const MAX_LOOKUPS = 12;
 const CHAT_ID = /^agent:copilot\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/** The collaborator a VS Code chat is on every noggin: `agent:<harness>/<hostChatId>`. */
+export function collaboratorIdForHostChat(hostChat) {
+  const id = hostChat?.hostChatId?.trim();
+  return id ? `agent:${normalizeHarness(hostChat.harness) ?? 'copilot'}/${id}` : null;
+}
 
 /**
  * Save a chat on a noggin before it has used it. Changes nothing if it's there

@@ -19,12 +19,14 @@ import {
 
 import { Icon } from './Icon';
 import { NogginNoteEditor } from './NogginNoteEditor';
+import { WorkButton } from './WorkIndicator';
 import { cn } from './cn';
 import { APPLIES_TO_FLAG_OPTIONS, APPLIES_TO_STATUS_OPTIONS, appliesToLabels } from './internal/skillMenu';
 import { SkillName } from './internal/SkillName';
 import { renderMarkdown } from './markdown';
-import { useSetting } from './settings';
+import { useSavedSetting } from './settings';
 import type { NogginSkillLayer, NogginSkillScope } from './types';
+import { clearFailed, nogginSpot, startWork, useIsWaiting } from './work.js';
 
 /** @public Optional initial selection when opening {@link ManageSkillsDialog}. */
 export interface ManageSkillsTarget {
@@ -115,7 +117,11 @@ export function ManageSkillsDialog({
     return () => sub.dispose();
   }, [noggin]);
 
-  const [userSkills, setUserSkills] = useSetting('agent.skills');
+  const [userSkills, saveUserSkills] = useSavedSetting('agent.skills');
+  const userSkillsRef = useRef(userSkills);
+  userSkillsRef.current = userSkills;
+  const spot = nogginSpot(noggin?.location, 'skills');
+  const saving = useIsWaiting(spot, ['save', 'delete']);
   const canEditNoggin = Boolean(noggin && !noggin.readOnly);
 
   const [selection, setSelection] = useState<Selection>(() => defaultSelection(nogginSkills, userSkills));
@@ -126,13 +132,19 @@ export function ManageSkillsDialog({
   const [draftBody, setDraftBody] = useState('');
   const [editorRev, setEditorRev] = useState(0);
   const [editorTab, setEditorTab] = useState<'write' | 'preview'>('write');
-  const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'saved' } | { kind: 'error'; message: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
 
   const nameInputId = useId();
   const descInputId = useId();
   const prevOpenRef = useRef(false);
+
+  const draftChanged = () => {
+    setSaved(false);
+    clearFailed(spot, ['save', 'delete']);
+  };
 
   const loadDraftFromSelection = (
     nextSel: Selection,
@@ -141,7 +153,7 @@ export function ManageSkillsDialog({
   ) => {
     setSelection(nextSel);
     setConfirmDelete(false);
-    setStatus(null);
+    draftChanged();
     setEditorTab('write');
     if (nextSel.kind === 'new') {
       setDraftName('');
@@ -187,10 +199,10 @@ export function ManageSkillsDialog({
   }, [open, initialTarget]);
 
   useEffect(() => {
-    if (status?.kind !== 'saved') return;
-    const t = setTimeout(() => setStatus(null), 2200);
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 2200);
     return () => clearTimeout(t);
-  }, [status]);
+  }, [saved]);
 
   const hiddenBuiltins = useMemo(() => {
     const map = new Map<string, EditableLayer>();
@@ -229,7 +241,7 @@ export function ManageSkillsDialog({
       : [...draftStatuses, value];
     const { status: _previous, ...flags } = draftAppliesTo;
     setDraftAppliesTo(status.length === APPLIES_TO_STATUS_OPTIONS.length ? flags : { ...flags, status });
-    setStatus(null);
+    draftChanged();
   };
   const effectiveAppliesTo = draftScope === 'noggin' ? undefined : draftAppliesTo;
   const neverApplies = Boolean(
@@ -275,10 +287,9 @@ export function ManageSkillsDialog({
 
   const hidesBuiltin = isEditingCustom && Boolean(trimmedName) && isBuiltinSkillName(trimmedName);
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!isEditingCustom || layerReadOnly || validationError || saving) return;
-    setSaving(true);
-    setStatus(null);
+    setSaved(false);
     const appliesTo = normalizeSkillAppliesTo(effectiveAppliesTo);
     const record: NogginSkill = {
       name: trimmedName,
@@ -290,12 +301,12 @@ export function ManageSkillsDialog({
     const renameFrom = originalName && originalName.toLowerCase() !== record.name.toLowerCase()
       ? originalName
       : undefined;
-    try {
+    void startWork({ spot, name: 'save', doing: 'Saving the skill' }, async (signal) => {
       if (editableLayer === 'noggin') {
         if (!noggin) throw new Error('No open noggin to save to.');
-        await noggin.setSkill({ ...record, ...(renameFrom ? { renameFrom } : {}) });
+        await noggin.setSkill({ ...record, ...(renameFrom ? { renameFrom } : {}) }, { signal });
       } else {
-        const next = cloneSkills(userSkills);
+        const next = cloneSkills(userSkillsRef.current);
         if (renameFrom) {
           const fromIdx = next.findIndex((s) => s.name.toLowerCase() === renameFrom.toLowerCase());
           if (fromIdx === -1) throw new Error(`Skill "${renameFrom}" no longer exists.`);
@@ -305,44 +316,38 @@ export function ManageSkillsDialog({
           if (existingIdx !== -1) next[existingIdx] = record;
           else next.push(record);
         }
-        await setUserSkills(next);
+        await saveUserSkills(next, { signal });
       }
+    }).then(() => {
+      if (selectionRef.current !== selection) return;
       setSelection({ kind: 'existing', layer: editableLayer, name: record.name });
-      setDraftName(record.name);
-      setDraftDescription(record.description);
-      setDraftBody(record.body);
+      // Keep anything typed since.
+      setDraftName((now) => (now === draftName ? record.name : now));
+      setDraftDescription((now) => (now === draftDescription ? record.description : now));
+      setDraftBody((now) => (now === draftBody ? record.body : now));
       setConfirmDelete(false);
-      setStatus({ kind: 'saved' });
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setSaving(false);
-    }
+      setSaved(true);
+    });
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (selection.kind !== 'existing' || selection.layer === 'builtin' || layerReadOnly || saving) return;
-    setSaving(true);
-    setStatus(null);
-    try {
-      const targetName = selection.name;
-      let nextNoggin = nogginSkills;
-      let nextUser = userSkills;
-      if (selection.layer === 'noggin') {
+    setSaved(false);
+    const { layer, name: targetName } = selection;
+    void startWork({ spot, name: 'delete', doing: 'Deleting the skill' }, async (signal) => {
+      if (layer === 'noggin') {
         if (!noggin) throw new Error('No open noggin.');
-        const res = await noggin.deleteSkill({ name: targetName });
-        nextNoggin = res.skills;
-      } else {
-        nextUser = cloneSkills(userSkills).filter((s) => s.name.toLowerCase() !== targetName.toLowerCase());
-        await setUserSkills(nextUser);
+        const { skills } = await noggin.deleteSkill({ name: targetName }, { signal });
+        return { nextNoggin: skills, nextUser: userSkillsRef.current };
       }
-      setConfirmDelete(false);
+      const nextUser = cloneSkills(userSkillsRef.current)
+        .filter((s) => s.name.toLowerCase() !== targetName.toLowerCase());
+      await saveUserSkills(nextUser, { signal });
+      return { nextNoggin: nogginSkills, nextUser };
+    }).then(({ nextNoggin, nextUser }) => {
+      if (selectionRef.current !== selection) return;
       loadDraftFromSelection(defaultSelection(nextNoggin, nextUser), nextNoggin, nextUser);
-    } catch (err) {
-      setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleRevert = () => {
@@ -531,7 +536,7 @@ export function ManageSkillsDialog({
                         </span>
                       )}
                     </div>
-                    {status?.kind === 'saved' && (
+                    {saved && (
                       <span className="noggin-instructions-status" role="status">
                         <Icon name="check" /> Saved
                       </span>
@@ -547,10 +552,6 @@ export function ManageSkillsDialog({
                     </div>
                   )}
 
-                  {status?.kind === 'error' && (
-                    <div className="noggin-instructions-error" role="alert">{status.message}</div>
-                  )}
-
                   <div className="noggin-manage-skills-row">
                     <div className="noggin-manage-skills-field">
                       <label htmlFor={nameInputId} className="noggin-manage-skills-label">
@@ -564,7 +565,7 @@ export function ManageSkillsDialog({
                         value={draftName}
                         disabled={layerReadOnly}
                         placeholder="release-check"
-                        onChange={(e) => { setDraftName(e.target.value); setStatus(null); }}
+                        onChange={(e) => { setDraftName(e.target.value); draftChanged(); }}
                       />
                     </div>
 
@@ -578,7 +579,7 @@ export function ManageSkillsDialog({
                             className={cn('noggin-manage-skills-seg-btn', draftScope === opt.value && 'is-active')}
                             disabled={layerReadOnly}
                             aria-pressed={draftScope === opt.value}
-                            onClick={() => { setDraftScope(opt.value); setStatus(null); }}
+                            onClick={() => { setDraftScope(opt.value); draftChanged(); }}
                           >
                             {opt.label}
                           </button>
@@ -623,7 +624,7 @@ export function ManageSkillsDialog({
                                     aria-pressed={on}
                                     onClick={() => {
                                       setDraftAppliesTo({ ...draftAppliesTo, [flag.value]: choice.value });
-                                      setStatus(null);
+                                      draftChanged();
                                     }}
                                   >
                                     {choice.label}
@@ -646,7 +647,7 @@ export function ManageSkillsDialog({
                       value={draftDescription}
                       disabled={layerReadOnly}
                       placeholder="Short one-line summary shown in menus and agent catalogs"
-                      onChange={(e) => { setDraftDescription(e.target.value); setStatus(null); }}
+                      onChange={(e) => { setDraftDescription(e.target.value); draftChanged(); }}
                     />
                   </div>
 
@@ -679,8 +680,8 @@ export function ManageSkillsDialog({
                         key={editorRev}
                         initialValue={draftBody}
                         placeholder="Write skill instructions in markdown…"
-                        onChange={(text) => { setDraftBody(text); setStatus(null); }}
-                        onSubmit={() => { void handleSave(); }}
+                        onChange={(text) => { setDraftBody(text); draftChanged(); }}
+                        onSubmit={handleSave}
                         hideActions
                         showPreview={false}
                         autoFocus={false}
@@ -696,7 +697,7 @@ export function ManageSkillsDialog({
                     )}
                   </div>
 
-                  {validationError && isDirty && (
+                  {validationError && isDirty && !saving && (
                     <div className="noggin-manage-skills-validation" role="alert">{validationError}</div>
                   )}
 
@@ -706,19 +707,22 @@ export function ManageSkillsDialog({
                         confirmDelete ? (
                           <div className="noggin-manage-skills-confirm">
                             <span>Delete?</span>
-                            <button
-                              type="button"
+                            <WorkButton
+                              spot={spot}
+                              name="delete"
                               className="noggin-dialog-btn noggin-manage-skills-danger"
-                              disabled={saving}
-                              onClick={() => { void handleDelete(); }}
+                              onClick={handleDelete}
                             >
                               Confirm
-                            </button>
+                            </WorkButton>
                             <button
                               type="button"
                               className="noggin-dialog-btn"
                               disabled={saving}
-                              onClick={() => setConfirmDelete(false)}
+                              onClick={() => {
+                                setConfirmDelete(false);
+                                clearFailed(spot, 'delete');
+                              }}
                             >
                               Cancel
                             </button>
@@ -746,14 +750,15 @@ export function ManageSkillsDialog({
                           Revert
                         </button>
                       )}
-                      <button
-                        type="button"
+                      <WorkButton
+                        spot={spot}
+                        name="save"
                         className="noggin-dialog-btn primary"
-                        disabled={layerReadOnly || saving || Boolean(validationError) || !isDirty}
-                        onClick={() => { void handleSave(); }}
+                        disabled={layerReadOnly || Boolean(validationError) || !isDirty}
+                        onClick={handleSave}
                       >
                         Save
-                      </button>
+                      </WorkButton>
                     </div>
                   </div>
                 </div>

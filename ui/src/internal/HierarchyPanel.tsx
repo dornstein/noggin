@@ -16,7 +16,8 @@ import { ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { buildItemCommands } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import { activeStreamAnchorKeys } from './orientView';
-import { StateGlyph, stateLabelOf, underlyingStateOf } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
+import { stateLabelOf, underlyingStateOf } from './StateGlyph';
 
 export interface HierarchySpine {
   ancestors: NogginNode[];
@@ -251,9 +252,7 @@ export function HierarchyPanel({
 
               {isFocus ? (
                 <span className="noggin-hierarchy-target is-focus" title={title}>
-                  <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label}>
-                    <StateGlyph state={displayState} archived={isArchived} size={13} />
-                  </span>
+                  <ItemStateIcon item={row.node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label} />
                   {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
@@ -268,9 +267,7 @@ export function HierarchyPanel({
                   aria-label={`Open details for "${title}", ${label.toLowerCase()}${row.node.path ? `, ${row.node.path}` : ''}`}
                   onClick={() => onOpenPopup(row.targetKey)}
                 >
-                  <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label}>
-                    <StateGlyph state={displayState} archived={isArchived} size={13} />
-                  </span>
+                  <ItemStateIcon passive item={row.node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label} />
                   {isLink && <Icon name="link" className="noggin-hierarchy-link-icon" />}
                   {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>

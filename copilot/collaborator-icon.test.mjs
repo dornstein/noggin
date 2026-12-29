@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openMemoryNoggin } from '../engine/providers/memory.mjs';
 import { COLLABORATOR_ICONS } from '../engine/noggin-api.mjs';
 import { pickCollaboratorIcon } from './collaborator-icon.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const A = 'agent:copilot/a';
 const B = 'agent:copilot/b';
@@ -27,7 +28,9 @@ function sessionReplying(reply) {
   };
 }
 
-const pick = (noggin, by, session) => pickCollaboratorIcon({ noggin, by, title: 'Fix the flaky tests', session, serverName: 'noggin' });
+const pick = (noggin, by, session) => pickCollaboratorIcon({
+  noggin, by, title: 'Fix the flaky tests', askModel: bridgesOver(session).copilot.askModel, serverName: 'noggin',
+});
 const iconOf = (noggin, id) => noggin.collaborators.find((c) => c.id === id).icon;
 
 describe('pickCollaboratorIcon', () => {

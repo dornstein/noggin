@@ -32,7 +32,10 @@ export type RpcFrameworkErrorCode =
   /** A server handler threw a non-NogginRpcError; wrapped for transport. */
   | 'rpc.handler-error'
   /** Heartbeat watchdog fired: peer hasn't responded to pings in time. */
-  | 'rpc.heartbeat-timeout';
+  | 'rpc.heartbeat-timeout'
+  /** The caller canceled the request, and the work didn't finish. Not a
+   *  failure: never show it as one. */
+  | 'rpc.canceled';
 
 /**
  * @public
@@ -60,6 +63,11 @@ export class NogginRpcError extends Error {
   toPayload(): RpcErrorPayload {
     return { code: this.code, message: this.message, data: this.data };
   }
+}
+
+/** What a canceled request is answered with. */
+export function canceledError(method: string): NogginRpcError {
+  return new NogginRpcError('rpc.canceled', `request ${method} was canceled`);
 }
 
 /**

@@ -178,6 +178,8 @@ jobs:
           node scripts/sync-skill.mjs
           git diff --exit-code -- plugin/skills \
             || (echo "::error::plugin/skills is out of sync with engine/+cli/+mcp/. Run: node scripts/sync-skill.mjs" && exit 1)
+      - name: Check the code keeps to the architecture map
+        run: node scripts/check-boundaries.mjs
       - name: Smoke test MCP bundle
         run: node scripts/smoke-test-mcp.mjs
       - name: Smoke test CLI bundle

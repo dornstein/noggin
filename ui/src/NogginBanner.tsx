@@ -1,5 +1,4 @@
-// Shared dismissible error/warning banner used by hosts (Copilot canvas,
-// Desktop app) and inline card notices (such as Attachments drop warnings).
+// The app's shared banner, for what no button or item can show.
 
 import type { ReactElement, ReactNode } from 'react';
 
@@ -17,8 +16,6 @@ export interface NogginBannerProps {
   onDismiss?: () => void;
   /** Accessible label and tooltip for the dismiss button. Defaults to `'Dismiss'`. */
   dismissLabel?: string;
-  /** Compact spacing for inline notices inside cards. */
-  compact?: boolean;
   className?: string;
 }
 
@@ -28,7 +25,6 @@ export function NogginBanner({
   action,
   onDismiss,
   dismissLabel = 'Dismiss',
-  compact = false,
   className,
 }: NogginBannerProps): ReactElement {
   return (
@@ -36,7 +32,6 @@ export function NogginBanner({
       className={cn(
         'noggin-banner',
         `noggin-banner--${tone}`,
-        compact && 'noggin-banner--compact',
         className,
       )}
       role={tone === 'warning' ? 'status' : 'alert'}

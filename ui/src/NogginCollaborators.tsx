@@ -25,7 +25,9 @@ import {
   type PresenceLevel,
 } from './activity';
 import { useCollaboratorPresence } from './collaboratorPresence';
-import { useArchiveSession } from './internal/ArchiveSession';
+import { ArchiveButton, useArchiveSession } from './internal/ArchiveSession';
+import { collaboratorSpot } from './work.js';
+import { WorkIndicator } from './WorkIndicator';
 import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
 import { projectTree } from './treeOps';
 import type { NogginNode } from './types';
@@ -182,8 +184,6 @@ export function NogginCollaborators({
   const [docRev, setDocRev] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [activeOverflowCardId, setActiveOverflowCardId] = useState<string | null>(null);
   const [overflowCardSide, setOverflowCardSide] = useState<'left' | 'right' | 'bottom'>('left');
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
@@ -392,18 +392,6 @@ export function NogginCollaborators({
     return rows;
   }, [collaborators]);
 
-  const handleRestoreArchived = async (row: (typeof archivedRows)[number]) => {
-    setRestoreError(null);
-    setRestoringId(row.id);
-    try {
-      if (noggin && !noggin.readOnly) await restoreActionFor(noggin, row.id).run();
-    } catch (err) {
-      setRestoreError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRestoringId((cur) => (cur === row.id ? null : cur));
-    }
-  };
-
   if (visibleCollaborators.length === 0 && archivedRows.length === 0) return null;
 
   const { inline, overflow } = partitionCollaborators(
@@ -419,6 +407,8 @@ export function NogginCollaborators({
   const canArchivePersisted = Boolean(noggin && !noggin.readOnly);
   const hasArchived = archivedRows.length > 0;
   const showOverflowMenu = overflow.length > 0 || hasArchived;
+  const archivedSpots = archivedRows.map((row) => collaboratorSpot(row.id));
+  const overflowSpots = [...overflow.map((entry) => collaboratorSpot(entry.collaborator.id)), ...archivedSpots];
   const overflowGroups = COLLABORATOR_GROUPS
     .map((group) => ({
       ...group,
@@ -530,7 +520,6 @@ export function NogginCollaborators({
               onOpenChange={(next) => {
                 setOverflowOpen(next);
                 if (!next) {
-                  setRestoreError(null);
                   resetOverflowAim();
                   activeCardElRef.current = null;
                   setActiveOverflowCardId(null);
@@ -560,10 +549,12 @@ export function NogginCollaborators({
                       <span>{compactOverflow ? archivedRows.length : 'Archived'}</span>
                     </>
                   )}
-                  <Icon
-                    name={popoverSide === 'top' ? 'chevron-up' : 'chevron-down'}
-                    className="noggin-collaborator-overflow-chevron"
-                  />
+                  <WorkIndicator passive spots={overflowSpots}>
+                    <Icon
+                      name={popoverSide === 'top' ? 'chevron-up' : 'chevron-down'}
+                      className="noggin-collaborator-overflow-chevron"
+                    />
+                  </WorkIndicator>
                 </button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
@@ -720,20 +711,13 @@ export function NogginCollaborators({
                             {age && <span className="noggin-collab-overflow-age">{age}</span>}
                           </DropdownMenu.Item>
                           {archiveAction && (
-                            <button
-                              type="button"
+                            <ArchiveButton
+                              action={archiveAction}
+                              by={c.id}
+                              name={displayName}
                               className="noggin-collab-overflow-archive"
-                              aria-label={`Archive ${displayName}`}
-                              title={archiveAction.disabledReason ?? archiveAction.label}
-                              disabled={Boolean(archiveAction.disabledReason)}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setActiveOverflowCardId((prev) => (prev === c.id ? null : prev));
-                                void archiveAction.run();
-                              }}
-                            >
-                              <Icon name="archive" />
-                            </button>
+                              onArchive={() => setActiveOverflowCardId((prev) => (prev === c.id ? null : prev))}
+                            />
                           )}
                         </div>
                       </CollaboratorHoverCard>
@@ -750,8 +734,8 @@ export function NogginCollaborators({
                                 setActiveOverflowCardId(null);
                               }}
                             >
-                              <span className="ctx-icon" aria-hidden="true">
-                                <Icon name="archive" />
+                              <span className="ctx-icon">
+                                <WorkIndicator passive spots={archivedSpots}><Icon name="archive" /></WorkIndicator>
                               </span>
                               <span className="ctx-label">Archived</span>
                               <span className="noggin-collab-archived-count">{archivedRows.length}</span>
@@ -766,11 +750,6 @@ export function NogginCollaborators({
                                 onKeyDown={(event) => { event.stopPropagation(); }}
                               >
                                 <DropdownMenu.Label className="ctx-header">Archived collaborators</DropdownMenu.Label>
-                                {restoreError && (
-                                  <div className="noggin-archived-collab-error" role="alert">
-                                    Could not restore: {restoreError}
-                                  </div>
-                                )}
                                 <div className="noggin-archived-collab-list">
                                   {archivedRows.map((row) => {
                                     const restoreAction = canArchivePersisted ? restoreActionFor(noggin!, row.id) : null;
@@ -780,20 +759,21 @@ export function NogginCollaborators({
                                       <DropdownMenu.Item
                                         key={row.id}
                                         className="ctx-item noggin-archived-collab-row"
-                                        disabled={!canRestore || restoringId === row.id}
+                                        disabled={!canRestore}
                                         aria-label={restoreAction ? `${restoreAction.label} ${row.name}` : row.name}
                                         title={restoreAction?.disabledReason}
                                         onSelect={(event) => {
                                           event.preventDefault();
-                                          if (canRestore) void handleRestoreArchived(row);
+                                          restoreAction?.run();
                                         }}
                                       >
                                         <span
                                           className="noggin-settings-archived-icon"
                                           style={{ color: collaboratorColor(row.id, row.color) }}
-                                          aria-hidden="true"
                                         >
-                                          <Icon name={row.icon} />
+                                          <WorkIndicator spots={[collaboratorSpot(row.id)]} tabIndex={-1}>
+                                            <Icon name={row.icon} />
+                                          </WorkIndicator>
                                         </span>
                                         <div className="noggin-settings-archived-info" title={row.id}>
                                           <span className="noggin-settings-archived-name">{row.name}</span>

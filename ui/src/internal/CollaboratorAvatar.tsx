@@ -7,6 +7,8 @@ import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { collaboratorColor, type PresenceLevel } from '../activity';
 import { useIsConnectedCollaborator } from '../collaboratorPresence';
+import { collaboratorSpot } from '../work.js';
+import { WorkIndicator } from '../WorkIndicator';
 
 export interface CollaboratorAvatarProps {
   /** Collaborator identity (`user`, `agent:copilot/...`, etc.). */
@@ -79,7 +81,9 @@ export function CollaboratorAvatar({
         style={{ color: collaboratorColor(by, color) }}
         aria-hidden="true"
       >
-        <Icon name={icon} />
+        <WorkIndicator passive spots={[collaboratorSpot(by)]}>
+          <Icon name={icon} />
+        </WorkIndicator>
       </span>
       {isConnected && <ConnectedPlugBadge />}
       {showPresence && presence !== 'inactive' && (

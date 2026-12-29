@@ -68,6 +68,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.24.0] - 2026-12-28
+
+### Changed
+
+- **Waiting and failing look the same everywhere.** Whatever you clicked
+  turns into a spinner while noggin waits, and you can cancel it there. If
+  it fails, the same spot shows the error, with Try again. Errors no longer
+  appear in a banner away from what you did. This covers starting,
+  archiving, and messaging chats, running skills, edits, dialogs, and the
+  settings screens, in both apps.
+- An edit that can't be saved is undone, and its item says why.
+- The desktop app's window asks the app for everything over one connection,
+  so canceling and errors work there the same way.
+
+### Added
+
+- In the plugin, when VS Code is slow to answer or stops answering, one spot
+  at the end of the title row says so, and says what may be out of date.
+
 ## [v0.23.0] - 2026-12-28
 
 ### Changed

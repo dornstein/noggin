@@ -54,6 +54,13 @@ describe('file settings store', () => {
     expect(fs.existsSync(file)).toBe(false);
   });
 
+  it('leaves the file and the value alone when canceled before saving', async () => {
+    const store = open();
+    await expect(store.set('theme', 'dark', undefined, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(store.get('theme')).toBe('system');
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
   it('saves a list setting, rejects a list with non-strings, and sees equal lists as unchanged', async () => {
     const store = open();
     expect(store.get('agentTodos.hiddenStatuses')).toEqual([]);

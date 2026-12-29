@@ -422,6 +422,12 @@
 .noggin-view-header:has(+ .noggin-studio-search-bar) {
   padding-bottom: 10px;
 }
+.noggin-view-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .noggin-view-header-name {
   margin: 0;
   font-size: calc(var(--noggin-font-size) + 5px);
@@ -744,10 +750,6 @@
   opacity: 0.65;
   cursor: default;
 }
-.noggin-properties-error {
-  font-size: 11px;
-  color: var(--noggin-error-fg, #f14c4c);
-}
 .noggin-properties-location-row {
   display: flex;
   align-items: center;
@@ -892,6 +894,10 @@
 }
 .noggin-tools-island.is-expanded .noggin-tree-toolbar-toggle[data-active="true"] .noggin-palette-icon {
   color: var(--noggin-focus-ring);
+}
+.noggin-tools-island .noggin-skills-trigger {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
 }
 .noggin-tools-island-meta {
   display: flex;
@@ -3577,11 +3583,6 @@
   color: var(--noggin-elevated-fg-muted);
 }
 .noggin-instructions-status .codicon { font-size: 12px; }
-.noggin-instructions-error {
-  padding: 0 4px;
-  font-size: var(--noggin-font-size-xs);
-  color: var(--noggin-error-fg);
-}
 @container noggin-details (min-width: 640px) {
   .noggin-details-body.has-aside {
     grid-template-columns: minmax(0, 1fr) clamp(210px, 30%, 300px);
@@ -3859,9 +3860,6 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   opacity: 0.4;
   cursor: default;
 }
-.noggin-attachments-warning {
-  margin: 4px 2px 0;
-}
 
 /* ── Shared dismissible error/warning banner ────────────────────────── */
 
@@ -3885,23 +3883,11 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   color: var(--noggin-warning-fg);
 }
 
-.noggin-banner--compact {
-  gap: 6px;
-  padding: 5px 6px 5px 8px;
-  font-size: var(--noggin-font-size-xs);
-  line-height: 1.4;
-}
-
 .noggin-banner-icon {
   flex-shrink: 0;
   font-size: 14px !important;
   line-height: 1.45 !important;
   margin-top: 1px;
-}
-
-.noggin-banner--compact .noggin-banner-icon {
-  font-size: 13px !important;
-  line-height: 1.4 !important;
 }
 
 .noggin-banner-message {
@@ -3920,6 +3906,9 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
 
 .noggin-banner-action {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font: inherit;
   font-size: var(--noggin-font-size-xs);
   font-weight: 500;
@@ -3956,11 +3945,6 @@ button.noggin-attachment-target:hover .noggin-attachment-primary {
   color: inherit;
   opacity: 0.72;
   cursor: pointer;
-}
-
-.noggin-banner--compact .noggin-banner-dismiss {
-  width: 18px;
-  height: 18px;
 }
 
 .noggin-banner-dismiss:hover {
@@ -4299,6 +4283,103 @@ button.noggin-related-target:focus-visible {
 .noggin-state.paused      { color: var(--noggin-state-paused-fg); }
 .noggin-state.done        { color: var(--noggin-success-fg); }
 .noggin-state.archived    { color: var(--noggin-state-archived-fg); }
+
+/* Waiting and failing (WorkIndicator): the ring or error icon stands where the
+   icon it replaces was, and its popup says more. */
+.noggin-work-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.noggin-work-indicator.is-passive { cursor: inherit; }
+.noggin-work-indicator:not(.is-passive):hover { background-color: color-mix(in srgb, currentColor 12%, transparent); }
+.noggin-work-indicator:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 0;
+}
+.codicon.noggin-work-waiting { color: var(--noggin-canvas-fg-muted); }
+.codicon.noggin-work-failed { color: var(--noggin-error-fg); }
+/* A row's chevron doesn't take their place on hover, so they can be clicked. */
+.noggin-row:hover .twisty:has(+ .noggin-work-indicator) { display: none; }
+.noggin-row:hover .twisty + .noggin-work-indicator { display: inline-flex; }
+.noggin-work-popup {
+  box-sizing: border-box;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px;
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+  border: 1px solid var(--noggin-border);
+  border-radius: 8px;
+  box-shadow: var(--noggin-shadow-popover);
+  font-family: var(--noggin-font-family);
+  font-size: var(--noggin-font-size);
+  font-weight: 400;
+  cursor: default;
+  z-index: 2300;
+  -webkit-app-region: no-drag;
+}
+.noggin-work-popup:focus { outline: none; }
+[data-radix-popper-content-wrapper]:has(> .noggin-work-popup) { z-index: 2300; }
+.noggin-work { display: grid; gap: 6px; }
+.noggin-work + .noggin-work {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--noggin-border);
+}
+.noggin-work-detail {
+  color: var(--noggin-elevated-fg-muted);
+  overflow-wrap: anywhere;
+}
+/* Slow or failing background work, at the right end of the title row. */
+.noggin-background {
+  display: flex;
+  min-width: 0;
+  margin-left: auto;
+}
+/* The message gives way before the view's name does; its icon stays. */
+.noggin-view-header-row:has(.noggin-background) > .noggin-view-header-name {
+  flex-shrink: 0;
+  max-width: calc(100% - 32px);
+}
+.noggin-background-slow {
+  display: inline-flex;
+  color: var(--noggin-canvas-fg-muted);
+}
+.noggin-background-failing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 4px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--noggin-warning-fg);
+  font: inherit;
+  cursor: pointer;
+}
+.noggin-background-failing > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-background-failing:hover,
+.noggin-background-failing[data-state="open"] { background-color: color-mix(in srgb, currentColor 12%, transparent); }
+.noggin-background-failing:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: 0;
+}
+.noggin-background-behind {
+  display: flex;
+  gap: 18px;
+  white-space: nowrap;
+}
 
 /* StateGlyph: the state's text symbol, in a square as wide as its font
    size (set inline) so rows line up. */
@@ -5052,7 +5133,6 @@ button.noggin-related-target:focus-visible {
   opacity: 0.38;
   cursor: default;
 }
-.noggin-card-btn[aria-busy='true'] { cursor: progress; }
 .noggin-card-btn.is-danger { color: var(--noggin-error-fg); }
 .noggin-card-btn.is-active {
   color: var(--noggin-focus-ring);
@@ -7351,6 +7431,7 @@ ul.ctx-menu {
 }
 .noggin-settings-file-link {
   display: inline-flex;
+  flex-direction: row-reverse;
   align-items: center;
   gap: 4px;
   padding: 0;
@@ -7453,14 +7534,6 @@ ul.ctx-menu {
   flex-wrap: wrap;
   gap: 8px 16px;
   margin-top: 8px;
-}
-.noggin-settings-error {
-  margin-top: 4px;
-  padding: 4px 8px;
-  border: 1px solid var(--noggin-error-border);
-  border-radius: var(--noggin-radius);
-  background-color: var(--noggin-error-bg);
-  color: var(--noggin-error-fg);
 }
 .noggin-settings-archived-empty {
   margin: 8px 0 0;
@@ -8098,6 +8171,11 @@ ul.ctx-menu {
   border-bottom: 1px solid var(--noggin-border);
 }
 
+.noggin-collab-card-work {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--noggin-border);
+}
+
 /* Clickable avatar button + anchored appearance picker popover */
 .noggin-collab-avatar-btn {
   position: relative;
@@ -8621,11 +8699,6 @@ ul.ctx-menu {
 }
 .noggin-archived-collab-row:hover {
   background-color: var(--noggin-row-hover-bg);
-}
-.noggin-archived-collab-error {
-  margin: 4px 8px;
-  font-size: 11px;
-  color: var(--noggin-error-fg, #f14c4c);
 }
 .noggin-stack-switcher-title,
 .noggin-stack-switcher-placeholder {
@@ -9598,17 +9671,6 @@ ul.ctx-menu {
   align-items: center;
   gap: 6px;
 }
-.noggin-browser-error {
-  padding: 6px 10px;
-  border: 1px solid var(--noggin-error-border);
-  border-radius: var(--noggin-radius);
-  background-color: var(--noggin-error-bg);
-  color: var(--noggin-error-fg);
-  font-size: var(--noggin-font-size-sm);
-}
-.noggin-browser-error--bar {
-  margin: 8px 10px 0;
-}
 
 /* ── Split skill control & AboutSkillDialog ──────────────────────── */
 
@@ -10465,18 +10527,6 @@ button.noggin-notif-item:focus-visible {
 }
 .noggin-notif-body p:first-child { margin-top: 0; }
 .noggin-notif-body p:last-child { margin-bottom: 0; }
-.noggin-notif-error {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  border-radius: var(--noggin-radius);
-  border: 1px solid var(--noggin-error-border);
-  background-color: var(--noggin-error-bg);
-  color: var(--noggin-error-fg);
-  font-size: var(--noggin-font-size-xs);
-}
-
 .noggin-notif-actions {
   display: flex;
   flex-wrap: wrap;

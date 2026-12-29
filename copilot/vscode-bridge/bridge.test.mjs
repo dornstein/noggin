@@ -1,43 +1,38 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  cleanTitle,
-  collaboratorIdForHostChat,
-  extractHostChatId,
-  extractHostSessionId,
-  readHostChats,
-  readHostChatTitle,
-  readHostSession,
-  probeHostSessionById,
-  readHostSessions,
-} from './chat-title.mjs';
+import { collaboratorIdForHostChat } from '../collaborator-sync.mjs';
+import { bridgesOver } from '../test-bridges.mjs';
+import { cleanTitle, extractHostChatId, extractHostSessionId } from './chats.mjs';
 
-function sessionWith(result) {
-  return { rpc: { tools: { execute: vi.fn().mockResolvedValue(result) } } };
-}
+const CHAT = 'agent-host-session://ahp-session/root-1?chat=nested-a';
 
-describe('readHostSession', () => {
+/** The bridge, with `execute` standing in for VS Code's tools. */
+const over = (execute, options) => bridgesOver({ rpc: { tools: { execute } } }, options).vscode;
+const answering = (result) => over(vi.fn().mockResolvedValue(result));
+
+describe('reading sessions and chats', () => {
   it('reads the owning Host Session ID and live title across manual renames', async () => {
-    const session = sessionWith(JSON.stringify({
+    const execute = vi.fn().mockResolvedValue(JSON.stringify({
       session: 'ahp-session:/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60',
       title: 'Noggin Plugin',
     }));
-    expect(await readHostSession(session)).toEqual({
+    const vscode = over(execute);
+    expect(await vscode.readSession()).toEqual({
       id: '2bc1d30e-7594-4b92-9c6d-af9d55c2ab60',
       hostSessionId: '2bc1d30e-7594-4b92-9c6d-af9d55c2ab60',
       isAgentHost: true,
       title: 'Noggin Plugin',
     });
-    session.rpc.tools.execute.mockResolvedValue({
+    execute.mockResolvedValue({
       resultType: 'success',
       textResultForLlm: JSON.stringify({
         session: 'ahp-session:/2bc1d30e-7594-4b92-9c6d-af9d55c2ab60',
         title: 'ice cream',
       }),
     });
-    expect(await readHostChatTitle(session)).toBe('ice cream');
-    expect(session.rpc.tools.execute).toHaveBeenLastCalledWith({
+    expect((await vscode.readSession()).title).toBe('ice cream');
+    expect(execute).toHaveBeenLastCalledWith({
       name: 'get_current_session', arguments: {},
     });
   });
@@ -54,11 +49,11 @@ describe('readHostSession', () => {
   });
 
   it('surfaces lookup failures and malformed metadata', async () => {
-    await expect(readHostChatTitle(sessionWith({
+    await expect(answering({
       resultType: 'failure', textResultForLlm: 'Tool not available',
-    }))).rejects.toThrow('Tool not available');
-    await expect(readHostChatTitle(sessionWith('{}'))).rejects.toThrow('no title');
-    await expect(readHostChatTitle(sessionWith('not JSON'))).rejects.toThrow();
+    }).readSession()).rejects.toThrow('Tool not available');
+    await expect(answering('{}').readSession()).rejects.toThrow('no title');
+    await expect(answering('not JSON').readSession()).rejects.toThrow();
   });
 
   it('keeps titles single-line and does not invent a title', () => {
@@ -67,7 +62,7 @@ describe('readHostSession', () => {
   });
 
   it('extracts workspace, git branch, status, and worktree metadata when present', async () => {
-    const mainSession = sessionWith(JSON.stringify({
+    const mainSession = answering(JSON.stringify({
       session: 'ahp-session:/abc',
       title: 'Main work',
       status: 'inProgress',
@@ -77,7 +72,7 @@ describe('readHostSession', () => {
       modifiedAt: '2026-12-10T18:00:00.000Z',
       git: { branch: 'main' },
     }));
-    expect(await readHostSession(mainSession)).toEqual({
+    expect(await mainSession.readSession()).toEqual({
       id: 'abc',
       hostSessionId: 'abc',
       isAgentHost: true,
@@ -90,7 +85,7 @@ describe('readHostSession', () => {
       modifiedAt: '2026-12-10T18:00:00.000Z',
     });
 
-    const wtSession = sessionWith(JSON.stringify({
+    const wtSession = answering(JSON.stringify({
       session: 'ahp-session:/def',
       title: 'Worktree task',
       workingDirectory: 'C:\\repos\\noggin-wt-1',
@@ -98,7 +93,7 @@ describe('readHostSession', () => {
       projectUri: 'file:///c:/repos/noggin',
       git: { branch: 'fix/race' },
     }));
-    expect(await readHostSession(wtSession)).toMatchObject({
+    expect(await wtSession.readSession()).toMatchObject({
       id: 'def',
       hostSessionId: 'def',
       title: 'Worktree task',
@@ -107,7 +102,7 @@ describe('readHostSession', () => {
     });
 
     // file:/// URI workingDirectory matching projectUri is NOT flagged as a worktree.
-    const uriSession = sessionWith(JSON.stringify({
+    const uriSession = answering(JSON.stringify({
       session: 'ahp-session:/uri-1',
       title: 'Same repo',
       workingDirectory: 'file:///c%3A/repos/noggin',
@@ -115,12 +110,12 @@ describe('readHostSession', () => {
       projectUri: 'file:///c%3A/repos/noggin',
       git: { branch: 'users/davidorn/canvas-ui' },
     }));
-    const uriParsed = await readHostSession(uriSession);
+    const uriParsed = await uriSession.readSession();
     expect(uriParsed.isWorktree).toBeUndefined();
     expect(uriParsed.workingDirectory).toMatch(/repos[\\/]noggin$/i);
   });
 
-  it('reads active Host Sessions plus workspace-scoped archived sessions via list_sessions', async () => {
+  it('reads active chats everywhere, plus the archived ones of one workspace', async () => {
     const execute = vi.fn(async ({ arguments: args }) => {
       if (args?.includeArchived) {
         return JSON.stringify({
@@ -163,12 +158,11 @@ describe('readHostSession', () => {
         ],
       });
     });
-    const session = { rpc: { tools: { execute } } };
-    const list = await readHostSessions(session, { workspace: 'C:\\repos\\noggin' });
+    const list = await over(execute).readChats({ workspace: 'C:\\repos\\noggin' });
     expect(list).toHaveLength(2);
-    expect(list[0]).toMatchObject({ id: 's1', status: 'inProgress', branch: 'main' });
+    expect(list[0]).toMatchObject({ hostChatId: 's1', status: 'inProgress', branch: 'main' });
     expect(list[0].isWorktree).toBeUndefined();
-    expect(list[1]).toMatchObject({ id: 's2', status: 'idle,archived', isWorktree: true, branch: 'feat/wt' });
+    expect(list[1]).toMatchObject({ hostChatId: 's2', isArchived: true, isWorktree: true, branch: 'feat/wt' });
     expect(execute).toHaveBeenCalledWith({ name: 'list_sessions', arguments: {} });
     expect(execute).toHaveBeenCalledWith({
       name: 'list_sessions',
@@ -210,7 +204,7 @@ describe('readHostSession', () => {
       ],
     }));
 
-    const chats = await readHostChats({ rpc: { tools: { execute } } });
+    const chats = await over(execute).readChats();
     expect(chats).toHaveLength(5);
 
     const main = chats.find((c) => c.hostChatId === 'root-1');
@@ -277,7 +271,7 @@ describe('readHostSession', () => {
         }
         return JSON.stringify({ sessions: [] });
       });
-      const chats = await readHostChats({ rpc: { tools: { execute } } }, { workspace: 'C:\\repos\\noggin' });
+      const chats = await over(execute).readChats({ workspace: 'C:\\repos\\noggin' });
       expect(chats).toHaveLength(2);
       expect(chats.every((c) => c.isArchived)).toBe(true);
     } finally {
@@ -285,7 +279,12 @@ describe('readHostSession', () => {
     }
   });
 
-  it('supports direct probeHostSessionById lookups for single archived sessions', async () => {
+  it("fails instead of saying there are no chats when VS Code can't list them", async () => {
+    const execute = vi.fn().mockRejectedValue(new Error('busy'));
+    await expect(over(execute).readChats()).rejects.toThrow('busy');
+  });
+
+  it('looks up one session, archived or not, and tells a deleted one from no answer', async () => {
     const execute = vi.fn().mockResolvedValue(JSON.stringify({
       sessions: [{
         session: 'ahp-session:/direct-1',
@@ -294,12 +293,56 @@ describe('readHostSession', () => {
         status: 'idle,archived',
       }],
     }));
-    const chats = await probeHostSessionById({ rpc: { tools: { execute } } }, 'direct-1');
+    const chats = await over(execute).lookUpSession('direct-1');
     expect(execute).toHaveBeenCalledWith({
       name: 'list_sessions',
       arguments: { session: 'ahp-session:/direct-1' },
     });
     expect(chats).toHaveLength(1);
     expect(chats[0]).toMatchObject({ hostChatId: 'direct-1', isArchived: true });
+    expect(await answering('{"sessions":[]}').lookUpSession('gone')).toEqual([]);
+    expect(await answering({ resultType: 'failure', error: 'busy' }).lookUpSession('direct-1')).toBeNull();
+  });
+});
+
+describe('doing things in VS Code', () => {
+  it("says which refusals are about the chat's own rules, and which mean VS Code can't", async () => {
+    const refusing = (error) => over(async () => { throw new Error(error); });
+    await expect(refusing('Invalid archive_chat input: refusing to archive the chat this tool runs in.').archiveChat(CHAT))
+      .rejects.toMatchObject({ code: 'own-chat' });
+    await expect(refusing('Unknown tool create_session').startChat({ title: 'A', prompt: 'B' })).rejects.toMatchObject({ code: 'unavailable' });
+    const timeout = await refusing('network timeout').startChat({ title: 'A', prompt: 'B' }).catch((error) => error);
+    expect(timeout.message).toBe('network timeout');
+    expect(timeout.code).toBeUndefined();
+  });
+
+  it('takes a canceled message back, unless the other chat has started on it', async () => {
+    for (const [action, isTakenBack] of [['cancelled', true], ['notCancelled', false]]) {
+      const abort = new AbortController();
+      const execute = vi.fn(async ({ arguments: args }) => {
+        if (args.operation === 'cancel') return JSON.stringify({ action });
+        abort.abort();
+        return JSON.stringify({ action: 'queued', messageId: 'm-1', revision: 3 });
+      });
+      const sent = over(execute).sendMessage(CHAT, 'Yes', { signal: abort.signal });
+      if (isTakenBack) await expect(sent).rejects.toMatchObject({ name: 'AbortError' });
+      else await sent;
+      expect(execute).toHaveBeenLastCalledWith({
+        name: 'send_message',
+        arguments: { session: CHAT, operation: 'cancel', messageId: 'm-1', expectedRevision: 3 },
+      });
+    }
+  });
+
+  it('opens things in this window, and stops waiting when canceled', async () => {
+    const run = vi.fn(async () => {});
+    const vscode = over(vi.fn(), { graceMs: 5, importHost: async () => ({ getHost: () => ({ commands: { execute: run } }) }) });
+    await vscode.open(CHAT);
+    expect(run).toHaveBeenCalledWith('_workbench.open', CHAT);
+    run.mockReturnValue(new Promise(() => {}));
+    await expect(vscode.open(CHAT, { signal: AbortSignal.timeout(5) })).rejects.toMatchObject({ name: 'TimeoutError' });
+
+    const elsewhere = over(vi.fn(), { importHost: async () => { throw new Error('no such module'); } });
+    await expect(elsewhere.open(CHAT)).rejects.toMatchObject({ code: 'unavailable' });
   });
 });

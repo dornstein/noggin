@@ -2,12 +2,13 @@
 //
 // Wraps a `Transport` and exposes a typed request/notification API:
 //
-//   await client.request('verb.add', { sessionId, opts });
-//   client.notify('host.refocus');
+//   await client.request('verb.add', { sessionId, opts }, { signal });
+//   client.notify('refocus');
 //   client.onNotification((method, params) => …);
 //
 // Responsibilities:
 //   - Correlate outgoing requests with incoming responses by id.
+//   - Tell the peer when a request's signal is aborted.
 //   - Reject all pending requests when the transport disconnects.
 //   - Optional heartbeat: emit pings on an interval; expect pongs
 //     within a timeout, otherwise mark disconnected.
@@ -21,7 +22,7 @@
 import type { RpcMessage, RpcRequest, RpcErrorPayload } from './envelope.ts';
 import { isError, isNotification, isPing, isPong, isResponse, isRequest } from './envelope.ts';
 import { Emitter } from './emitter.ts';
-import { NogginRpcError, type RpcFrameworkErrorCode } from './errors.ts';
+import { NogginRpcError, canceledError, type RpcFrameworkErrorCode } from './errors.ts';
 import type { RpcDisposable, Transport } from './transport.ts';
 
 /** @public Options for `RpcClient` / `RpcServer` heartbeat behaviour. */
@@ -45,10 +46,19 @@ export interface RpcClientOptions {
   idGenerator?: () => string;
 }
 
+/** @public Options for one `RpcClient.request`. */
+export interface RpcRequestOptions {
+  /** Abort it to cancel the request. The peer is told, and the request
+   *  still settles with the peer's answer: its result if the work had
+   *  already finished, otherwise a rejection with code `rpc.canceled`. */
+  signal?: AbortSignal;
+}
+
 interface PendingRequest {
   resolve(value: unknown): void;
   reject(error: NogginRpcError): void;
-  timeoutHandle?: ReturnType<typeof setTimeout>;
+  /** Stops the timeout and stops listening for a cancel. */
+  release(): void;
 }
 
 /**
@@ -100,32 +110,52 @@ export class RpcClient {
    * on framework failure (`rpc.*` codes) or with the server's error
    * envelope unwrapped if the handler threw.
    */
-  request<T = unknown>(method: string, params?: unknown): Promise<T> {
+  request<T = unknown>(method: string, params?: unknown, { signal }: RpcRequestOptions = {}): Promise<T> {
     if (!this.connected) {
       return Promise.reject(this.disposedError());
     }
+    if (signal?.aborted) return Promise.reject(canceledError(method));
     return new Promise<T>((resolve, reject) => {
       const id = this.opts.idGenerator();
-      const pending: PendingRequest = {
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+      const cancel = () => {
+        try { this.transport.send({ type: 'cancel', id }); } catch { /* dying: the disconnect rejects it */ }
+      };
+      this.pending.set(id, {
         resolve: (v) => resolve(v as T),
         reject,
-      };
+        release: () => {
+          clearTimeout(timeoutHandle);
+          signal?.removeEventListener('abort', cancel);
+        },
+      });
       if (this.opts.requestTimeoutMs > 0) {
-        pending.timeoutHandle = setTimeout(() => {
-          this.pending.delete(id);
+        timeoutHandle = setTimeout(() => {
+          this.take(id);
           reject(new NogginRpcError('rpc.timeout', `request ${method} timed out after ${this.opts.requestTimeoutMs}ms`));
         }, this.opts.requestTimeoutMs);
       }
-      this.pending.set(id, pending);
       const msg: RpcRequest = { type: 'request', id, method, params };
       try {
         this.transport.send(msg);
+        signal?.addEventListener('abort', cancel, { once: true });
       } catch (e) {
-        this.pending.delete(id);
-        if (pending.timeoutHandle) clearTimeout(pending.timeoutHandle);
+        this.take(id);
         reject(new NogginRpcError('rpc.disconnected', e instanceof Error ? e.message : String(e)));
       }
     });
+  }
+
+  /** Remove a request that's about to settle. */
+  private take(id: string): PendingRequest | undefined {
+    const pending = this.pending.get(id);
+    this.pending.delete(id);
+    pending?.release();
+    return pending;
+  }
+
+  private rejectAll(error: NogginRpcError): void {
+    for (const id of [...this.pending.keys()]) this.take(id)?.reject(error);
   }
 
   /**
@@ -158,12 +188,7 @@ export class RpcClient {
     this.disposed = true;
     this.stopHeartbeat();
     for (const dispose of this.subscriptions.splice(0)) dispose.dispose();
-    const err = new NogginRpcError('rpc.disposed', 'rpc client disposed');
-    for (const [id, p] of this.pending) {
-      if (p.timeoutHandle) clearTimeout(p.timeoutHandle);
-      p.reject(err);
-      this.pending.delete(id);
-    }
+    this.rejectAll(new NogginRpcError('rpc.disposed', 'rpc client disposed'));
     try { this.transport.close(); } catch { /* swallow */ }
     this.disconnects.emit();
     this.disconnects.clear();
@@ -173,19 +198,11 @@ export class RpcClient {
   private handleIncoming(msg: RpcMessage): void {
     if (this.disposed) return;
     if (isResponse(msg)) {
-      const p = this.pending.get(msg.id);
-      if (!p) return; // stale or duplicate
-      this.pending.delete(msg.id);
-      if (p.timeoutHandle) clearTimeout(p.timeoutHandle);
-      p.resolve(msg.result);
+      this.take(msg.id)?.resolve(msg.result); // absent when stale or duplicate
       return;
     }
     if (isError(msg)) {
-      const p = this.pending.get(msg.id);
-      if (!p) return;
-      this.pending.delete(msg.id);
-      if (p.timeoutHandle) clearTimeout(p.timeoutHandle);
-      p.reject(NogginRpcError.fromPayload(msg.error));
+      this.take(msg.id)?.reject(NogginRpcError.fromPayload(msg.error));
       return;
     }
     if (isNotification(msg)) {
@@ -263,12 +280,7 @@ export class RpcClient {
     if (this.peerDead || this.disposed) return;
     this.peerDead = true;
     this.stopHeartbeat();
-    const err = new NogginRpcError(code, message);
-    for (const [id, p] of this.pending) {
-      if (p.timeoutHandle) clearTimeout(p.timeoutHandle);
-      p.reject(err);
-      this.pending.delete(id);
-    }
+    this.rejectAll(new NogginRpcError(code, message));
     this.disconnects.emit();
   }
 

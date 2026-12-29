@@ -101,7 +101,7 @@ export function createNotificationActions({
         throw new Error('replyText or answer is required for reply action');
       }
       if (!isSelfSession && !targetLink) {
-        throw new Error('Could not reach the originating session to deliver this reply.');
+        throw new Error('Could not reach the chat to deliver this reply.');
       }
       // TEMPORARY (vscode#351856): see refused-replies.mjs. The card says this already,
       // unless the other chat was tied to an account just now.
@@ -142,7 +142,8 @@ export function createNotificationActions({
         sending.delete(running.id);
       }
       await updateRun(store, running.id, { delivered: true }).catch(() => {});
-      if (answers) await resolveAnswered(store, answers);
+      // The chat has the reply. If this can't be saved, the chat takes the question down when it picks the reply up.
+      if (answers) await resolveAnswered(store, answers).catch(() => {});
       return { ok: true, id, action, dismissed: true };
     }
 
@@ -197,7 +198,7 @@ export function createNotificationActions({
     if (action === 'archive_session') {
       const outcome = await archiveTarget();
       if (!outcome.archived && !outcome.pending) {
-        const reason = outcome.reason || 'Could not archive the originating session.';
+        const reason = outcome.reason || 'Could not archive the chat.';
         if (allowRecentlyDismissed) {
           const retryNotification = await postArchiveRetryCard(reason);
           return {
@@ -222,7 +223,7 @@ export function createNotificationActions({
         await takeDown();
         return { ok: true, id, action, dismissed: true };
       }
-      const reason = outcome.reason || 'Could not archive the originating session.';
+      const reason = outcome.reason || 'Could not archive the chat.';
       const retryNotification = await postArchiveRetryCard(reason);
       return {
         ok: true,

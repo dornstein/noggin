@@ -63,3 +63,32 @@ test('the titlebar menu surfaces the desktop actions', async () => {
   await expect(menu).toContainText('About noggin');
   await win.keyboard.press('Escape');
 });
+
+test('exports the focused noggin to a Markdown file from the titlebar menu', async () => {
+  const source = path.join(temp, 'export-fixture.noggin.yaml');
+  const destination = path.join(temp, 'export.md');
+  fs.writeFileSync(source, 'schemaVersion: 1\ntitle: Export fixture\nitems: []\n', 'utf8');
+  await app.evaluate(({ dialog }, { source, destination }) => {
+    const showOpenDialog = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = showOpenDialog;
+      return { canceled: false, filePaths: [source] };
+    };
+    const showSaveDialog = dialog.showSaveDialog;
+    dialog.showSaveDialog = async () => {
+      dialog.showSaveDialog = showSaveDialog;
+      return { canceled: false, filePath: destination };
+    };
+  }, { source, destination });
+
+  await win.keyboard.press('Control+k');
+  await win.getByRole('button', { name: 'From disk…' }).click();
+  await expect(win.getByRole('dialog', { name: 'Open noggin' })).toBeHidden();
+  await win.getByRole('button', { name: 'Menu', exact: true }).click();
+  await win.getByRole('menuitem', { name: 'Export to Markdown…' }).click();
+  const exportDialog = win.getByRole('dialog', { name: 'Export to Markdown' });
+  await expect(exportDialog).not.toContainText('Whole noggin');
+  await exportDialog.getByRole('button', { name: 'Save as…' }).click();
+  await expect(exportDialog).toBeHidden();
+  expect(fs.readFileSync(destination, 'utf8')).toBe('# Export fixture\n\nThis noggin has no items.\n');
+});

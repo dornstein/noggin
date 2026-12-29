@@ -80,6 +80,7 @@ export async function giveAnswer(
       if (!isPending()) done();
     });
   }
+  if (!store.get(id)) return true;
   // Under the lock, so the call can't take it after this has given up on it.
   await release(store, (n) => n.id === id);
   return !store.get(id);

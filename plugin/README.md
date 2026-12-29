@@ -37,7 +37,7 @@ copilot plugin marketplace add dornstein/noggin
 copilot plugin install noggin@noggin
 ```
 
-Or, inside an interactive `copilot` session, the slash-command form:
+Or, in a Copilot CLI chat, the slash-command form:
 
 ```
 /plugin marketplace add dornstein/noggin
@@ -53,7 +53,7 @@ claude plugin marketplace add dornstein/noggin
 claude plugin install noggin@noggin
 ```
 
-Or, inside an interactive session:
+Or, in a chat:
 
 ```
 /plugin marketplace add dornstein/noggin
@@ -91,19 +91,23 @@ and install.
   workspace's noggin (`.noggin.yaml` at the workspace root) live, using the
   same tree and details UI as the desktop app
   (drag-and-drop, note editing), plus a read-only
-  panel with the agent's own todo list for the session (hidden on Copilot
+  panel with the agent's own todo list for the chat (hidden on Copilot
   versions without the todo API). The tools are the
   MCP tool table with `noggin` optional, defaulting to that file. The
-  extension starts with the session and switches the plugin's MCP server
-  off for that session, so the agent sees one set of noggin tools.
+  extension starts with the chat and switches the plugin's MCP server
+  off for that chat, so the agent sees one set of noggin tools.
   The gear button beside **Color titles by state** opens Settings:
   all eight agent co-maintenance switches, display preferences, and
   agent-todo preferences. Changes save automatically for all noggins
-  on the machine; agent hooks apply to Copilot sessions. The existing
+  on the machine; agent hooks apply to Copilot chats. The existing
   book button (also reachable from Settings) edits agent instructions.
   Questions agents ask with Copilot's `ask_user` tool show up as cards in
   the noggin instead of forms in the chat, unless you turn off **Agents
   ask questions in the noggin**.
+  The first time a new chat adds or changes an item, the noggin opens by
+  itself, showing only that chat's items. If you close it, it stays
+  closed. To stop it opening by itself, turn off **Open the noggin in new
+  chats**.
   Experimental.
 
 The skill teaches the agent when and how to use noggin's `add`, `done`,
@@ -134,7 +138,7 @@ the usual `npx -y <package>@latest` idiom just works.
 Every tool call carries a required `noggin` parameter (a canonical
 location string like `~/.noggin.yaml`, `./.noggin.yaml`, or
 `file:///abs/path.yaml`) so one MCP server can serve multiple noggins
-in the same session. There is no server-wide env-var fallback.
+in the same chat. There is no server-wide env-var fallback.
 
 File locations vary by host — e.g. `~/.config/claude/claude_desktop_config.json`
 for Claude Code, or `mcpServers` inside `~/.codex/config.toml` for Codex CLI.

@@ -215,11 +215,12 @@ what may be out of date.
 ## `NogginTree`
 
 Drag-and-drop tree backed by a virtualized list with keyboard
-navigation, drag reordering, and inline rename. The selected row shows
-its most likely next actions, then a **…** button that opens every
-action for the item in a popover: its state, item actions grouped by
-kind (Open, Edit, Add, Move, Copy, Paste, Show in), and agent actions.
-Right-clicking any row opens the same popover.
+navigation, drag reordering, and inline rename. The selected row, and
+the row under the pointer, show their most likely next actions, then a
+**…** button that opens every action for the item in a popover: its
+state, item actions grouped by kind (Open, Edit, Add, Move, Copy, Paste,
+Show in), and agent actions. Right-clicking any row opens the same
+popover.
 
 ```tsx
 import { NogginTree, createNogginActions, projectTree } from '@noggin/ui';
@@ -328,6 +329,15 @@ headers are context, not search matches. Clear the input or press Escape
 to restore the view. Search stays local to the open tree and resets when
 another noggin is opened. Drag-and-drop is disabled while searching.
 
+The **Everything | This chat** switch narrows every view to the items
+associated with one collaborator: those it added, wrote a note on, started,
+or finished, plus those it has an active card on. Hidden ancestors stay as
+dimmed context, and Pulse lists only that collaborator's changes. Its arrow
+picks a different collaborator. **This chat** appears when the host has a
+connected collaborator; without one it reads **Choose…**. The switch
+combines with the state filters and search, starts on **Everything** each
+time the tree opens, and isn't saved.
+
 State-colored titles are controlled by the global `tree.stateColoredTitles`
 setting (on by default); the canvas toggles it with a button next to its
 Theme menu. When on, each title takes its state
@@ -335,9 +345,9 @@ icon's color, which clears 3:1 contrast on light and dark rows. Done and
 Flow-context titles remain fully opaque
 so fading doesn't reduce their text contrast.
 
-The **Natural**, **Flow**, **Pulse**, and **Markdown** buttons select one
+The **Orient**, **Natural**, **Flow**, and **Pulse** buttons select one
 view; the choice is the per-noggin setting `tree.view` (`natural`, `flow`,
-`timeline`, or `markdown`). Pulse is the timeline view described below.
+`timeline`, or `orient`). Pulse is the timeline view described below.
 Timeline shows one entry per recently changed item, newest observed change
 first, with its latest change or added note text below the title. It collects
 changes while any view is selected, starting when the tree opens. The feed
@@ -349,28 +359,13 @@ That color stays assigned while the Timeline still references the agent.
 Selecting an entry uses the same details pane as the other views. Timeline
 doesn't support drag-to-reorder or structural reorder shortcuts.
 
-The Markdown view is a continuous read-only document of the entire
-noggin, in natural tree order. It includes completed and paused items,
-every note (oldest first, with rendered Markdown and dated timestamps;
-toggleable via the toolbar's **Notes** option, saved per noggin as
-`markdown.includeNotes`), prerequisites, and the noggin's own
-instructions when present. The toolbar also switches between rendered
-**Preview** and raw **Source** (`markdown.mode`), and includes a
-**Copy** button that copies the formatted Markdown document (respecting
-the current options) to the clipboard. Linked placements jump to the
-item's canonical section instead of duplicating its notes and
-descendants. Stable item keys identify section anchors, so changing
-outline positions does not break references.
-
-A wide reading outline becomes an **On this page** menu in narrow
-panels. Heading labels respect `item.titlePrefix`; visual indentation is capped
-at two levels while full outline paths remain available. Live changes
-preserve the current reading anchor. There are no mutation shortcuts,
-drag/drop, item menus, or editable details links in this view. Search and
-hidden-state preferences are ignored without clearing them, and Pulse
-continues collecting changes while Markdown is selected. An empty
-document stays read-only; hosts can supply `emptyState` for their
-first-item UI in the editable views without losing the view selector.
+**Export to Markdown…** in the global menu opens `NogginExportDialog`.
+It exports the whole noggin in its normal tree order, regardless of the
+current view, search, or filters. **Include notes** is off by default.
+**Copy to Clipboard** and **Save as…** use the same Markdown. It includes
+descriptions, prerequisites, attachment links, and the noggin's instructions.
+A linked item points to its original section without repeating its children
+or notes.
 
 The natural view is the noggin's own outline. The flow view groups
 rows by where the work stands, under collapsible headers in the

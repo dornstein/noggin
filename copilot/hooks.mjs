@@ -19,7 +19,8 @@ const SWITCH_BLOCK = /<!--\s*switch:([\w.-]+)\s*-->([\s\S]*?)<!--\s*\/switch:\1\
 const WORK_TOOLS = new Set(['edit', 'create', 'apply_patch']);
 
 export const MID_TURN_NUDGE = 'noggin: your todo list just changed. If the shape of the work changed (something started, finished, found, blocked, or dropped), update the noggin to match.';
-export const WORK_NUDGE = 'noggin: this turn edited files without updating the noggin yet. Before your final reply, check the tree (noggin_show) and reconcile it — start, add, note, or close what this work touched — or leave it alone if nothing meets the item bar.';
+export const WORK_NUDGE = 'noggin: this turn edited files without updating the noggin yet. Do it now, not at the end: unless this work already has an item in progress, check the tree (noggin_show) and start or add one. Before your final reply, note or close what you finished. Leave the noggin alone if nothing meets the item bar.';
+export const FIRST_ITEM_REMINDER = "noggin: this chat's work isn't in the noggin yet. As soon as you know what the work is, and always before you change files, check the tree (noggin_show), then start its item or add one. Leave the noggin alone if nothing meets the item bar.";
 export const STOP_REASON = 'Before you stop: this turn did work but changed nothing in the noggin. Reconcile it (start, add, note, or close the items this work touched), or say briefly why nothing needs to change.';
 export const NEXT_PROMPT_REMINDER = 'noggin: your previous turn did work but changed nothing in the noggin. Reconcile it before starting this request.';
 
@@ -75,10 +76,15 @@ function touchedBy(entry, bySet) {
     || (Array.isArray(entry.history) && entry.history.some((h) => bySet.has(h.by)));
 }
 
+const idSet = (by) => {
+  const ids = new Set(typeof by === 'string' ? [by] : (by ?? []));
+  ids.delete('');
+  return ids;
+};
+
 /** This session's items: the open items `by` (one id or an iterable of ids) has worked on, as text-tree rows. */
 export function sessionItemsText(noggin, by) {
-  const bySet = new Set(typeof by === 'string' ? [by] : (by ?? []));
-  bySet.delete('');
+  const bySet = idSet(by);
   if (bySet.size === 0) return '';
   const items = noggin.items.filter((e) => !isLink(e) && e.status !== 'done' && !e.archived && touchedBy(e, bySet));
   if (items.length === 0) return '';
@@ -91,7 +97,7 @@ export function sessionItemsText(noggin, by) {
     archived: item.archived,
     waiting: (item.after ?? []).some((key) => noggin.findByKey(key)?.status !== 'done'),
   })));
-  return `Open noggin items this session has worked on:\n${rows.trimEnd()}`;
+  return `Open noggin items this chat has worked on:\n${rows.trimEnd()}`;
 }
 
 const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false, reconcileRequested: false, changes: new Map() });
@@ -106,6 +112,9 @@ const newTurn = () => ({ didWork: false, workNudged: false, nogginChanged: false
  *   then add nothing, so sessions don't start noggins unasked)
  * @param {() => string} deps.readSkill  the shipped SKILL.md's text
  * @param {(message: string) => void} deps.log
+ * @param {(conversationId?: string) => boolean} [deps.hasEarlierPrompt]
+ *   whether the chat's log already has a message. This prompt is logged moments
+ *   after its hook starts, so it's asked before anything is awaited.
  * @param {(prompt: string) => string} [deps.waitingCards]
  *   what to tell the agent about its notifications the user hasn't dealt with, or ''
  * @param {() => string} [deps.progressReminder]
@@ -120,6 +129,7 @@ export function createNogginHooks({
   byIds,
   onActivity,
   onUserPrompt,
+  hasEarlierPrompt,
   waitingCards,
   progressReminder,
 }) {
@@ -128,6 +138,8 @@ export function createNogginHooks({
   let sent = null;
   let compacted = false;
   let todosChanged = false;
+  let hasPrompted = false;
+  let hasTouchedItem = false;
   let turn = newTurn();
 
   const emitActivity = (busy) => {
@@ -219,6 +231,8 @@ export function createNogginHooks({
 
     onUserPromptSubmitted: guarded('onUserPromptSubmitted', async (input, invocation) => {
       if (input.agentId) return undefined;
+      const isFirstPrompt = !hasPrompted && hasEarlierPrompt?.(invocation?.sessionId) !== true;
+      hasPrompted = true;
       if (typeof onUserPrompt === 'function' && typeof input.prompt === 'string' && input.prompt.trim()) {
         try { onUserPrompt(input.prompt, invocation); } catch { /* never break hooks */ }
       }
@@ -228,14 +242,21 @@ export function createNogginHooks({
       const parts = [];
       if (typeof waitingCards === 'function') parts.push(waitingCards(String(input.prompt ?? '')));
       const noggin = await workspaceNoggin();
+      const remindToReconcile = Boolean(noggin) && on('agent.nextPromptReminder') && needsReconcile(previous);
       if (noggin && on('agent.promptContext')) {
         if (needsContext(noggin)) {
           const canvasState = await readCanvasState();
           parts.push(sendContext(noggin, canvasState));
         }
-        parts.push(sessionItemsText(noggin, await byOf(invocation)));
+        const by = await byOf(invocation);
+        parts.push(sessionItemsText(noggin, by));
+        // Not with the first message: the agent can't know yet what the chat is about.
+        if (!isFirstPrompt && !remindToReconcile && !noggin.readOnly) {
+          hasTouchedItem ||= noggin.items.some((entry) => touchedBy(entry, idSet(by)));
+          if (!hasTouchedItem) parts.push(FIRST_ITEM_REMINDER);
+        }
       }
-      if (noggin && on('agent.nextPromptReminder') && needsReconcile(previous)) parts.push(NEXT_PROMPT_REMINDER);
+      if (remindToReconcile) parts.push(NEXT_PROMPT_REMINDER);
       const additionalContext = parts.filter(Boolean).join('\n\n');
       return additionalContext ? { additionalContext } : undefined;
     }),
@@ -296,6 +317,8 @@ export function createNogginHooks({
     noteTodosChanged: () => { todosChanged = true; },
     /** One of the extension's tools changed the noggin. */
     noteNogginChanged: () => { turn.nogginChanged = true; },
+    /** This chat added or changed an item, or put up a card. */
+    noteItemTouched: () => { hasTouchedItem = true; },
     /**
      * Add a tool call's changes (summary.mjs's toolChanges) to this turn's,
      * and return the turn's summary line so far: '' when the summary rule

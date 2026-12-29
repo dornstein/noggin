@@ -31,7 +31,7 @@ const VALID_ACTIONS = new Set<NogginNotificationActionKind>([
 
 /**
  * @public The label and default description of each action other than `'reply'`. The label can't be overridden, so a button that closes or archives always reads the same.
- * `mainChatDescription` replaces the description when a main chat sent the notification: only a main chat can have others nested under it.
+ * `mainChatDescription` replaces the description when a main chat sent the notification, unless it's known to have no chats nested under it.
  */
 export const BUILT_IN_NOTIFICATION_ACTIONS: Readonly<Record<
   Exclude<NogginNotificationActionKind, 'reply'>,

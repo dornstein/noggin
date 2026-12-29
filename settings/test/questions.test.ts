@@ -28,6 +28,16 @@ describe('questions', () => {
     expect(await giveAnswer(store, id, RED)).toBe(false);
   });
 
+  it('counts an answer as given once the call has it, even if nothing can be saved after that', async () => {
+    const store = createMemoryNotificationStore();
+    const { id } = await ask(store);
+    const { mutate } = store;
+    store.mutate = (change) => (store.get(id) ? mutate(change) : Promise.reject(new Error('database is locked')));
+    const waiting = waitForAnswer(store, id);
+    expect(await giveAnswer(store, id, RED)).toBe(true);
+    expect(await waiting).toEqual({ kind: 'answered', answer: RED });
+  });
+
   it('stops waiting when the user dismisses it, the call is cancelled, or the caller has to go on', async () => {
     const store = createMemoryNotificationStore();
     const dismissed = await ask(store);

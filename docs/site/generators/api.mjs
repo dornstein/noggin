@@ -177,7 +177,7 @@ const PAGES = [
   {
     slug: 'api/core-data-model/item/',
     title: 'Item, ItemStatus, Attachment, Link & History',
-    intro: '# `Item`, `ItemStatus`, `Attachment`, `Link`, and `HistoryEntry`\n\nA single tree entry plus its optional `attachments[]` (files or URLs) and append-only structured history log (`history[]`). Every entry carries a `timestamp`, optional `by` attribution, and a discriminated `kind` (`created`, `note`, `status`, `paused`, `renamed`, `moved`, `prerequisites`, `attachments`, `linked`, `unlinked`, `deleted`, `restored`). An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status.\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, attachments, or history of its own. `Entry` is either one; `isLink` tells them apart.\n',
+    intro: '# `Item`, `ItemStatus`, `Attachment`, `Link`, and `HistoryEntry`\n\nA single tree entry plus its optional `attachments[]` (files or URLs) and append-only structured history log (`history[]`). Every entry carries a `timestamp`, optional `by` attribution, and a discriminated `kind` (`created`, `note`, `status`, `paused`, `renamed`, `moved`, `prerequisites`, `attachments`, `linked`, `unlinked`, `deleted`, `restored`). An item\'s `status` (`ItemStatus`) is `pending`, `in_progress`, or `done`; `paused` is separate, so resuming restores the status.\n\nA `Link` shows an item in a second place in the tree. It is the same item, not a copy: it has its own position (`parentKey`, which may be null) but no title, status, attachments, or history of its own. `Entry` is either one; `isLink` tells them apart.\n\n`isAssociatedWith` answers whether a collaborator did work on an item, from its history.\n',
     symbols: [
       { module: 'noggin-api', name: 'Item' },
       { module: 'noggin-api', name: 'ItemStatus' },
@@ -186,6 +186,7 @@ const PAGES = [
       { module: 'noggin-api', name: 'Link' },
       { module: 'noggin-api', name: 'Entry' },
       { module: 'noggin-api', name: 'isLink' },
+      { module: 'noggin-api', name: 'isAssociatedWith' },
       { module: 'noggin-api', name: 'HistoryKind' },
       { module: 'noggin-api', name: 'HistoryEntryBase' },
       { module: 'noggin-api', name: 'HistoryEntry' },

@@ -49,14 +49,17 @@ import { NotificationCard } from './NotificationCard';
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import { buildItemCommands, isActionsReadOnly, type ItemContextCommand } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
-import type { HiddenStateEntry } from './collaboratorFilter';
+import type { CollaboratorFilter, HiddenStateEntry } from './collaboratorFilter';
+import { EmptyView, type FilterActions } from './EmptyView';
 import { ItemStateIcon } from './ItemStateIcon';
+import { StreamIcon } from './StreamsHelp';
 import { toSliceItem } from '../sliceTree';
 import { itemFor } from '../treeOps';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import {
   BACKLOG_STREAM_ID,
+  ORIENT_RECENCIES,
   ORIENT_RECENCY_LABEL,
   ORIENT_ROLE_LABEL,
   buildOrientGutterRows,
@@ -76,13 +79,26 @@ import {
 } from './orientView';
 import { getNogginViewStates } from './viewStateStore';
 
-const INITIAL_STREAMS_LIMIT = 6;
+const INITIAL_STREAMS_PER_GROUP = 6;
 const SCROLLABLE_ROSTER_MIN_ITEMS = 12;
 const INITIAL_NOW_LIMIT = 4;
 const INITIAL_NEXT_LIMIT = 4;
+const INITIAL_RECENT_LIMIT = 4;
 const INITIAL_PAUSED_LIMIT = 4;
 
 const ORIENT_ROLES = Object.keys(ORIENT_ROLE_LABEL) as OrientRole[];
+
+/** The first `limit` entries, plus any with a card: a card is never behind "+N more". */
+function shownFirst<T>(entries: readonly T[], limit: number, hasCard: (entry: T) => boolean): readonly T[] {
+  return entries.length <= limit ? entries : entries.filter((entry, i) => i < limit || hasCard(entry));
+}
+
+interface OrientStage extends OrientShownStage {
+  readonly headingKey: string | null;
+  /** The top-level item a stream is in, which may not have a row of its own. */
+  readonly rootKey: string | null;
+  readonly folded: boolean;
+}
 
 function roleGroupId(stageId: string, role: OrientRole): string {
   return `${stageId}:${role}`;
@@ -100,8 +116,9 @@ export interface NogginOrientProps {
   show: TreeRowLabel;
   selectedId?: string | null;
   hiddenStates?: readonly HiddenStateEntry[];
-  selectedCollaborators?: ReadonlySet<string>;
+  collaborator?: CollaboratorFilter | null;
   search?: string;
+  filterActions?: FilterActions;
   activity?: ItemActivity;
   onSelect: (id: string) => void;
   onOpenDetails?: (id: string) => void;
@@ -262,8 +279,9 @@ export function NogginOrient({
   show,
   selectedId,
   hiddenStates,
-  selectedCollaborators,
+  collaborator,
   search,
+  filterActions,
   activity,
   onSelect,
   onOpenDetails,
@@ -285,12 +303,14 @@ export function NogginOrient({
   // `null` = initial default (expand first stream); Set = explicit user-controlled open streams.
   const [openStreamIds, setOpenStreamIds] = useState<ReadonlySet<string> | null>(() => savedOrient.openStreamIds);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<OrientStreamRecency>>(() => savedOrient.collapsedGroups);
-  const [backlogOpen, setBacklogOpen] = useState<boolean>(() => savedOrient.backlogOpen);
+  // `null` = initial default (open while no stream is active).
+  const [backlogOpenChoice, setBacklogOpenChoice] = useState<boolean | null>(() => savedOrient.backlogOpen);
   const [focusedRosterId, setFocusedRosterId] = useState<string | null>(() => savedOrient.focusedRosterId);
-  const [showAllStreams, setShowAllStreams] = useState<boolean>(() => savedOrient.showAllStreams);
+  const [showAllGroups, setShowAllGroups] = useState<ReadonlySet<OrientStreamRecency>>(() => savedOrient.showAllGroups);
   const [scopedKey, setScopedKey] = useState<string | null>(() => savedOrient.scopedKey);
   const [expandedNowIds, setExpandedNowIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNowIds);
   const [expandedNextIds, setExpandedNextIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNextIds);
+  const [expandedRecentIds, setExpandedRecentIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedRecentIds);
   const [expandedPausedIds, setExpandedPausedIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedPausedIds);
   const [collapsedRoleIds, setCollapsedRoleIds] = useState<ReadonlySet<string>>(() => savedOrient.collapsedRoleIds);
   // Toggling a role group replaces the row its button is in, so focus moves to the new button.
@@ -336,12 +356,13 @@ export function NogginOrient({
     const cached = getNogginViewStates(noggin, fileKey).orient;
     setOpenStreamIds(cached.openStreamIds);
     setCollapsedGroups(cached.collapsedGroups);
-    setBacklogOpen(cached.backlogOpen);
+    setBacklogOpenChoice(cached.backlogOpen);
     setFocusedRosterId(cached.focusedRosterId);
-    setShowAllStreams(cached.showAllStreams);
+    setShowAllGroups(cached.showAllGroups);
     setScopedKey(cached.scopedKey);
     setExpandedNowIds(cached.expandedNowIds);
     setExpandedNextIds(cached.expandedNextIds);
+    setExpandedRecentIds(cached.expandedRecentIds);
     setExpandedPausedIds(cached.expandedPausedIds);
     setCollapsedRoleIds(cached.collapsedRoleIds);
     setMenuState(null);
@@ -355,12 +376,13 @@ export function NogginOrient({
     const cached = getNogginViewStates(noggin, fileKey).orient;
     cached.openStreamIds = openStreamIds;
     cached.collapsedGroups = collapsedGroups;
-    cached.backlogOpen = backlogOpen;
+    cached.backlogOpen = backlogOpenChoice;
     cached.focusedRosterId = focusedRosterId;
-    cached.showAllStreams = showAllStreams;
+    cached.showAllGroups = showAllGroups;
     cached.scopedKey = scopedKey;
     cached.expandedNowIds = expandedNowIds;
     cached.expandedNextIds = expandedNextIds;
+    cached.expandedRecentIds = expandedRecentIds;
     cached.expandedPausedIds = expandedPausedIds;
     cached.collapsedRoleIds = collapsedRoleIds;
   }, [
@@ -368,12 +390,13 @@ export function NogginOrient({
     fileKey,
     openStreamIds,
     collapsedGroups,
-    backlogOpen,
+    backlogOpenChoice,
     focusedRosterId,
-    showAllStreams,
+    showAllGroups,
     scopedKey,
     expandedNowIds,
     expandedNextIds,
+    expandedRecentIds,
     expandedPausedIds,
     collapsedRoleIds,
   ]);
@@ -395,17 +418,26 @@ export function NogginOrient({
     return () => clearInterval(timer);
   }, []);
 
+  // When each item's newest card was posted. A running card's updates don't
+  // count, or they'd keep reordering the streams.
+  const cardTimes = useMemo(() => new Map(
+    [...scopedNotifications.byItemKey].map(([key, cards]) => (
+      [key, Math.max(...cards.map((card) => Date.parse(card.createdAt) || 0))] as const
+    )),
+  ), [scopedNotifications.byItemKey]);
+
   const projection = useMemo(
     () => projectOrientation(noggin, nodes, {
       now: nowMs,
       hiddenStates,
-      selectedCollaborators,
+      collaborator,
       scopedKey,
       search,
+      cardTimes,
     }),
     // docTick ensures re-projection on in-place noggin mutations even if `nodes` ref didn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [noggin, nodes, nowMs, hiddenStates, selectedCollaborators, scopedKey, search, docTick],
+    [noggin, nodes, nowMs, hiddenStates, collaborator, scopedKey, search, cardTimes, docTick],
   );
 
   // Clear stale explicit item scope if the scoped item was deleted.
@@ -448,24 +480,29 @@ export function NogginOrient({
   const dragPropsFor = (id: string, key: string) =>
     externalItemDragProps(nodeById.get(id) ?? nodeById.get(key), onRowDragStart);
 
-  const visibleStreams = useMemo(
-    () => (showAllStreams ? projection.streams : projection.streams.slice(0, INITIAL_STREAMS_LIMIT)),
-    [showAllStreams, projection.streams],
+  const initialStreams = useMemo(
+    () => ORIENT_RECENCIES.flatMap((recency) => shownFirst(
+      projection.streams.filter((stream) => stream.recency === recency),
+      INITIAL_STREAMS_PER_GROUP,
+      (stream) => [...cardTimes.keys()].some((key) => stream.itemKeys.has(key)),
+    )),
+    [projection.streams, cardTimes],
   );
-  const hiddenStreamsCount = Math.max(0, projection.streams.length - visibleStreams.length);
+  const backlogOpen = backlogOpenChoice ?? projection.streams.every((stream) => stream.finished);
+  const visibleStreams = useMemo(
+    () => projection.streams.filter((stream) => initialStreams.includes(stream) || showAllGroups.has(stream.recency)),
+    [projection.streams, initialStreams, showAllGroups],
+  );
   const displayedRosterItems = visibleStreams.length + (projection.hasBacklog ? 1 : 0);
-  const isRosterScrollable = showAllStreams && displayedRosterItems >= SCROLLABLE_ROSTER_MIN_ITEMS;
+  const isRosterScrollable = visibleStreams.length > initialStreams.length
+    && displayedRosterItems >= SCROLLABLE_ROSTER_MIN_ITEMS;
 
   const totalRosterCount = projection.streams.length + (projection.hasBacklog ? 1 : 0);
   const showRoster = !projection.scoped && totalRosterCount > 1;
   const totalStreamsByRecency = useMemo<Readonly<Record<OrientStreamRecency, number>>>(() => {
-    let today = 0;
-    let recent = 0;
-    for (const s of projection.streams) {
-      if (s.recency === 'today') today += 1;
-      else recent += 1;
-    }
-    return { today, recent };
+    const counts = { today: 0, yesterday: 0, recent: 0 };
+    for (const s of projection.streams) counts[s.recency] += 1;
+    return counts;
   }, [projection.streams]);
 
   const visibleStreamGroups = useMemo<Array<{
@@ -473,36 +510,18 @@ export function NogginOrient({
     label: string;
     totalCount: number;
     streams: OrientStream[];
-  }>>(() => {
-    const byRecency: Record<OrientStreamRecency, OrientStream[]> = { today: [], recent: [] };
-    for (const stream of visibleStreams) {
-      byRecency[stream.recency].push(stream);
-    }
-    const groups: Array<{
-      recency: OrientStreamRecency;
-      label: string;
-      totalCount: number;
-      streams: OrientStream[];
-    }> = [];
-    for (const recency of ['today', 'recent'] as const) {
-      if (recency === 'recent' && byRecency.recent.length === 0) continue;
-      groups.push({
-        recency,
-        label: ORIENT_RECENCY_LABEL[recency],
-        totalCount: totalStreamsByRecency[recency],
-        streams: byRecency[recency],
-      });
-    }
-    return groups;
-  }, [visibleStreams, totalStreamsByRecency]);
-
-  const showStreamsMoreToggle = (hiddenStreamsCount > 0 || showAllStreams)
-    && projection.streams.length > INITIAL_STREAMS_LIMIT;
-  const moreTogglePlacement: OrientStreamRecency | 'footer' | null = !showStreamsMoreToggle
-    ? null
-    : (totalStreamsByRecency.today > INITIAL_STREAMS_LIMIT && totalStreamsByRecency.recent > 0)
-      ? 'footer'
-      : (visibleStreamGroups[visibleStreamGroups.length - 1]?.recency ?? 'footer');
+    /** Whether some of its streams start out behind "+N more". */
+    hasMore: boolean;
+  }>>(() => ORIENT_RECENCIES
+    .filter((recency) => recency === 'today' || totalStreamsByRecency[recency] > 0)
+    .map((recency) => ({
+      recency,
+      label: ORIENT_RECENCY_LABEL[recency],
+      totalCount: totalStreamsByRecency[recency],
+      streams: visibleStreams.filter((stream) => stream.recency === recency),
+      hasMore: totalStreamsByRecency[recency]
+        > initialStreams.filter((stream) => stream.recency === recency).length,
+    })), [visibleStreams, initialStreams, totalStreamsByRecency]);
 
   const rosterIds = useMemo<string[]>(
     () => visibleStreams.map((s) => s.id),
@@ -518,17 +537,20 @@ export function NogginOrient({
     return ids;
   }, [visibleStreamGroups, collapsedGroups]);
 
+  // The streams with something to show besides their own heading.
+  const openableIds = useMemo<ReadonlySet<string>>(() => new Set(
+    visibleStreams
+      .filter((stream) => ORIENT_ROLES.some((role) => stream[role].some((item) => item.key !== stream.anchorKey)))
+      .map((stream) => stream.id),
+  ), [visibleStreams]);
+
   // Default to the most recently active stream (top of roster) open; each
   // stream can then be opened or closed independently.
   const effectiveOpenIds = useMemo<ReadonlySet<string>>(() => {
-    if (projection.scoped || rosterIds.length === 0) return new Set();
-    if (openStreamIds === null) return new Set([rosterIds[0]!]);
-    const next = new Set<string>();
-    for (const id of openStreamIds) {
-      if (rosterIds.includes(id)) next.add(id);
-    }
-    return next;
-  }, [projection.scoped, rosterIds, openStreamIds]);
+    if (projection.scoped) return new Set();
+    const chosen = openStreamIds ?? rosterIds.slice(0, 1);
+    return new Set([...chosen].filter((id) => openableIds.has(id)));
+  }, [projection.scoped, rosterIds, openableIds, openStreamIds]);
 
   const effectiveFocusedRosterId = useMemo<string | null>(() => {
     if (navigableRosterIds.length === 0) return null;
@@ -564,9 +586,9 @@ export function NogginOrient({
     setStreamOpen(id, !effectiveOpenIds.has(id));
   };
 
-  const toggleExpandedId = (
-    setter: (updater: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void,
-    stageId: string,
+  const toggleExpandedId = <T extends string>(
+    setter: (updater: (prev: ReadonlySet<T>) => ReadonlySet<T>) => void,
+    stageId: T,
   ) => {
     setter((prev) => {
       const next = new Set(prev);
@@ -622,15 +644,15 @@ export function NogginOrient({
     return { stageId: '__empty__', scopeKey: null, stream: null, now: [], next: [], recent: [], paused: [] };
   }, [projection.scoped, projection.streams, projection.backlog, projection.hasBacklog]);
 
-  const cardItemKeys = useMemo(() => new Set(scopedNotifications.byItemKey.keys()), [scopedNotifications.byItemKey]);
+  const cardItemKeys = useMemo(() => new Set(cardTimes.keys()), [cardTimes]);
 
-  // Every group of rows on screen, in reading order.
-  const shownStages = useMemo<readonly (OrientShownStage & { headingKey: string | null })[]>(() => {
-    const stages: (OrientShownStage & { headingKey: string | null })[] = [];
+  // Every group of rows, in reading order. A folded stream shows only its heading.
+  const stages = useMemo<readonly OrientStage[]>(() => {
+    const out: OrientStage[] = [];
     const addStage = (input: typeof standaloneStageInput) => {
-      if (input.stream && !effectiveOpenIds.has(input.stageId)) return;
       const showAllNow = expandedNowIds.has(input.stageId);
       const showAllNext = expandedNextIds.has(input.stageId);
+      const showAllRecent = expandedRecentIds.has(input.stageId);
       const showAllPaused = expandedPausedIds.has(input.stageId);
       const headingKey = projection.scoped
         ? input.scopeKey
@@ -642,15 +664,19 @@ export function NogginOrient({
           if (item.key !== input.stream?.anchorKey) collapsedRoleByKey.set(item.key, role);
         }
       }
-      stages.push({
+      out.push({
         stageId: input.stageId,
         headingKey,
+        rootKey: input.stream?.rootKey ?? null,
+        folded: Boolean(input.stream) && !effectiveOpenIds.has(input.stageId),
         collapsedRoleByKey,
         rows: buildOrientGutterRows({
           nodes,
-          now: showAllNow ? input.now : input.now.slice(0, INITIAL_NOW_LIMIT),
+          now: showAllNow
+            ? input.now
+            : shownFirst(input.now, INITIAL_NOW_LIMIT, (item) => cardItemKeys.has(item.key)),
           next: showAllNext ? input.next : input.next.slice(0, INITIAL_NEXT_LIMIT),
-          recent: input.recent,
+          recent: showAllRecent ? input.recent : input.recent.slice(0, INITIAL_RECENT_LIMIT),
           paused: showAllPaused ? input.paused : input.paused.slice(0, INITIAL_PAUSED_LIMIT),
           scopedKey: input.stream && input.stream.anchorKey !== input.stream.rootKey ? null : headingKey,
           streamAnchorKey: input.stream?.anchorKey,
@@ -689,7 +715,7 @@ export function NogginOrient({
     } else {
       addStage(standaloneStageInput);
     }
-    return stages;
+    return out;
   }, [
     cardItemKeys,
     showRoster,
@@ -703,17 +729,21 @@ export function NogginOrient({
     standaloneStageInput,
     expandedNowIds,
     expandedNextIds,
+    expandedRecentIds,
     expandedPausedIds,
     collapsedRoleIds,
     nodes,
   ]);
 
+  const shownStages = useMemo(() => stages.filter((stage) => !stage.folded), [stages]);
+
   // The one row that shows each item's cards: its own row, or else the first
-  // place it's shown as context (a dimmed parent, or a stage's heading).
+  // place it's shown as context (a dimmed parent, or a stage's heading). A
+  // stream's heading also shows the cards of its items that have no row.
   const cardPlaces = useMemo<ReadonlyMap<string, string>>(() => {
     const places = new Map<string, string>();
     if (cardItemKeys.size === 0) return places;
-    for (const { stageId, headingKey, rows } of shownStages) {
+    for (const { stageId, headingKey, rootKey, folded, rows } of stages) {
       if (headingKey && cardItemKeys.has(headingKey) && !places.has(headingKey)
         && !nodeById.get(headingKey)?.archived) {
         places.set(headingKey, `${stageId}|${HEADING}`);
@@ -721,11 +751,14 @@ export function NogginOrient({
       for (const row of rows) {
         const item = cardItemOf(row);
         if (!item || item.archived || !cardItemKeys.has(item.key)) continue;
-        if (row.kind === 'member' || !places.has(item.key)) places.set(item.key, `${stageId}|${row.id}`);
+        if (row.kind === 'member' || !places.has(item.key)) {
+          places.set(item.key, `${stageId}|${folded ? HEADING : row.id}`);
+        }
       }
+      if (rootKey && cardItemKeys.has(rootKey) && !places.has(rootKey)) places.set(rootKey, `${stageId}|${HEADING}`);
     }
     return places;
-  }, [cardItemKeys, nodeById, shownStages]);
+  }, [cardItemKeys, nodeById, stages]);
 
   // The one row or heading that shows each collaborator's icon.
   const iconPlaces = useMemo(() => {
@@ -733,13 +766,13 @@ export function NogginOrient({
     if (projection.scoped) {
       headingByItemKey.set(projection.scoped.key, orientPlace.heading(projection.scoped.key));
     } else {
-      const groups = visibleStreamGroups.map((group) => group.recency);
       for (const stream of projection.streams) {
         const isShown = !showRoster
           || (visibleStreams.includes(stream) && !collapsedGroups.has(stream.recency));
-        const group = groups.includes(stream.recency) ? stream.recency : groups[groups.length - 1];
-        if (isShown) headingByItemKey.set(stream.anchorKey, orientPlace.heading(stream.anchorKey));
-        else if (group) headingByItemKey.set(stream.anchorKey, orientPlace.group(group));
+        headingByItemKey.set(
+          stream.anchorKey,
+          isShown ? orientPlace.heading(stream.anchorKey) : orientPlace.group(stream.recency),
+        );
       }
     }
     return placeOrientActivity({
@@ -754,7 +787,7 @@ export function NogginOrient({
       },
       isFilteredOut: projection.isFilteredOut,
     });
-  }, [activity, nodes, shownStages, projection, showRoster, visibleStreams, visibleStreamGroups, collapsedGroups]);
+  }, [activity, nodes, shownStages, projection, showRoster, visibleStreams, collapsedGroups]);
 
   const iconsAt = (
     places: readonly string[],
@@ -840,6 +873,7 @@ export function NogginOrient({
     return (
       <ItemContextCard
         options={cardOptionsFor(item.id, item.key, addChildTarget)}
+        hoverTools={item.id !== selectedId}
       >
         {element}
       </ItemContextCard>
@@ -879,15 +913,16 @@ export function NogginOrient({
       : '',
   ].filter(Boolean).join(' · ');
 
-  const handleRosterKeyDown = (event: KeyboardEvent<HTMLDivElement>, currentId: string) => {
+  const handleRosterKeyDown = (event: KeyboardEvent<HTMLDivElement>, currentId: string, itemId: string) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      toggleStream(currentId);
+      if (openableIds.has(currentId)) toggleStream(currentId);
+      else onSelect(itemId);
       return;
     }
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      if (!effectiveOpenIds.has(currentId)) setStreamOpen(currentId, true);
+      if (openableIds.has(currentId) && !effectiveOpenIds.has(currentId)) setStreamOpen(currentId, true);
       return;
     }
     if (event.key === 'ArrowLeft') {
@@ -927,13 +962,18 @@ export function NogginOrient({
   }) => {
     const showAllNow = expandedNowIds.has(stageId);
     const showAllNext = expandedNextIds.has(stageId);
+    const showAllRecent = expandedRecentIds.has(stageId);
     const showAllPaused = expandedPausedIds.has(stageId);
 
-    const visibleNow = showAllNow ? now : now.slice(0, INITIAL_NOW_LIMIT);
+    const initialNow = shownFirst(now, INITIAL_NOW_LIMIT, (item) => cardItemKeys.has(item.key));
+    const visibleNow = showAllNow ? now : initialNow;
     const hiddenNowCount = Math.max(0, now.length - visibleNow.length);
 
     const visibleNext = showAllNext ? next : next.slice(0, INITIAL_NEXT_LIMIT);
     const hiddenNextCount = Math.max(0, next.length - visibleNext.length);
+
+    const visibleRecent = showAllRecent ? recent : recent.slice(0, INITIAL_RECENT_LIMIT);
+    const hiddenRecentCount = Math.max(0, recent.length - visibleRecent.length);
 
     const visiblePaused = showAllPaused ? paused : paused.slice(0, INITIAL_PAUSED_LIMIT);
     const hiddenPausedCount = Math.max(0, paused.length - visiblePaused.length);
@@ -943,7 +983,7 @@ export function NogginOrient({
     const nextByKey = new Map<string, OrientNextItem>();
     for (const item of visibleNext) nextByKey.set(item.key, item);
     const recentByKey = new Map<string, OrientRecentItem>();
-    for (const item of recent) recentByKey.set(item.key, item);
+    for (const item of visibleRecent) recentByKey.set(item.key, item);
     const pausedByKey = new Map<string, OrientPausedItem>();
     for (const item of visiblePaused) pausedByKey.set(item.key, item);
 
@@ -954,8 +994,9 @@ export function NogginOrient({
       recent: recent.length,
       paused: paused.length,
     };
-    const hasMoreNow = now.length > INITIAL_NOW_LIMIT && !collapsedRoles.has('now');
+    const hasMoreNow = now.length > initialNow.length && !collapsedRoles.has('now');
     const hasMoreNext = next.length > INITIAL_NEXT_LIMIT && !collapsedRoles.has('next');
+    const hasMoreRecent = recent.length > INITIAL_RECENT_LIMIT && !collapsedRoles.has('recent');
     const hasMorePaused = paused.length > INITIAL_PAUSED_LIMIT && !collapsedRoles.has('paused');
 
     const { rows = [], headingKey = null } = shownStages.find((s) => s.stageId === stageId) ?? {};
@@ -963,9 +1004,8 @@ export function NogginOrient({
     const gutterRows: OrientGutterRow[] = [];
     if (stream) {
       const anchor = nodeById.get(stream.anchorId)!;
-      const role = ORIENT_ROLES.find((r) => stream[r].some((item) => item.key === anchor.key)) ?? null;
       gutterRows.push({
-        id: HEADING, kind: 'member', item: toSliceItem(anchor), role, gutterRole: role,
+        id: HEADING, kind: 'member', item: toSliceItem(anchor), role: stream.role, gutterRole: stream.role,
         depth: 0, continues: [], isLastChild: true, hasChildren: rows[0]?.depth === 1,
         gapTop: false, rootSep: false,
       });
@@ -1020,8 +1060,9 @@ export function NogginOrient({
       rowId: string,
       rowKind: 'orient' | 'orient-heading' | 'orient-context',
       indentPx: number,
+      otherKeys: readonly string[] = [],
     ) => {
-      const cards = cardsAt(item?.key, rowId);
+      const cards = [item?.key, ...otherKeys].flatMap((key) => cardsAt(key, rowId));
       return item && cards.length > 0 && (
         <ItemCards
           className="noggin-orient-notifications"
@@ -1031,6 +1072,11 @@ export function NogginOrient({
           item={item}
           show={show}
           indentPx={indentPx}
+          otherItemOf={(key) => (key === item.key ? null : nodeById.get(key) ?? null)}
+          onJumpToItem={(key) => {
+            setStreamOpen(stageId, true);
+            onRevealInView(key, 'orient');
+          }}
         />
       );
     };
@@ -1096,7 +1142,7 @@ export function NogginOrient({
             </div>
           )}
           {gutterRows.length > 0 && (
-            <div className="noggin-orient-gutter-list" role="list" aria-label={isOpen ? 'Stream items' : 'Collapsed stream'}>
+            <div className="noggin-orient-gutter-list" role="list" aria-label={isOpen || !openableIds.has(stageId) ? 'Stream items' : 'Collapsed stream'}>
               {gutterRows.map((row, idx) => {
                 const rowIndentPx = GUTTER_BASE_LEFT + row.depth * GUTTER_INDENT;
                 const parentDepth = phantomParentIdx >= 0 ? gutterRows[phantomParentIdx]!.depth : -1;
@@ -1321,7 +1367,10 @@ export function NogginOrient({
                     )}
                     {nowStaleAge && <span className="noggin-orient-age-stale">{nowStaleAge}</span>}
                     {streamAge && (
-                      <span className={header.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'} title="Last activity in stream">
+                      <span
+                        className={header.stale ? 'noggin-orient-age-stale' : 'noggin-orient-age'}
+                        title={header.finished ? 'Finished' : 'Last activity in stream'}
+                      >
                         {streamAge}
                       </span>
                     )}
@@ -1419,19 +1468,34 @@ export function NogginOrient({
                           role={showRoster ? 'option' : 'button'}
                           aria-label={header.title}
                           tabIndex={!showRoster || effectiveFocusedRosterId === stageId ? 0 : -1}
-                          aria-selected={showRoster ? isOpen : undefined}
-                          aria-expanded={isOpen}
+                          aria-selected={showRoster ? isSelected : undefined}
+                          aria-expanded={openableIds.has(stageId) ? isOpen : undefined}
                           className="noggin-orient-roster-icon"
                           data-connected={connected || undefined}
-                          onClick={() => toggleStream(stageId)}
-                          onKeyDown={(e) => handleRosterKeyDown(e, stageId)}
+                          onClick={() => {
+                            setFocusedRosterId(stageId);
+                            onSelect(item.id);
+                          }}
+                          onDoubleClick={() => onOpenDetails?.(item.id)}
+                          onKeyDown={(e) => handleRosterKeyDown(e, stageId, item.id)}
                         >
-                          <span className="noggin-orient-roster-icon-rest">
-                            <Icon name="stream" />
+                          {openableIds.has(stageId) && (
+                            <span
+                              className="noggin-orient-roster-arrow"
+                              title={isOpen ? 'Collapse' : 'Expand'}
+                              aria-hidden="true"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleStream(stageId);
+                              }}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                            >
+                              <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
+                            </span>
+                          )}
+                          <span className="noggin-orient-roster-wave">
+                            <StreamIcon />
                             {connected && <ConnectedPlugBadge />}
-                          </span>
-                          <span className="noggin-orient-roster-icon-hover">
-                            <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
                           </span>
                         </div>
                       )}
@@ -1449,17 +1513,24 @@ export function NogginOrient({
                           isLastChild={effectiveIsLastChild}
                           hasChildren={effectiveHasChildren}
                         />
-                        {wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
+                        {header ? memberEl : wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
                         {!header && renderCards(item, row.id, 'orient', rowIndentPx)}
                       </div>
                     </div>
                 );
-                const headingCards = header && isOpen && renderCards(item, row.id, 'orient-heading', rowIndentPx);
+                const headingCards = header && renderCards(
+                  item,
+                  row.id,
+                  'orient-heading',
+                  rowIndentPx,
+                  [...cardPlaces.keys()].filter((key) => key !== item.key),
+                );
                 return (
                   <Fragment key={row.id}>
                     {header ? (
                       <div role="listitem" className="noggin-orient-stream-heading">
-                        {memberRow}
+                        {/* The whole band is one target, so its tools and right-click are too. */}
+                        {wrapItemMenu(item, memberRow, { stageId, rowId: row.id })}
                         {headingCards && (
                           <div className="noggin-orient-gutter-row">
                             <div className="noggin-orient-gutter-label" aria-hidden="true" />
@@ -1505,6 +1576,15 @@ export function NogginOrient({
                     {showAllNext ? 'Fewer next' : `+${hiddenNextCount} more next`}
                   </button>
                 )}
+                {hasMoreRecent && (
+                  <button
+                    type="button"
+                    className="noggin-orient-more"
+                    onClick={() => toggleExpandedId(setExpandedRecentIds, stageId)}
+                  >
+                    {showAllRecent ? 'Fewer done' : `+${hiddenRecentCount} more done`}
+                  </button>
+                )}
                 {hasMorePaused && (
                   <button
                     type="button"
@@ -1528,9 +1608,15 @@ export function NogginOrient({
           )}
 
           {isEmpty && (
-            <div className="noggin-orient-empty">
-              Nothing matching the current filters.
-            </div>
+            <EmptyView
+              noggin={noggin}
+              nodes={nodes}
+              collaborator={collaborator}
+              search={search}
+              hiddenStates={hiddenStates}
+              itemFilter={projection.scoped && { key: projection.scoped.key, onClear: () => setScopedKey(null) }}
+              filterActions={filterActions}
+            />
           )}
         </div>
       </div>
@@ -1572,15 +1658,14 @@ export function NogginOrient({
             ref={rosterScrollRef}
             className={cn('noggin-orient-roster', isRosterScrollable && 'is-scrollable')}
             role="listbox"
-            aria-label="Work streams"
-            aria-multiselectable="true"
+            aria-label="Streams"
             onScroll={(event) => {
               getNogginViewStates(noggin, fileKey).orient.rosterScrollTop = event.currentTarget.scrollTop;
             }}
           >
             {visibleStreamGroups.map((group) => {
               const isGroupOpen = !collapsedGroups.has(group.recency);
-              const isEmptyGroup = group.streams.length === 0;
+              const isEmptyGroup = group.totalCount === 0;
               const headingId = `${groupIdPrefix}-group-${group.recency}`;
               const contentId = `${groupIdPrefix}-group-content-${group.recency}`;
               return (
@@ -1634,14 +1719,16 @@ export function NogginOrient({
                           </div>
                         );
                       })}
-                      {moreTogglePlacement === group.recency && (
+                      {group.hasMore && (
                         <div className="noggin-orient-roster-more-row">
                           <button
                             type="button"
                             className="noggin-orient-more noggin-orient-roster-more"
-                            onClick={() => setShowAllStreams((prev) => !prev)}
+                            onClick={() => toggleExpandedId(setShowAllGroups, group.recency)}
                           >
-                            {showAllStreams ? 'Show fewer' : `+${hiddenStreamsCount} more`}
+                            {showAllGroups.has(group.recency)
+                              ? 'Show fewer'
+                              : `+${group.totalCount - group.streams.length} more`}
                           </button>
                         </div>
                       )}
@@ -1650,18 +1737,6 @@ export function NogginOrient({
                 </div>
               );
             })}
-
-            {moreTogglePlacement === 'footer' && (
-              <div className="noggin-orient-roster-more-row is-footer">
-                <button
-                  type="button"
-                  className="noggin-orient-more noggin-orient-roster-more"
-                  onClick={() => setShowAllStreams((prev) => !prev)}
-                >
-                  {showAllStreams ? 'Show fewer' : `+${hiddenStreamsCount} more`}
-                </button>
-              </div>
-            )}
 
             {projection.hasBacklog && (() => {
               const backlogHeadingId = `${groupIdPrefix}-group-backlog`;
@@ -1678,7 +1753,7 @@ export function NogginOrient({
                     className="noggin-orient-group-header"
                     aria-expanded={backlogOpen}
                     aria-controls={backlogContentId}
-                    onClick={() => setBacklogOpen((prev) => !prev)}
+                    onClick={() => setBacklogOpenChoice(!backlogOpen)}
                   >
                     <Icon
                       name={backlogOpen ? 'chevron-down' : 'chevron-right'}

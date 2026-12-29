@@ -9,7 +9,7 @@ import { NogginDetails } from '../NogginDetails';
 import { NogginTree } from '../NogginTree';
 import { createNogginActions } from '../actions';
 import { detailsItemAt, projectTree } from '../treeOps';
-import { formatNogginMarkdown, NogginMarkdown } from '../internal/NogginMarkdown';
+import { formatNogginMarkdown } from '../internal/formatNogginMarkdown';
 import { describeHistoryEntry } from '../internal/timelineView';
 import { formatAttachmentDisplay, formatUnresolvedDropMessage } from '../internal/attachments';
 import { withBy } from './withBy';
@@ -220,7 +220,7 @@ describe('item attachments UI', () => {
     await noggin.dispose();
   });
 
-  it('renders attachments in Markdown source + preview and describes attachment history entries', async () => {
+  it('exports attachments to Markdown and describes attachment history entries', async () => {
     const noggin = await openMemoryNoggin();
     const key = (await verbs.add(noggin, { by: 'user', title: 'Spec review' })).targetKey!;
     await verbs.edit(noggin, {
@@ -232,18 +232,8 @@ describe('item attachments UI', () => {
       ],
     });
 
-    const md = formatNogginMarkdown(noggin, { show: 'path', includeNotes: true });
+    const md = formatNogginMarkdown(noggin, 'Spec review', true);
     expect(md).toContain('Attachments: [OAuth 2.1 RFC](https://example.com/rfc), [auth.md](docs/plans/auth.md)');
-
-    const onOpenAttachment = vi.fn();
-    render(<NogginMarkdown noggin={noggin} show="path" onOpenAttachment={onOpenAttachment} />);
-    const link = screen.getByRole('link', { name: 'OAuth 2.1 RFC' });
-    onOpenAttachment.mockRejectedValueOnce(new Error('No browser'));
-    fireEvent.click(link);
-    expect(onOpenAttachment).toHaveBeenCalledWith({ target: 'https://example.com/rfc', label: 'OAuth 2.1 RFC' }, { signal: expect.any(AbortSignal) });
-    fireEvent.click(await screen.findByRole('button', { name: 'Opening the attachment failed' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('No browser');
-    expect(onOpenAttachment).toHaveBeenCalledTimes(1);
 
     const hist = describeHistoryEntry({
       timestamp: '2026-12-08T00:00:00.000Z',

@@ -160,21 +160,18 @@
 
 /* Align all displayed views inside a pane card on the same 11px left
    column as the tab-1 title text (6px tab pad + 1px border + 4px button pad). */
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-markdown-shell):not(.noggin-pulse-shell),
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-tree-body-col > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-markdown-shell):not(.noggin-pulse-shell) {
+.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-pulse-shell),
+.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-tree-body-col > .noggin-tree-body:not(.noggin-orient-shell):not(.noggin-pulse-shell) {
   padding-left: 10px;
 }
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown).noggin-tree--timeline .noggin-row {
-  padding-left: 1px;
+.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-pulse {
+  --noggin-pulse-row-left: 1px;
 }
 .noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-body {
   padding-left: 7px;
 }
 .noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-orient-scope {
   padding-left: 11px;
-}
-.noggin-tree-root:has(> .noggin-tree-toolbar--has-crown) .noggin-markdown-subbar {
-  padding-left: 4px;
 }
 .noggin-tree-toolbar-middle {
   flex: 0 1 auto;
@@ -223,8 +220,7 @@
   align-items: stretch;
 }
 .noggin-tree--orient > .noggin-tree-rail-stage,
-.noggin-tree--timeline > .noggin-tree-rail-stage,
-.noggin-tree--markdown > .noggin-tree-rail-stage {
+.noggin-tree--timeline > .noggin-tree-rail-stage {
   flex: 1 1 auto;
 }
 .noggin-tree-body-col {
@@ -424,6 +420,16 @@
 }
 .noggin-view-header-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+/* Its small basis sends the switch beside it to a second line only when the
+   view's name would no longer fit, however long the background message is. */
+.noggin-view-header-title {
+  display: flex;
+  flex: 1 1 96px;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -445,6 +451,207 @@
   font-weight: 400;
   line-height: 1.4;
   color: var(--noggin-canvas-fg-muted);
+}
+/* A word in a sentence that opens a card explaining it. */
+.noggin-help-link {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--noggin-focus-ring);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.noggin-help-link:focus-visible {
+  outline: 2px solid var(--noggin-focus-ring);
+  outline-offset: 2px;
+}
+/* What streams are (StreamsCard). */
+.noggin-streams-card {
+  position: relative;
+  z-index: 2100;
+  box-sizing: border-box;
+  width: 296px;
+  max-width: var(--radix-hover-card-content-available-width, calc(100vw - 20px));
+  max-height: var(--radix-hover-card-content-available-height, calc(100vh - 20px));
+  overflow-y: auto;
+  padding: 12px 14px 13px;
+  background-color: var(--noggin-elevated-bg);
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius-lg);
+  box-shadow: var(--noggin-shadow-popover);
+  color: var(--noggin-elevated-fg);
+  font-family: var(--noggin-font-family);
+  font-size: calc(var(--noggin-font-size) - 1px);
+  line-height: 1.45;
+  animation: noggin-collab-card-in 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-noggin-ignore-reduced-motion="true"]) .noggin-streams-card { animation: none; }
+}
+.noggin-streams-card p {
+  margin: 0;
+}
+.noggin-streams-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  font-size: calc(var(--noggin-font-size) + 1px);
+  font-weight: 600;
+}
+.noggin-streams-card-title > .codicon,
+.noggin-streams-card-row.is-heading > .codicon {
+  flex-shrink: 0;
+  color: var(--noggin-state-in-progress-fg);
+}
+.noggin-streams-card-example {
+  margin: 10px 0;
+}
+.noggin-streams-card-stream {
+  margin-bottom: 3px;
+  padding: 3px 0;
+  border-radius: var(--noggin-radius);
+  background-color: color-mix(in srgb, var(--noggin-state-in-progress-fg) 13%, transparent);
+}
+.noggin-streams-card-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+}
+.noggin-streams-card-row.is-heading {
+  font-weight: 600;
+}
+.noggin-streams-card-row.is-child {
+  padding-left: 29px;
+}
+.noggin-streams-card-row.is-muted,
+.noggin-streams-card-row.is-muted > .noggin-state {
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-streams-card-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.noggin-streams-card-tag {
+  flex-shrink: 0;
+  color: var(--noggin-state-in-progress-fg);
+  font-size: calc(var(--noggin-font-size) - 2.5px);
+  font-weight: 500;
+}
+.noggin-streams-card-row.is-muted > .noggin-streams-card-tag {
+  color: inherit;
+}
+.noggin-streams-card > .noggin-streams-card-footer {
+  padding-top: 9px;
+  border-top: 1px solid var(--noggin-border);
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-streams-card-footer > strong {
+  color: var(--noggin-elevated-fg);
+  font-weight: 600;
+}
+/* Everything | This chat ▾ */
+.noggin-scope {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--noggin-border);
+  border-radius: 999px;
+  font-size: calc(var(--noggin-font-size) - 1px);
+  color: var(--noggin-canvas-fg-muted);
+}
+.noggin-scope-row {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding: 6px 8px;
+}
+.noggin-scope-row:empty {
+  display: none;
+}
+.noggin-scope-who {
+  display: inline-flex;
+  min-width: 0;
+  border-left: 1px solid var(--noggin-border);
+}
+.noggin-scope-btn {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 9px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.noggin-scope > .noggin-scope-btn {
+  flex-shrink: 0;
+}
+.noggin-scope-who > .noggin-scope-btn:not(:last-child) {
+  padding-right: 3px;
+}
+.noggin-scope-who > .noggin-scope-btn--chevron {
+  flex-shrink: 0;
+  padding: 0 7px 0 3px;
+}
+.noggin-scope-btn:hover {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-scope-btn:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+  outline-offset: -2px;
+  border-radius: 999px;
+}
+.noggin-scope-half[aria-pressed="true"],
+.noggin-scope-half[data-selected] {
+  background-color: color-mix(in srgb, var(--noggin-focus-ring) 14%, transparent);
+  color: var(--noggin-focus-ring);
+}
+/* Hovering the selected half deepens its tint instead of replacing it. */
+.noggin-scope-btn[aria-pressed="true"]:hover,
+.noggin-scope-who[data-selected] > .noggin-scope-btn:hover {
+  background-color: color-mix(in srgb, var(--noggin-focus-ring) 18%, transparent);
+  color: var(--noggin-focus-ring);
+}
+.noggin-scope-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noggin-scope .noggin-scope-name {
+  max-width: 140px;
+}
+.noggin-scope-plug {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+}
+.noggin-scope-chevron.codicon {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+.noggin-scope-menu {
+  width: max-content;
+  min-width: 160px;
+}
+.noggin-scope-menu .noggin-scope-name {
+  max-width: 240px;
+}
+.noggin-scope-menu .noggin-scope-plug {
+  width: 16px;
+  padding: 0 2px;
 }
 .noggin-studio-col-right {
   flex: 0 0 42px;
@@ -1931,11 +2138,18 @@
   color: var(--noggin-row-hover-fg);
 }
 .noggin-tree-search-clear .codicon { font-size: 12px; }
-.noggin-timeline-empty {
-  padding: 12px;
+.noggin-empty-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 12px;
   color: var(--noggin-canvas-fg-muted);
-  pointer-events: none;
+  overflow-wrap: anywhere;
 }
+.noggin-empty-view-title { color: var(--noggin-canvas-fg); }
+.noggin-empty-view-detail { margin-top: 2px; }
+.noggin-empty-view-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .noggin-tree--timeline .noggin-row {
   box-sizing: border-box;
   width: 100%;
@@ -2091,6 +2305,8 @@
   flex-direction: column;
 }
 .noggin-pulse {
+  /* Where a row's icon starts. The cards under the row start there too. */
+  --noggin-pulse-row-left: 4px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -2159,7 +2375,7 @@
   gap: 0;
   height: auto;
   min-height: 24px;
-  padding: 3px 6px 3px 4px;
+  padding: 3px 6px 3px var(--noggin-pulse-row-left);
   border-radius: var(--noggin-radius);
   border-bottom: none;
 }
@@ -2700,6 +2916,10 @@
   margin-top: 2px;
 }
 
+/* Takes its size and color from where it's shown (StreamIcon). */
+.noggin-stream-icon {
+  display: inline-flex;
+}
 /* Stream anchor designator on Natural & Flow rows. */
 .noggin-row .stream-icon {
   flex-shrink: 0;
@@ -2782,9 +3002,12 @@
 }
 /* Pulse (timeline) rows keep their own padding; activity rows top-align with
    the first line of wrapped titles. */
+.noggin-tree--wrap .noggin-pulse {
+  --noggin-pulse-row-left: 8px;
+}
 .noggin-tree--wrap.noggin-tree--timeline .noggin-row {
   min-height: 26px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px var(--noggin-pulse-row-left);
 }
 .noggin-tree--wrap .noggin-activity-line1 {
   align-items: flex-start;
@@ -3060,7 +3283,7 @@
   font-variant-numeric: tabular-nums;
   opacity: 0.65;
 }
-.noggin-row.flow-context > :where(:not(.noggin-guides):not(.noggin-drop-label):not(.noggin-row-line)),
+.noggin-row.flow-context > :where(:not(.noggin-guides):not(.noggin-drop-label):not(.noggin-row-line):not(.noggin-card-tools)),
 .noggin-row.flow-context > .noggin-row-line > :where(:not(.noggin-guides):not(.noggin-drop-label):not(.noggin-item-title-anchor)),
 .noggin-row.flow-context > .noggin-row-line > :where(.noggin-item-title-anchor) > :where(:not(.noggin-card-tools)) { opacity: 0.5; }
 .noggin-row.flow-context { font-size: var(--noggin-font-size-xs); }
@@ -3251,10 +3474,20 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  font: inherit;
   font-size: var(--noggin-font-size-xs);
   font-weight: 500;
   color: var(--noggin-state-in-progress-fg);
   white-space: nowrap;
+  cursor: pointer;
+}
+.noggin-details-stream-badge:focus-visible {
+  outline: 2px solid var(--noggin-focus-ring);
+  outline-offset: 2px;
 }
 .noggin-details-stream-badge .codicon {
   font-size: 12px;
@@ -4343,7 +4576,7 @@ button.noggin-related-target:focus-visible {
   margin-left: auto;
 }
 /* The message gives way before the view's name does; its icon stays. */
-.noggin-view-header-row:has(.noggin-background) > .noggin-view-header-name {
+.noggin-view-header-title:has(.noggin-background) > .noggin-view-header-name {
   flex-shrink: 0;
   max-width: calc(100% - 32px);
 }
@@ -4728,287 +4961,6 @@ button.noggin-related-target:focus-visible {
 
 /* ── Markdown body (used in both note list + preview) ────────────── */
 
-.noggin-tree--markdown {
-  flex: 1 1 auto;
-}
-.noggin-tree--markdown > .noggin-tree-body.noggin-markdown-shell,
-.noggin-tree--markdown .noggin-tree-body-col > .noggin-tree-body.noggin-markdown-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.noggin-markdown-subbar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--noggin-border);
-  background-color: var(--noggin-sunken-bg);
-  color: var(--noggin-sunken-fg);
-}
-.noggin-markdown {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  container-type: inline-size;
-  overflow-anchor: none;
-}
-.noggin-markdown-options {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.noggin-markdown-mode {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  padding-right: 4px;
-  border-right: 1px solid var(--noggin-border);
-}
-.noggin-markdown-readonly {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--noggin-font-size-sm);
-  color: var(--noggin-canvas-fg-muted);
-  white-space: nowrap;
-  margin-left: auto;
-}
-.noggin-markdown-readonly .codicon { font-size: 12px; }
-.noggin-markdown-source {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 22px 26px 40px;
-  font-family: var(--noggin-font-family-mono);
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--noggin-canvas-fg);
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-}
-.noggin-markdown-source code {
-  font: inherit;
-  color: inherit;
-}
-.noggin-markdown--no-notes .noggin-markdown-item {
-  margin-top: 12px;
-}
-.noggin-markdown--no-notes .noggin-markdown-item.is-root {
-  margin-top: 20px;
-  padding-top: 16px;
-}
-.noggin-markdown--no-notes .noggin-markdown-item-title {
-  margin-bottom: 4px;
-}
-.noggin-markdown--no-notes .noggin-markdown-relation {
-  margin: 4px 0 6px;
-}
-.noggin-markdown-layout {
-  display: grid;
-  grid-template-columns: 176px minmax(0, 760px);
-  justify-content: center;
-  align-items: start;
-}
-.noggin-markdown-outline {
-  position: sticky;
-  top: 0;
-  max-height: var(--noggin-markdown-height);
-  overflow-y: auto;
-  padding: 28px 14px 28px 18px;
-  font-size: var(--noggin-font-size-sm);
-  line-height: 1.5;
-  scrollbar-width: thin;
-}
-.noggin-markdown-outline-label {
-  color: var(--noggin-canvas-fg-muted);
-  margin-bottom: 12px;
-}
-.noggin-markdown-outline a {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  padding: 5px 0;
-  color: var(--noggin-canvas-fg-muted);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.noggin-markdown-outline .is-child { padding-left: 18px; }
-.noggin-markdown-outline [aria-current="location"] {
-  border-left: 2px solid var(--noggin-state-in-progress-fg);
-  margin-left: -9px;
-  padding-left: 7px;
-  color: var(--noggin-canvas-fg-strong);
-}
-.noggin-markdown-outline .is-child[aria-current="location"] { padding-left: 25px; }
-.noggin-markdown-document {
-  min-width: 0;
-  padding: 26px 34px 48px 24px;
-  font-size: var(--noggin-font-size);
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-.noggin-markdown-title {
-  margin: 0 0 22px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--noggin-border);
-  font-size: 26px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--noggin-canvas-fg-strong);
-}
-.noggin-markdown-item {
-  margin: 24px 0 0 calc(var(--noggin-markdown-depth, 0) * 16px);
-  padding-left: 16px;
-  border-left: 1px solid var(--noggin-border);
-}
-.noggin-markdown-item.is-root {
-  margin: 34px 0 0;
-  padding: 26px 0 0;
-  border-left: none;
-  border-top: 1px solid var(--noggin-border);
-}
-.noggin-markdown-title + .noggin-markdown-item.is-root {
-  border-top: none;
-  margin-top: 0;
-  padding-top: 0;
-}
-.noggin-markdown-item-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 12px;
-  font-size: 16px;
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--noggin-canvas-fg-strong);
-  scroll-margin-top: 24px;
-}
-.noggin-markdown-item.is-root > .noggin-markdown-item-title { font-size: 21px; }
-.noggin-markdown-item.is-done > .noggin-markdown-item-title { color: var(--noggin-row-done-fg); }
-.noggin-markdown-item.is-context > .noggin-markdown-item-title {
-  color: var(--noggin-canvas-fg-muted);
-  font-weight: 500;
-  opacity: 0.78;
-}
-.noggin-markdown-outline-link.is-context {
-  opacity: 0.72;
-}
-.noggin-markdown-path {
-  font: var(--noggin-font-size-xs)/1.5 var(--noggin-font-family-mono);
-  color: var(--noggin-canvas-fg-muted);
-  font-weight: 400;
-  letter-spacing: 0;
-  overflow-wrap: anywhere;
-  min-width: 0;
-  max-width: 35%;
-}
-.noggin-markdown-item-title > .noggin-state { flex-shrink: 0; }
-.noggin-markdown-item-title > :last-child { min-width: 0; }
-.noggin-markdown-item-title .codicon { font-size: 12px; }
-.noggin-markdown-item-title a,
-.noggin-markdown-relation a {
-  color: var(--noggin-focus-ring);
-  text-decoration: none;
-}
-.noggin-markdown-note { margin: 16px 0; scroll-margin-top: 24px; }
-.noggin-markdown-note time {
-  display: block;
-  margin-bottom: 5px;
-  font-size: var(--noggin-font-size-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--noggin-canvas-fg-muted);
-}
-.noggin-markdown .markdown-body p { margin-bottom: 10px; }
-.noggin-markdown .markdown-body :is(h1, h2, h3, h4, h5, h6) {
-  font-size: 1em;
-  line-height: inherit;
-  margin: 12px 0 6px;
-}
-.noggin-markdown .markdown-body blockquote { margin: 12px 0; padding-left: 12px; }
-.noggin-markdown .markdown-body pre {
-  padding: 12px 14px;
-  background-color: var(--noggin-sunken-bg);
-  color: var(--noggin-sunken-fg);
-  border-radius: var(--noggin-radius);
-}
-.noggin-markdown .markdown-body pre code { color: inherit; }
-.noggin-markdown .markdown-body table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-}
-.noggin-markdown .markdown-body :is(th, td) { padding: 6px 10px; }
-.noggin-markdown-description {
-  margin: 10px 0 14px;
-}
-.noggin-markdown-relation {
-  margin: 10px 0 14px;
-  color: var(--noggin-canvas-fg-muted);
-  font-size: var(--noggin-font-size-sm);
-}
-.noggin-markdown-relation ul { display: inline; padding: 0; margin: 0; list-style: none; }
-.noggin-markdown-relation li { display: inline; margin-left: 7px; }
-.noggin-markdown-relation .noggin-state { margin-right: 4px; }
-.noggin-markdown-relation .codicon {
-  margin-right: 4px;
-  font-size: 13px !important;
-  vertical-align: -2px;
-}
-.noggin-markdown-contents { display: none; }
-.noggin-markdown-contents-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: transparent;
-  border: none;
-  padding: 0;
-  color: var(--noggin-canvas-fg-muted);
-  font: inherit;
-  font-size: var(--noggin-font-size-sm);
-  cursor: pointer;
-}
-.noggin-markdown-contents-menu {
-  max-width: min(420px, calc(100vw - 16px));
-  max-height: var(--radix-dropdown-menu-content-available-height);
-  overflow-y: auto;
-}
-.noggin-markdown-contents-menu .ctx-item { white-space: normal; overflow-wrap: anywhere; }
-.noggin-markdown :is(a, button, [tabindex]):focus-visible {
-  outline: 1px solid var(--noggin-focus-ring);
-  outline-offset: 3px;
-}
-.noggin-markdown a:hover { text-decoration: underline; }
-.noggin-markdown-empty { color: var(--noggin-canvas-fg-muted); }
-@container (max-width: 720px) {
-  .noggin-markdown-layout { display: block; }
-  .noggin-markdown-outline { display: none; }
-  .noggin-markdown-document { max-width: 700px; margin: auto; padding: 24px 26px 40px; }
-  .noggin-markdown-contents {
-    display: block;
-    border-bottom: 1px solid var(--noggin-border);
-    padding-bottom: 12px;
-    margin-bottom: 24px;
-  }
-}
-@container (max-width: 410px) {
-  .noggin-markdown-document { padding: 22px 18px 34px; }
-  .noggin-markdown-item {
-    margin-left: calc(var(--noggin-markdown-depth, 0) * 10px);
-    padding-left: 10px;
-  }
-  .noggin-markdown-item-title { gap: 6px; font-size: 15px; }
-  .noggin-markdown-item.is-root > .noggin-markdown-item-title { font-size: 20px; }
-}
-
 .markdown-body > *:first-child { margin-top: 0; }
 .markdown-body > *:last-child { margin-bottom: 0; }
 .markdown-body p { margin: 0 0 6px 0; }
@@ -5222,8 +5174,8 @@ button.noggin-related-target:focus-visible {
   vertical-align: middle;
 }
 
-/* Rows that can't be selected (Details' Hierarchy and Related lists) show the
-   bubble over their right edge while hovered. */
+/* A row that isn't selected shows the bubble over itself while hovered.
+   ItemCard.tsx lines it up with the title, clear of what's beside it. */
 .noggin-card-tools--hover {
   position: absolute;
   top: 50%;
@@ -5232,6 +5184,10 @@ button.noggin-related-target:focus-visible {
   transform: translateY(-50%);
   background-color: color-mix(in srgb, currentColor 7%, var(--noggin-item-overlay-bg));
 }
+/* E.g. while the pointer is on a card opened from the row. */
+:not(:hover, :focus-within, [data-card-open]) > .noggin-card-tools--hover { visibility: hidden; }
+/* A stream heading's band is wider than its row, where the selected bubble sits. */
+.noggin-orient-roster-row > .noggin-card-tools--hover { right: 13px; }
 
 /* Details header: the bubble floats, so only the title's first line makes
    room for it. */
@@ -6088,8 +6044,7 @@ ul.ctx-menu {
   display: flex;
   flex-direction: column;
 }
-.noggin-orient-group + .noggin-orient-group,
-.noggin-orient-roster-more-row + .noggin-orient-group {
+.noggin-orient-group + .noggin-orient-group {
   margin-top: 6px;
   border-top: 1px solid color-mix(in srgb, var(--noggin-border) 65%, transparent);
 }
@@ -6167,12 +6122,8 @@ ul.ctx-menu {
 }
 
 .noggin-orient-accordion-item {
-  border-left: 3px solid transparent;
   display: flex;
   flex-direction: column;
-}
-.noggin-orient-accordion-item.is-open {
-  border-left-color: var(--noggin-state-in-progress-fg);
 }
 .noggin-orient-accordion-item.is-open:not(:first-child) {
   margin-top: 6px;
@@ -6193,55 +6144,50 @@ ul.ctx-menu {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -1px;
 }
-.noggin-orient-roster-row.is-open {
-  --noggin-presence-cutout: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, var(--noggin-canvas-bg));
-  background-color: color-mix(in srgb, var(--noggin-state-in-progress-fg) 10%, transparent);
-  color: var(--noggin-canvas-fg-strong);
-}
 
+/* The arrow that opens a stream, then the stream icon. A stream with nothing
+   inside has no arrow, but keeps its space so the icons line up. */
 .noggin-orient-roster-icon {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
+  justify-content: flex-end;
   height: 32px;
   cursor: pointer;
-  flex-shrink: 0;
   color: var(--noggin-canvas-fg-muted);
 }
-.noggin-orient-roster-row.is-open .noggin-orient-roster-icon {
-  color: var(--noggin-state-in-progress-fg);
-}
-.noggin-orient-roster-icon-rest,
-.noggin-orient-roster-icon-hover {
+.noggin-orient-roster-arrow,
+.noggin-orient-roster-wave {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 1;
 }
-.noggin-orient-roster-icon-rest .noggin-connected-badge {
+.noggin-orient-roster-arrow {
+  width: 18px;
+  height: 22px;
+  margin-right: auto;
+  border-radius: var(--noggin-radius);
+}
+.noggin-orient-roster-arrow:hover {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+.noggin-orient-roster-wave {
+  margin-right: 5px;
+}
+.noggin-orient-roster-wave .noggin-connected-badge {
   left: -4px;
   top: -3px;
   width: 8.5px;
   height: 8.5px;
 }
-.noggin-orient-roster-icon-rest .noggin-connected-plug {
+.noggin-orient-roster-wave .noggin-connected-plug {
   width: 8.5px;
   height: 8.5px;
 }
-.noggin-orient-roster-icon-rest .codicon,
-.noggin-orient-roster-icon-hover .codicon {
+.noggin-orient-roster-arrow .codicon,
+.noggin-orient-roster-wave .codicon {
   font-size: 15px;
-}
-.noggin-orient-roster-icon-hover {
-  display: none;
-}
-.noggin-orient-roster-icon:is(:hover, :focus-visible) .noggin-orient-roster-icon-rest {
-  display: none;
-}
-.noggin-orient-roster-icon:is(:hover, :focus-visible) .noggin-orient-roster-icon-hover {
-  display: inline-flex;
 }
 
 .noggin-orient-group-header .noggin-orient-actors {
@@ -6483,30 +6429,40 @@ ul.ctx-menu {
   padding-bottom: 12px;
 }
 .noggin-orient-gutter-list:has(.noggin-orient-roster-row) {
-  padding-left: 28px;
+  padding-left: 44px;
   padding-right: 10px;
 }
-.noggin-orient-gutter-row.noggin-orient-roster-row {
-  position: relative;
-  margin: 0 -10px 0 -28px;
-  padding: 3px 10px 3px 0;
-  grid-template-columns: 26px 56px minmax(0, 1fr);
+.noggin-orient-gutter-list:has(.noggin-orient-roster-row) + .noggin-orient-stage-footer {
+  padding-left: 76px;
 }
-/* Extend the wave's hit area across the band, behind the item's own targets. */
+.noggin-orient-gutter-row.noggin-orient-roster-row {
+  --noggin-item-overlay-bg: var(--noggin-canvas-bg);
+  position: relative;
+  margin: 0 -10px 0 -44px;
+  padding: 3px 10px 3px 0;
+  grid-template-columns: 42px 56px minmax(0, 1fr);
+}
+/* Clicking the row anywhere but its arrow selects the stream. */
 .noggin-orient-roster-icon::before {
   content: '';
   position: absolute;
   inset: 0;
 }
-.noggin-orient-roster-row > .noggin-orient-gutter-cell {
-  pointer-events: none;
-}
-.noggin-orient-roster-row :is(.noggin-orient-row-leading, .noggin-slice-title-strong,
-  .noggin-item-note, .noggin-card-tools, .noggin-orient-actors, .noggin-item-pin) {
-  pointer-events: auto;
-}
 .noggin-orient-roster-row .noggin-orient-row-layout {
   gap: 0;
+}/* The whole row is one target, so it's tinted as one. */
+.noggin-orient-roster-row:hover {
+  --noggin-item-overlay-bg: var(--noggin-row-hover-bg);
+  background-color: var(--noggin-row-hover-bg);
+}
+.noggin-orient-roster-row:has(.noggin-slice-row.is-selected) {
+  background-color: var(--noggin-row-selected-bg);
+}
+.noggin-orient-roster-row:has(.noggin-slice-row.is-selected) :is(.noggin-orient-roster-icon, .noggin-orient-gutter-label) {
+  color: var(--noggin-row-selected-fg);
+}
+.noggin-orient-roster-row .noggin-slice-row:is(:hover, .is-selected) {
+  background-color: transparent;
 }
 .noggin-orient-roster-row .noggin-orient-row-leading {
   padding-right: 6px;
@@ -6883,6 +6839,7 @@ ul.ctx-menu {
 }
 .noggin-slice-row {
   --noggin-item-overlay-bg: var(--noggin-canvas-bg);
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -7062,12 +7019,6 @@ ul.ctx-menu {
 .noggin-orient-more:hover {
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
-}
-
-.noggin-orient-empty {
-  padding: 16px 8px;
-  color: var(--noggin-canvas-fg-muted);
-  font-size: var(--noggin-font-size-sm);
 }
 
 /* ── Splitter ────────────────────────────────────────────────────── */
@@ -9666,6 +9617,23 @@ ul.ctx-menu {
 .noggin-browser-footer--split {
   justify-content: space-between;
 }
+.noggin-export-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 18px;
+}
+.noggin-export-notes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.noggin-export-notes input { margin: 0; }
+.noggin-export-footer { flex-wrap: wrap; }
+.noggin-export-status {
+  margin-inline-end: auto;
+  color: var(--noggin-canvas-fg-muted);
+}
+.noggin-export-status:empty { position: absolute; }
 .noggin-browser-footer-actions {
   display: inline-flex;
   align-items: center;
@@ -10270,12 +10238,16 @@ ul.ctx-menu {
   position: relative;
 }
 .noggin-row-notifications,
-.noggin-orient-notifications {
+.noggin-orient-notifications,
+.noggin-pulse-notifications {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 2px 8px 6px 0;
   box-sizing: border-box;
+}
+.noggin-pulse-notifications {
+  padding-left: var(--noggin-pulse-row-left);
 }
 
 /* An item's cards start where its title does: the line opens with an invisible
@@ -10290,7 +10262,8 @@ ul.ctx-menu {
   min-width: 0;
 }
 .noggin-under-title.is-orient,
-.noggin-under-title.is-orient-heading {
+.noggin-under-title.is-orient-heading,
+.noggin-under-title.is-pulse {
   gap: 6px;
 }
 .noggin-under-title.is-orient { font-size: calc(var(--noggin-font-size) - 1px); }

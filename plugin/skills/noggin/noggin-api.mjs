@@ -744,6 +744,21 @@ export function isLink(entry) {
   return isLinkEntry(entry);
 }
 
+/**
+ * @public
+ * True when the item's history shows `collaboratorId` did work on it:
+ * added it, wrote a note on it, or started or finished it.
+ */
+export function isAssociatedWith(item, collaboratorId) {
+  return item.createdBy === collaboratorId || item.history.some((entry) => (
+    entry.by === collaboratorId && (
+      entry.kind === 'created'
+      || entry.kind === 'note'
+      || (entry.kind === 'status' && (entry.to === 'in_progress' || entry.to === 'done'))
+    )
+  ));
+}
+
 /** The item an entry stands for: a link's target, or the item itself. */
 function itemOf(items, entry) {
   return isLinkEntry(entry) ? findByKey(items, entry.linkTo) : entry;

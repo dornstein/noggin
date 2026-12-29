@@ -130,8 +130,8 @@ export function buildSkillRunPrompt({
     ? `Pass \`itemKey: "${itemKey}"\` so the notification attaches directly under the target item.`
     : 'Omit `itemKey` so the notification attaches at the noggin level (or pass a specific `itemKey` if your finding targets one item).';
   const wrapUpActions = targetIsNested
-    ? 'Valid wrap-up actions for this nested session: `close_and_archive` (mark item done + archive this nested session — use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested session when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`.'
-    : 'Valid actions for this main session: `close_item` (mark an open item done — use `primary: true` when leaving an open item for user verification) and `reply`. `archive_session` and `close_and_archive` archive the whole session with its nested chats, so offer them only when this session was started just for this item.';
+    ? 'Valid wrap-up actions for this nested chat: `close_and_archive` (mark item done + archive this nested chat — use `primary: true` when leaving an open item for user verification), `archive_session` (archive this nested chat when the item is already closed or the skill is read-only / noggin-level), `close_item`, and `reply`.'
+    : 'Valid actions for this main chat: `close_item` (mark an open item done — use `primary: true` when leaving an open item for user verification) and `reply`. `archive_session` and `close_and_archive` archive the whole session with its nested chats, so offer them only when the session was started just for this item.';
 
   lines.push(
     '',

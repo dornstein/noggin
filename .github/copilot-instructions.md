@@ -25,6 +25,22 @@ them. It's in force.
 If this file and that one disagree about a boundary, that one wins. Tell David,
 so they can be brought back in line.
 
+
+## Words
+
+[`docs/words.md`](../docs/words.md) says what noggin calls things: the word
+users see, the word we use in code and design, and why they differ. It's in
+force.
+
+- **Read it before you name anything, or write or change any words a user will
+  see:** labels, tooltips, messages, errors, user docs, and what you say to users
+  in chat.
+- **Only David can agree to add, change, or remove a word.** If you need one that
+  isn't there, stop and ask him. Don't make one up.
+- When he agrees, update the document in the same change as the text or code.
+- The words most often got wrong: users see **person** and **chat**, never
+  "collaborator". **Session** means a whole VS Code session, never a single chat.
+
 ## Where things live
 
 - `engine/` is the **engine source of truth**: the in-process API
@@ -100,27 +116,14 @@ against a `RemoteNoggin`. Separate processes watching the same
 **async**; the file provider runs one Noggin's calls in order through an
 internal Promise chain.
 
-## Core concepts & terminology
+## How chats and collaborators work
 
-Use these exact terms in discussions, docs, comments, and code identifiers —
-never overload bare `sessionId` when the distinction between a Host Session,
-Host Chat, and Harness Conversation matters.
-
-| Term | Code identifier | What it is | Owned by | Examples |
-|---|---|---|---|---|
-| **Host** | — | User-facing app/shell that owns workspaces, UI surfaces (such as canvases), and — for multi-session Hosts like VS Code Agent Host — session/chat orchestration. Every run has a Host. | — | VS Code (Agent Host), Copilot CLI, Claude Code CLI, Codex CLI, Noggin Desktop |
-| **Harness** | `harness` | AI agent runtime executing the LLM + tool loop (matches VS Code's `harness` axis). Runs inside a multi-session Host or self-hosted in its own CLI Host. | — | `copilot`, `claude`, `codex` |
-| **Host Session** | `hostSessionId` | Top-level container in a multi-session Host (e.g. VS Code's sidebar row). Owns workspace/worktree, git branch, PR/diff, and a flat list of 1+ Host Chats (which may use different Harnesses). Absent in single-conversation CLI Hosts. | Multi-session Host | `4535638d-...` (`ahp-session:/...`) |
-| **Host Chat** | `hostChatId` | One user-facing conversation inside a Host Session: the single `main` chat or a sibling nested chat (nesting is strictly 1 level — no sub-nesting). Owns the Host's live title (including manual UI renames), live status (`inProgress`/`idle`/`archived`), and `openLink`. Absent in CLI Hosts. | Multi-session Host | Main: `4535638d-...`<br>Nested: `30707d0e-...` (`?chat=...`) |
-| **Harness Conversation** | `harnessConversationId` | The Harness's own flat conversation — knows nothing about Host Sessions or Host Chats. (Copilot SDK calls it `sessionId`; Claude Code calls it `session_id`; Codex calls it `thread_id`.) Maps 1:1 behind a Host Chat in VS Code, or stands alone in a CLI Host. | Harness | `dfb4e64f-...` |
-| **Collaborator** | `collaboratorId` (`by`) | Noggin's actor identity stamped in `.noggin.yaml` and shown as a chip/avatar with presence. Format: `user`, `workflow:<harness>/<runId>`, or `agent:<harness>/<id>` (`hostChatId` in a multi-session Host so `list_sessions` presence joins across Harnesses; `harnessConversationId` in a CLI Host; bare `agent:<harness>` when a transport like basic MCP exposes no ID). | Noggin | `agent:copilot/30707d0e-...`, `agent:claude-code`, `workflow:copilot/wf-1`, `user` |
-
-Invariants for this model:
+[`docs/words.md`](../docs/words.md) defines the terms used here: Host, Harness,
+Host Session, Host Chat, Harness Conversation, and Collaborator. Use them exactly
+in designs, comments, and code.
 
 - **Subagents ≠ nested Host Chats:** subagents run *inside* a Harness
-  Conversation. Regular tool subagents share their parent Collaborator;
-  Dynamic Workflow runs get their own `workflow:<harness>/<runId>`
-  Collaborator.
+  Conversation and share its Collaborator.
 - **Presence enriches, never creates:** Host Chats discovered via
   `list_sessions` only enrich *existing* Collaborators in memory (live title,
   busy dot, workspace/branch) — unrelated chats in the Host never appear as
@@ -352,6 +355,9 @@ are listed in [`docs/site/README.md`](../docs/site/README.md).
   envelope reference lives in [`engine/README.md`](../engine/README.md).
 - [`engine/SKILL.md`](../engine/SKILL.md) — what the LLM sees when
   invoking noggin. Behavioural protocol for chat agents.
+- [`docs/architecture-boundaries.md`](../docs/architecture-boundaries.md) and
+  [`docs/words.md`](../docs/words.md) — the standing rules for noggin's parts,
+  and for what things are called.
 - [`docs/plans/`](../docs/plans/) — historical design proposals,
   frozen at the time they were written. Don't update them when the
   code changes; they're snapshots.

@@ -339,6 +339,8 @@ describe('doing things in VS Code', () => {
     const vscode = over(vi.fn(), { graceMs: 5, importHost: async () => ({ getHost: () => ({ commands: { execute: run } }) }) });
     await vscode.open(CHAT);
     expect(run).toHaveBeenCalledWith('_workbench.open', CHAT);
+    await vscode.focusMessageBox();
+    expect(run).toHaveBeenLastCalledWith('workbench.action.chat.focusInput');
     run.mockReturnValue(new Promise(() => {}));
     await expect(vscode.open(CHAT, { signal: AbortSignal.timeout(5) })).rejects.toMatchObject({ name: 'TimeoutError' });
 

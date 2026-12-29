@@ -22,6 +22,7 @@
 
 import {
   DropdownActionsMenu,
+  EXPORT_MARKDOWN_LABEL,
   Icon,
   WorkButton,
   displayLocationLabel,
@@ -74,6 +75,8 @@ export interface TitleBarProps {
   onBrowseNoggins: () => void;
   /** Open the Browse modal in new mode. */
   onNewNoggin: () => void;
+  /** Open the Markdown export dialog for the focused noggin. */
+  onExport?: () => void;
   /** Open a specific URI from the Recent submenu. */
   onOpenRecent: (uri: string) => void;
   /** Current docked details pane placement. */
@@ -110,6 +113,7 @@ function AppMenu({
   recents,
   onBrowseNoggins,
   onNewNoggin,
+  onExport,
   onOpenRecent,
   detailsLocation,
   onDetailsLocationChange,
@@ -145,6 +149,9 @@ function AppMenu({
           };
         }),
       });
+    }
+    if (onExport) {
+      entries.push({ kind: 'item', key: 'export-markdown', label: EXPORT_MARKDOWN_LABEL, icon: 'export', onClick: onExport });
     }
     entries.push(
       { kind: 'separator', key: 'sep-details' },

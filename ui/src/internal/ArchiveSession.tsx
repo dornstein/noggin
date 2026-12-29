@@ -13,7 +13,7 @@ import { collaboratorSpot, startWork, useIsWaiting, type WorkOptions, type WorkS
 import { useMayFinish } from '../WorkIndicator';
 
 export interface ArchiveAction {
-  readonly label: 'Archive chat' | 'Archive session' | 'Archive collaborator';
+  readonly label: 'Archive chat' | 'Archive session' | 'Archive';
   /** Why it can't be used right now. */
   readonly disabledReason?: string;
   /** Shows that it's waiting, or that it failed, in place of the collaborator's icon. */
@@ -36,8 +36,11 @@ export type SessionHandler = (
 interface ArchiveSessionContextValue {
   readonly archiveActionFor: (noggin: Noggin, by: string) => ArchiveAction;
   readonly restoreActionFor: (noggin: Noggin, by: string) => RestoreAction;
-  /** Resolves false when the user backs out. */
-  readonly confirmWholeSession: () => Promise<boolean>;
+  /**
+   * Asks before archiving a main chat, unless that takes nothing else with it.
+   * Resolves false when the user backs out.
+   */
+  readonly confirmWholeSession: (by: string | undefined) => Promise<boolean>;
 }
 
 const start = (
@@ -47,15 +50,15 @@ const start = (
 ) => { void startWork({ spot: collaboratorSpot(by), name: 'archive', ...spec }, run); };
 
 const archiveCollaboratorOnly = (noggin: Noggin, by: string): ArchiveAction => ({
-  label: 'Archive collaborator',
-  run: () => start(by, { doing: 'Archiving collaborator', edit: true }, (signal) => (
+  label: 'Archive',
+  run: () => start(by, { doing: 'Archiving', edit: true }, (signal) => (
     noggin.archiveCollaborator({ id: by }, { signal })
   )),
 });
 
 const restoreCollaboratorOnly = (noggin: Noggin, by: string): RestoreAction => ({
   label: 'Restore',
-  run: () => start(by, { doing: 'Restoring collaborator', edit: true }, (signal) => (
+  run: () => start(by, { doing: 'Restoring', edit: true }, (signal) => (
     noggin.archiveCollaborator({ id: by, archived: false }, { signal })
   )),
 });
@@ -68,6 +71,19 @@ const ArchiveSessionContext = createContext<ArchiveSessionContextValue>({
 
 /** Why this app can't archive or restore a collaborator, if it can't. */
 export type ArchiveDisabledReason = (collaboratorId: string, action: 'archive' | 'restore') => string | undefined;
+
+/** What archiving a session takes with it, in words. Empty when that's nothing. */
+function describeTaken(takes: ConnectedSessionInfo['archiveTakes']): string {
+  if (!takes) {
+    return 'Its nested chats are archived too. If it has its own worktree, the changes there are committed and the worktree is removed.';
+  }
+  const { nestedChats, worktree } = takes;
+  return [
+    nestedChats === 1 && 'Its nested chat is archived too.',
+    nestedChats > 1 && `Its ${nestedChats} nested chats are archived too.`,
+    worktree && 'The changes in its worktree are committed and the worktree is removed.',
+  ].filter(Boolean).join(' ');
+}
 
 export function useArchiveSession(): ArchiveSessionContextValue {
   return useContext(ArchiveSessionContext);
@@ -112,21 +128,25 @@ export function ArchiveSessionProvider({
   children: ReactNode;
 }) {
   const mayFinish = useMayFinish();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState({ isOpen: false, text: '' });
   const answerRef = useRef<((confirmed: boolean) => void) | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
 
   const answer = useCallback((confirmed: boolean) => {
     answerRef.current?.(confirmed);
     answerRef.current = null;
-    setConfirming(false);
+    setConfirming((asked) => ({ ...asked, isOpen: false }));
   }, []);
 
-  const confirmWholeSession = useCallback(() => new Promise<boolean>((resolve) => {
-    answerRef.current?.(false);
-    answerRef.current = resolve;
-    setConfirming(true);
-  }), []);
+  const confirmWholeSession = useCallback(async (by: string | undefined) => {
+    const text = describeTaken(by ? sessions.get(by)?.archiveTakes : undefined);
+    if (!text) return true;
+    return new Promise<boolean>((resolve) => {
+      answerRef.current?.(false);
+      answerRef.current = resolve;
+      setConfirming({ isOpen: true, text });
+    });
+  }, [sessions]);
 
   const archiveActionFor = useCallback((noggin: Noggin, by: string): ArchiveAction => {
     const session = sessions.get(by);
@@ -141,7 +161,7 @@ export function ArchiveSessionProvider({
           const archive = () => start(by, { doing: isWholeSession ? 'Archiving session' : 'Archiving chat', mayFinish }, (signal) => (
             onArchiveSession(by, noggin, { signal })
           ));
-          if (isWholeSession) void confirmWholeSession().then((isConfirmed) => { if (isConfirmed) archive(); });
+          if (isWholeSession) void confirmWholeSession(by).then((isConfirmed) => { if (isConfirmed) archive(); });
           else archive();
         },
       };
@@ -167,7 +187,7 @@ export function ArchiveSessionProvider({
   return (
     <ArchiveSessionContext.Provider value={value}>
       {children}
-      <Dialog.Root open={confirming} onOpenChange={(open) => { if (!open) answer(false); }}>
+      <Dialog.Root open={confirming.isOpen} onOpenChange={(open) => { if (!open) answer(false); }}>
         <Dialog.Portal>
           <Dialog.Overlay className="noggin-dialog-overlay" />
           <Dialog.Content
@@ -177,8 +197,7 @@ export function ArchiveSessionProvider({
           >
             <Dialog.Title className="noggin-dialog-title">Archive the whole session?</Dialog.Title>
             <Dialog.Description className="noggin-dialog-description">
-              Its nested chats are archived too. If it has its own worktree,
-              the changes there are committed and the worktree is removed.
+              {confirming.text}
             </Dialog.Description>
             <div className="noggin-dialog-buttons">
               <button type="button" className="noggin-dialog-btn primary" onClick={() => answer(true)}>

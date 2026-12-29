@@ -30,16 +30,16 @@ export const SKILL_MODE_ORDER: readonly NogginSkillRunMode[] = ['nested', 'chat'
 export const SKILL_MODE_META: Record<NogginSkillRunMode, SkillModeDescriptor> = {
   nested: {
     mode: 'nested',
-    label: 'Run in nested session',
+    label: 'Run in nested chat',
     badgeLabel: 'Nested',
-    actionLabel: 'Run in nested session',
+    actionLabel: 'Run in nested chat',
     icon: 'type-hierarchy-sub',
   },
   chat: {
     mode: 'chat',
-    label: 'Run in current session',
+    label: 'Run in current chat',
     badgeLabel: 'Current',
-    actionLabel: 'Run in current session',
+    actionLabel: 'Run in current chat',
     icon: 'comment-discussion',
   },
 };

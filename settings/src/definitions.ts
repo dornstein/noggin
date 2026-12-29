@@ -66,21 +66,7 @@ export const SETTINGS = {
     kind: 'noggin',
     type: 'string',
     default: 'natural',
-    description: 'How the tree lays out items: \'orient\' (orientation summary), \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), \'timeline\' (recently observed changes), or \'markdown\' (the entire read-only document).',
-  },
-  'markdown.includeNotes': {
-    id: 'markdown.includeNotes',
-    kind: 'noggin',
-    type: 'boolean',
-    default: true,
-    description: 'Whether the Markdown view includes item notes.',
-  },
-  'markdown.mode': {
-    id: 'markdown.mode',
-    kind: 'noggin',
-    type: 'string',
-    default: 'preview',
-    description: 'How the Markdown view displays the document: \'preview\' (rendered) or \'source\' (raw Markdown text).',
+    description: 'How the tree lays out items: \'orient\' (orientation summary), \'natural\' (the noggin\'s own outline), \'flow\' (grouped by state), or \'timeline\' (recently observed changes).',
   },
   'tree.stateColoredTitles': {
     id: 'tree.stateColoredTitles',
@@ -129,7 +115,7 @@ export const SETTINGS = {
     kind: 'global',
     type: 'string',
     default: 'nested',
-    description: 'Where skills run when you click them: \'nested\' (a new session nested in this one) or \'chat\' (the current session).',
+    description: 'Where skills run when you click them: \'nested\' (a new chat nested under this one) or \'chat\' (the current chat).',
   },
   'ui.ignoreReducedMotion': {
     id: 'ui.ignoreReducedMotion',
@@ -151,6 +137,13 @@ export const SETTINGS = {
     type: 'boolean',
     default: true,
     description: 'Collapse other expanded noggin panes when opening a noggin.',
+  },
+  'noggin.openInNewChats': {
+    id: 'noggin.openInNewChats',
+    kind: 'global',
+    type: 'boolean',
+    default: true,
+    description: 'The first time a new chat adds or changes an item, open the noggin next to it, showing only that chat\'s items.',
   },
   'recents': {
     id: 'recents',
@@ -199,14 +192,14 @@ export const SETTINGS = {
     kind: 'global',
     type: 'boolean',
     default: true,
-    description: 'At session start, give the agent the noggin protocol, your and the noggin\'s instructions, and which noggin file is in use.',
+    description: 'At the start of a chat, give the agent the noggin protocol, your and the noggin\'s instructions, and which noggin file is in use.',
   },
   'agent.promptContext': {
     id: 'agent.promptContext',
     kind: 'global',
     type: 'boolean',
     default: true,
-    description: 'With each prompt, list the open items this session changed last, and give the agent the full context again when it hasn\'t had it yet, after a compaction, or when the instructions change.',
+    description: 'With each prompt, list the open items this chat changed last. From the second message on, if the chat hasn\'t worked on any item, remind the agent to start or add one. Also give the agent the full context again when it hasn\'t had it yet, after a compaction, or when the instructions change.',
   },
   'agent.midTurnNudge': {
     id: 'agent.midTurnNudge',

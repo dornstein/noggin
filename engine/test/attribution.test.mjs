@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { verbs, isLink, NogginError } from '../noggin-api.mjs';
+import { verbs, isAssociatedWith, isLink, NogginError } from '../noggin-api.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 
 const byTitle = (n, title) => n.items.find((i) => !isLink(i) && i.title === title);
@@ -168,6 +168,28 @@ describe('attribution', () => {
     assert.equal(copiedA2Moved.fromParentKey, mapping[a.key]);
     assert.equal(copiedA2Moved.toParentKey, mapping[a.key]);
     await dest.dispose();
+    await n.dispose();
+  });
+
+  it('associates a collaborator with items they added, noted, started, or finished, and no others', async () => {
+    const n = await seeded();
+    const a = byTitle(n, 'A').key;
+    const a1 = byTitle(n, 'A1').key;
+    const a2 = byTitle(n, 'A2').key;
+    const b = byTitle(n, 'B').key;
+    const is = (key, who) => isAssociatedWith(n.findByKey(key), who);
+
+    await verbs.note(n, { by: 'noter', key: a1, text: 'hi' });
+    await verbs.edit(n, { by: 'starter', key: a1, status: 'in_progress' });
+    await verbs.done(n, { by: 'finisher', key: a1 });
+    for (const who of ['alice', 'noter', 'starter', 'finisher']) assert.equal(is(a1, who), true, who);
+    assert.equal(is(a, 'noter'), false);
+
+    // Tidying up someone else's item isn't work on it.
+    await verbs.edit(n, { by: 'tidier', key: b, title: 'B2', description: 'more' });
+    await verbs.move(n, { by: 'tidier', key: a2, placement: { kind: 'after', anchor: b } });
+    await verbs.edit(n, { by: 'tidier', key: b, archived: true });
+    for (const key of [a2, b]) assert.equal(is(key, 'tidier'), false, key);
     await n.dispose();
   });
 });

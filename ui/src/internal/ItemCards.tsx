@@ -15,7 +15,7 @@ import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 
 interface UnderTitleProps {
   /** The kind of row this is under, which sets its text and icon sizes. */
-  rowKind: 'tree' | 'tree-context' | 'orient' | 'orient-heading' | 'orient-context';
+  rowKind: 'tree' | 'tree-context' | 'orient' | 'orient-heading' | 'orient-context' | 'pulse';
   item: { readonly key: string; readonly path: string };
   show: TreeRowLabel;
   labelWidth?: string;
@@ -45,12 +45,24 @@ export function UnderTitle({ rowKind, item, show, labelWidth, hasMarker = false,
   );
 }
 
-export function ItemCards({ cards, noggin, indentPx, className, children, ...title }: UnderTitleProps & {
+export function ItemCards({
+  cards,
+  noggin,
+  indentPx,
+  className,
+  otherItemOf,
+  onJumpToItem,
+  children,
+  ...title
+}: UnderTitleProps & {
   cards: readonly NogginStatusCard[];
   noggin: Noggin | null;
-  /** Where the row's state icon starts. */
-  indentPx: number;
+  /** Where the row's state icon starts. Left out when `className` sets it. */
+  indentPx?: number;
   className: string;
+  /** The item a card is about, when that isn't this row's item: the card then names it. */
+  otherItemOf?: (itemKey: string) => { readonly path: string; readonly title: string } | null;
+  onJumpToItem?: (itemKey: string) => void;
   /** Tree lines to carry past the cards. */
   children?: ReactNode;
 }) {
@@ -59,7 +71,18 @@ export function ItemCards({ cards, noggin, indentPx, className, children, ...tit
       {children}
       <UnderTitle {...title}>
         <div className="noggin-item-cards-stack">
-          {cards.map((card) => <NotificationCard key={card.cardKey} notification={card} noggin={noggin} />)}
+          {cards.map((card) => {
+            const other = card.itemKey ? otherItemOf?.(card.itemKey) : null;
+            return (
+              <NotificationCard
+                key={card.cardKey}
+                notification={card}
+                noggin={noggin}
+                itemBadge={other ? `${other.path} ${other.title || '(untitled)'}` : undefined}
+                onJumpToItem={other ? onJumpToItem : undefined}
+              />
+            );
+          })}
         </div>
       </UnderTitle>
     </div>

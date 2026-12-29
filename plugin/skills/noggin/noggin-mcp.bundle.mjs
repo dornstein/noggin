@@ -7415,21 +7415,7 @@ var init_definitions = __esm({
         kind: "noggin",
         type: "string",
         default: "natural",
-        description: "How the tree lays out items: 'orient' (orientation summary), 'natural' (the noggin's own outline), 'flow' (grouped by state), 'timeline' (recently observed changes), or 'markdown' (the entire read-only document)."
-      },
-      "markdown.includeNotes": {
-        id: "markdown.includeNotes",
-        kind: "noggin",
-        type: "boolean",
-        default: true,
-        description: "Whether the Markdown view includes item notes."
-      },
-      "markdown.mode": {
-        id: "markdown.mode",
-        kind: "noggin",
-        type: "string",
-        default: "preview",
-        description: "How the Markdown view displays the document: 'preview' (rendered) or 'source' (raw Markdown text)."
+        description: "How the tree lays out items: 'orient' (orientation summary), 'natural' (the noggin's own outline), 'flow' (grouped by state), or 'timeline' (recently observed changes)."
       },
       "tree.stateColoredTitles": {
         id: "tree.stateColoredTitles",
@@ -7478,7 +7464,7 @@ var init_definitions = __esm({
         kind: "global",
         type: "string",
         default: "nested",
-        description: "Where skills run when you click them: 'nested' (a new session nested in this one) or 'chat' (the current session)."
+        description: "Where skills run when you click them: 'nested' (a new chat nested under this one) or 'chat' (the current chat)."
       },
       "ui.ignoreReducedMotion": {
         id: "ui.ignoreReducedMotion",
@@ -7500,6 +7486,13 @@ var init_definitions = __esm({
         type: "boolean",
         default: true,
         description: "Collapse other expanded noggin panes when opening a noggin."
+      },
+      "noggin.openInNewChats": {
+        id: "noggin.openInNewChats",
+        kind: "global",
+        type: "boolean",
+        default: true,
+        description: "The first time a new chat adds or changes an item, open the noggin next to it, showing only that chat's items."
       },
       "recents": {
         id: "recents",
@@ -7548,14 +7541,14 @@ var init_definitions = __esm({
         kind: "global",
         type: "boolean",
         default: true,
-        description: "At session start, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
+        description: "At the start of a chat, give the agent the noggin protocol, your and the noggin's instructions, and which noggin file is in use."
       },
       "agent.promptContext": {
         id: "agent.promptContext",
         kind: "global",
         type: "boolean",
         default: true,
-        description: "With each prompt, list the open items this session changed last, and give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
+        description: "With each prompt, list the open items this chat changed last. From the second message on, if the chat hasn't worked on any item, remind the agent to start or add one. Also give the agent the full context again when it hasn't had it yet, after a compaction, or when the instructions change."
       },
       "agent.midTurnNudge": {
         id: "agent.midTurnNudge",
@@ -24137,7 +24130,7 @@ var changedItem = (data) => formatTarget(data);
 var TOOLS = [
   {
     name: "noggin_show",
-    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CC draft, \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done, \u2339 archived. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a session (or when a user names an outline path like 1.2), so you have the stable item keys.",
+    description: "Show the tree as text, one row per item: `- <path> <state> <title> [<key>]`, children indented two spaces under their parent. States: \u25CC draft, \u25CB ready, \u2296 waiting on a prerequisite, \u25D1 in progress, \u29B7 paused, \u2713 done, \u2339 archived. A link row ends `[<link key> \u2192 <item key>]`. An item's prerequisites, attachments, prose notes (with withNotes), or full structured history (with withHistory) are listed under it. An empty result means the noggin has no items. Without a key: the whole tree, fully expanded. With a key: that item in context (spine + peers + first-level children). Use includeStates / excludeStates to filter by state. Look before your first change in a chat (or when a user names an outline path like 1.2), so you have the stable item keys.",
     inputSchema: schemaWithNoggin({
       properties: {
         key: KEY_PROP,
@@ -24180,7 +24173,7 @@ var TOOLS = [
   },
   {
     name: "noggin_add",
-    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the session, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
+    description: "Add one or more items (optionally nested subtrees with rich initial fields) in a single atomic call. Give every item, children included, a `description` saying why it exists, what it covers, and where it came from; a title alone means little once this chat is gone. Pass top-level `title` and `description` (plus optional `children`, `status`, `paused`, `notes`, `attachments`, `prerequisites`, `ref`) for a single item or subtree, OR pass `items` (mutually exclusive with top-level item fields) to insert multiple sibling items/subtrees in order. Without before/after/into it goes at the end of the top level; pass into=<key> to add under an existing item. Use `%ref` handles (starting with `%`, e.g. `%step1`) to wire prerequisites between items created in the same call. Prefer one bulk call over repeated single adds when creating a subtree or multiple siblings. Use without being asked for work that outlives the chat, needs a human (a decision, input, or review), changes the shape of the work, or blocks or is blocked by something; put it under the most closely related item. Execution steps stay in your own todo list; when unsure, add a note instead. Returns the added item(s) and their full added subtree(s) as a text tree (see noggin_show).",
     inputSchema: schemaWithNoggin({
       properties: {
         ...ADD_NODE_PROPERTIES,
@@ -24492,7 +24485,7 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
   },
   {
     name: "noggin_notify",
-    description: "Post (or dismiss) an asynchronous collaborator-linked notification shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 regardless of session type (current, nested, or top-level); post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this session. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
+    description: "Post (or dismiss) an asynchronous notification from this chat, shown in the noggin canvas \u2014 attached directly under an item (when `itemKey` is given) or at the noggin level (when omitted). Use whenever a skill or task finishes for user review/wrap-up, surfaces an actionable result, or hits a decision fork \u2014 whether this is a main chat or a nested one; post the notification and end your turn cleanly. Reserve it for real outcomes and checkpoints; progress goes on the running card instead. Pass `choices` for quick-reply buttons or direct wrap-up actions (`reply`, `close_item`, `archive_session`, `close_and_archive`), and `fields` to ask several questions, let the user pick several answers, or offer more than 6. The answer arrives as the user's next message, or pass `wait: true` to get it as this call's result. It stays up until the user answers or dismisses it, or you replace or clear it. Pass `dismiss: true` to clear prior pending notifications from this chat. Pass `running: true` instead to show that you're working: it puts up or updates a quiet running card that clears by itself when your work ends. Use it when the user typed a request about an item and you start on it, and to post a one-line status (`summary`) with your first tool call and then about every two minutes during any work that has a running card, including skills and replies sent from the noggin.",
     inputSchema: schemaWithNoggin({
       properties: {
         itemKey: { type: "string", description: "optional item key to anchor this notification under; omit for a noggin-level notification" },
@@ -24510,9 +24503,9 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
               action: {
                 type: "string",
                 enum: ["reply", "close_item", "archive_session", "close_and_archive"],
-                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this session; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)"
+                description: "what clicking this button does (defaults to `reply` \u2014 sends `reply ?? label` back to this chat; `close_item` marks `itemKey` done; `archive_session` archives this chat, or the whole session with its nested chats when this is its main chat; `close_and_archive` does both)"
               },
-              reply: { type: "string", description: "optional custom message sent back to this session when `action` is `reply` (defaults to `label`)" },
+              reply: { type: "string", description: "optional custom message sent back to this chat when `action` is `reply` (defaults to `label`)" },
               primary: { type: "boolean", description: "mark the single recommended button to surface on the collapsed 1-row bar" }
             },
             additionalProperties: false
@@ -24549,9 +24542,9 @@ Warning: \`${data.saved.name}\` has the same name as a built-in skill and hides 
           }
         },
         wait: { type: "boolean", description: "set true to wait for the user, and get the answer as this call's result instead of as their next message. Only when you can't usefully end your turn. Never replaces another notification" },
-        allowReply: { type: "boolean", description: 'show a freeform "Reply to session\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
-        replace: { type: "boolean", description: "replace any earlier pending notification from this collaborator for the same `(noggin, itemKey)` (defaults to true)" },
-        dismiss: { type: "boolean", description: "set true to dismiss this collaborator's pending notification(s) instead of posting" },
+        allowReply: { type: "boolean", description: 'show a freeform "Reply to chat\u2026" input inside the expanded card (defaults to true; set false for pure FYI notifications)' },
+        replace: { type: "boolean", description: "replace any earlier pending notification from this chat for the same `(noggin, itemKey)` (defaults to true)" },
+        dismiss: { type: "boolean", description: "set true to dismiss this chat's pending notification(s) instead of posting" },
         id: { type: "string", description: "optional specific notification id to dismiss (only with `dismiss: true`)" },
         running: { type: "boolean", description: "set true to show that you're working on `itemKey` (or on the noggin as a whole, without one) instead of posting a notification, or to update the `summary` shown there. Skills and replies sent from the noggin show their card by themselves, but still need progress updates. Combine with `dismiss: true` when the user has just answered your notification there" },
         skill: { type: "string", description: "with `running: true`: the noggin skill you're running, if any; it names the card" }

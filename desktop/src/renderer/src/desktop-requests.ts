@@ -5,6 +5,9 @@
 import type { IpcRendererLike } from '@noggin/rpc/transports/electron-ipc';
 
 export interface DesktopRequests {
+  /** Ask where to save an export. False if the picker was dismissed. */
+  'markdown.save': (params: { text: string; sourceUri?: string }) => boolean;
+
   /** The form a target is stored in, relative to `noggin` where it can be. */
   'attachment.normalize': (params: { target: string; noggin: string }) => string;
   /** Also opens a web address that isn't attached to anything. */

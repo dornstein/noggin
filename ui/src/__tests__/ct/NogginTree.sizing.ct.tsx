@@ -59,7 +59,7 @@ for (const view of ['orient', 'natural', 'flow'] as const) {
     const component = await mount(<ItemCardsTree view={view} />);
     const cards = page.locator('.noggin-item-cards .noggin-notif-card');
     await expect(cards.first()).toBeVisible();
-    if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).click();
+    if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).locator('.noggin-orient-roster-arrow').click();
     const offsets = (anchor: 'title' | 'label') => component.evaluate((root, anchor) => {
       const left = (el: Element) => el.getBoundingClientRect().left;
       return [...root.querySelectorAll('.noggin-item-cards .noggin-notif-card')].map((card) => {
@@ -85,8 +85,8 @@ for (const view of ['orient', 'natural', 'flow'] as const) {
         slotFits: !row.closest('[role="treeitem"]') || row.getBoundingClientRect().bottom <= row.closest('[role="treeitem"]')!.getBoundingClientRect().bottom + 1,
       };
     }));
-    // Orient shows the root only as a dimmed row, for context.
-    const noted = ['Active child', 'Deep step', 'Other stream', ...(view === 'orient' ? [] : ['Root stream'])];
+    // In Orient the root heads the stream, and the child between it and the active step is only a dimmed row, for context.
+    const noted = [...(view === 'orient' ? [] : ['Active child']), 'Deep step', 'Other stream', 'Root stream'];
     expect(notes.sort((a, b) => a.title!.localeCompare(b.title!))).toEqual(
       noted.map((title) => ({ title, offset: 0, oneLine: true, insideRow: true, slotFits: true })),
     );
@@ -135,7 +135,7 @@ for (const view of ['orient', 'natural', 'flow'] as const) {
       const component = await mount(<ItemCardsTree view={view} show={show} width={width} />);
       const notes = page.locator('.noggin-item-note');
       await expect(notes.first()).toBeVisible();
-      if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).click();
+      if (view === 'orient') await page.getByRole('option', { name: 'Other stream' }).locator('.noggin-orient-roster-arrow').click();
       const icons = await component.evaluate((root) => [...root.querySelectorAll('.noggin-item-note')].map((note) => {
         const row = note.closest('.noggin-orient-gutter-cell, .noggin-row')!;
         const icon = note.querySelector('.codicon')!.getBoundingClientRect();
@@ -156,6 +156,29 @@ for (const view of ['orient', 'natural', 'flow'] as const) {
       expect(icons.some((icon) => icon.underState)).toBe(show === 'none' || (width < 300 && view !== 'orient'));
     });
   }
+}
+
+for (const wrap of [false, true]) {
+  test(`timeline: cards start where their item's title does${wrap ? ', with word wrap' : ''}`, async ({ mount, page }) => {
+    const component = await mount(<ItemCardsTree view="timeline" wrap={wrap} />);
+    const cards = page.locator('.noggin-pulse-notifications .noggin-notif-card');
+    await expect(cards).toHaveCount(7);
+    await expect(page.locator('.noggin-tree--wrap')).toHaveCount(wrap ? 1 : 0);
+    const offsets = (anchor: string) => component.evaluate((root, anchor) => (
+      [...root.querySelectorAll('.noggin-pulse-notifications')].map((block) => {
+        const row = block.closest('.noggin-pulse-list-item')!.querySelector('.noggin-pulse-row')!;
+        const card = block.querySelector('.noggin-notif-card')!.getBoundingClientRect();
+        return {
+          left: Math.round(card.left - row.querySelector(anchor)!.getBoundingClientRect().left),
+          below: card.top >= row.getBoundingClientRect().bottom,
+        };
+      })
+    ), anchor);
+    const aligned = Array(7).fill({ left: 0, below: true });
+    expect(await offsets('.title')).toEqual(aligned);
+    await component.update(<ItemCardsTree view="timeline" wrap={wrap} width={300} />);
+    await expect.poll(() => offsets('.row-label')).toEqual(aligned);
+  });
 }
 
 test('NogginTree renders rows when its parent becomes visible after mount', async ({ mount, page }) => {
@@ -312,7 +335,7 @@ test('NogginTree shrinks to its visible rows and tracks search and empty states'
   // An empty search result still reserves room for the status message.
   await search.fill('no-such-item');
   const emptyStatus = page.getByRole('status');
-  await expect(emptyStatus).toContainText('No items match this search.');
+  await expect(emptyStatus).toContainText('Nothing matches “no-such-item”');
   const emptyBox = (await emptyStatus.boundingBox())!;
   expect(emptyBox.height).toBeGreaterThan(0);
   expect((await root.boundingBox())!.height).toBeLessThan(300);
@@ -499,7 +522,8 @@ test('NogginTree caps at its container height when content overflows', async ({ 
 
 test('searching long rows with chips and hover never introduces a horizontal scrollbar that hides the last row', async ({ mount, page }) => {
   await mount(<SearchOverflowTree />);
-  await expect(page.getByRole('treeitem')).toHaveCount(14);
+  // The list draws only the rows near what fits, so don't count on seeing every one.
+  await expect(page.getByRole('treeitem', { name: /Other item 5/ })).toBeVisible();
 
   // Trigger search takeover (compact tier at 380px width) and filter to 2 rows.
   await page.getByRole('button', { name: 'Search items' }).click();

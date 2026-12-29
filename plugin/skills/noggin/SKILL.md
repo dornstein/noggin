@@ -97,7 +97,7 @@ noggin up to date as you work.
 | `<key>` | **key**: the item's stable opaque ID (in brackets at the end of its row; lowercase kebab-case starting with a letter). |
 
 **Always pass keys to `noggin_*` tools.** Outline numbers shift whenever
-any session adds, moves, or deletes a sibling; keys never change, and
+anyone adds, moves, or deletes a sibling; keys never change, and
 `noggin_*` tools reject outline paths. When the user refers to an item
 by outline path in chat (e.g. "close 1.2"), call `noggin_show` to find
 its `[key]` first, then pass that key to the tool. On a side-quest,
@@ -179,7 +179,7 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
   its `noggin_*` tools. Every noggin-scoped tool requires an explicit
   `noggin` URI (e.g. `file:///abs/path/.noggin.yaml` or a read-only
   `https://...` URL) — there is no implicit default noggin. When a
-  workspace is attached, the session context gives you the workspace
+  workspace is attached, the context at the start of the chat gives you the workspace
   noggin's canonical `file://` URI to pass.
 - **Hosts with the noggin MCP server** (Claude Code, Codex, VS Code
   with `.vscode/mcp.json`, or Copilot without the extension): the
@@ -196,7 +196,7 @@ without being asked, see [What deserves an item](#what-deserves-an-item).
   your changes aren't recorded as the user's. The CLI honors the
   `NOGGIN` env var; `noggin where` shows which file it would touch.
 
-<!-- noggin:protocol — the Copilot extension injects everything from here to /noggin:protocol into its sessions. A rule wrapped in switch:<setting id> and /switch:<setting id> markers is left out while that boolean setting is off. -->
+<!-- noggin:protocol — the Copilot extension injects everything from here to /noggin:protocol into its chats. A rule wrapped in switch:<setting id> and /switch:<setting id> markers is left out while that boolean setting is off. -->
 ## Keeping the noggin up to date
 
 The noggin is shared. The user keeps it current with what they know
@@ -230,7 +230,7 @@ These hold whatever the instructions say.
 
 Add an item when any one of these is true:
 
-- It **outlives this session**: someone will still care tomorrow.
+- It **outlives this chat**: someone will still care tomorrow.
 - It **needs a human**: a decision, an input, or a review.
 - It **changes the shape of the work**: a new area, a new phase, or
   a split.
@@ -263,11 +263,13 @@ or wait, a follow-up for later.
 
 Without being asked:
 
-1. **Before your first change in a session, look at the tree**, so
+1. **Before your first change in a chat, look at the tree**, so
    what you add lands in the right place. After that, read it only
    when you need to.
 2. **Starting work** that deserves an item: find the item, or create
-   it, and mark it in progress. When starting the first phase of a
+   it, and mark it in progress. Do it as soon as you know what the
+   work is, and always before you change any files. Until you know,
+   look around first. When starting the first phase of a
    larger feature (like a design, spike, or plan), create a parent
    item for the feature in the right place in the tree and put the
    phase under it — don't silently move already-done items later.
@@ -337,15 +339,15 @@ unfinished, and a note every time would bury the item.
 
 When a skill or task finishes for user review/wrap-up, surfaces an
 actionable outcome, or hits a decision fork that needs human input,
-call `noggin_notify` (regardless of whether you are running in a
-current, nested, or top-level session) and end your turn cleanly.
+call `noggin_notify` (whether this is a main chat or a nested one) and
+end your turn cleanly.
 
 - Pass `itemKey` to anchor the notification directly under that item,
   or omit it for a noggin-level notification.
 - Keep `summary` to one crisp line; put concise Markdown context in
   `body`.
 - Use `choices` for concrete buttons (`reply` sends the user's choice
-  back to wake this session; `close_item` closes the item;
+  back to wake this chat; `close_item` closes the item;
   `archive_session` and `close_and_archive` also archive this chat
   directly without another turn). In a main chat those archive the whole
   session with its nested chats, so offer them there only when the

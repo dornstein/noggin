@@ -15,7 +15,7 @@ import type { NogginActions } from '../actions';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import { findById } from '../treeOps';
-import { ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { ItemContextCard, NARROW_TOOLS_LIMIT, type ItemCardOptions } from './ItemCard';
 import { buildItemCommands, type BuildItemCommandsOptions, type ItemContextCommand } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import { ItemStateIcon } from './ItemStateIcon';
@@ -355,6 +355,7 @@ function Entry({
     <ItemContextCard
       options={cardOptionsFor(targetId, contextCommands)}
       hoverTools
+      toolsLimit={NARROW_TOOLS_LIMIT}
     >
       {rowEl}
     </ItemContextCard>

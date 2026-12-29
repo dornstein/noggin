@@ -460,6 +460,7 @@ collaborators:
     name: Live details design review
     color: 0
     icon: layers
+    archived: true
   - id: agent:copilot/0f020a5a-5a44-45aa-851c-bf580755cd18
     name: '[validate] Get regular progress updates from chats working on a skill or card reply'
     color: 2
@@ -510,9 +511,55 @@ collaborators:
     icon: palette
     archived: true
   - id: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
-    name: Open Noggin
+    name: Improved orient
     color: 1
     icon: bulb
+    archived: true
+  - id: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    name: Session-focused noggin view
+    color: 3
+    icon: target
+    archived: true
+  - id: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+    name: Export flow mockup
+    color: 0
+    icon: package
+    archived: true
+  - id: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+    name: Streams popover in Orient
+    color: 3
+    icon: compass
+    archived: true
+  - id: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    name: Auto-open noggin canvas
+    color: 1
+    icon: browser
+    archived: true
+  - id: agent:copilot/fe217ccf-f77a-4ed6-b4c3-8ed39eedbf51
+    name: '[status] Replace the Markdown view with Export'
+    color: 3
+    icon: notebook
+    archived: true
+  - id: agent:copilot/fbb514ec-ad4d-41e6-9be4-09938c2c48e1
+    name: Stream icon popover
+    color: 0
+    icon: layers
+    archived: true
+  - id: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+    name: Orient view "+N more
+    color: 3
+    icon: compass
+    archived: true
+  - id: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+    name: '[go] Final testing of agents'' questions in the noggin'
+    color: 0
+    icon: flask
+    archived: true
+  - id: agent:copilot/ab20d25d-e4f7-41e1-9acb-d119811470ef
+    name: Typing test
+    color: 0
+    icon: notebook
+    archived: true
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -14544,14 +14591,46 @@ items:
           main chat sent the card. On a nested chat's card they say just "the chat that sent this",
           since nothing can be nested under it. The retry card shown when archiving fails also says
           "archive chat" for a nested chat, not "archive session".
+  - key: i-20261229-215523-a6e364
+    parentKey: i-20261217-162729-346236
+    title: Only warn about what archiving a session will really do
+    description: >-
+      Clicking Archive on a main chat always warned that its nested chats are archived too and that
+      its worktree is removed, even when it had neither. David asked for this kind of warning to go
+      on December 24. That fix only told main chats from nested ones, so main chats with nothing
+      nested still got the warning, and he ran into it again on December 29.
+
+
+      What he agreed to: no message when the session has no nested chats and no worktree of its own.
+      Otherwise the message says only what applies, with the number of nested chats. Nested chats
+      that are already archived don't count. When VS Code hasn't said yet, the old message stays. It
+      covers the Archive buttons on cards and on chats.
+    status: done
+    createdAt: '2026-12-29T21:55:23.972Z'
+    createdBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    lastChangedBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    lastChangedAt: '2026-12-29T21:59:12.482Z'
+    history:
+      - timestamp: '2026-12-29T21:55:23.972Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: created
+      - timestamp: '2026-12-29T21:55:23.972Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T21:59:12.482Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261224-185200-e6a8e3
     parentKey: null
     title: Can we replace or monitor the vscode question asking tool?
-    status: in_progress
+    status: done
     createdAt: '2026-12-24T18:52:00.937Z'
     createdBy: user
-    lastChangedBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
-    lastChangedAt: '2026-12-25T17:29:58.391Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T21:53:48.558Z'
     history:
       - timestamp: '2026-12-24T18:52:00.937Z'
         by: user
@@ -15030,12 +15109,22 @@ items:
           reached the chat at 09:29:42, after the user's later screenshot message and the turn that
           answered it. So the red error on the card was wrong: the reply had been sent. It answers
           the made-up lunch question, so it isn't approval of the two proposed fixes.
+      - timestamp: '2026-12-29T21:53:34.572Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T21:53:48.558Z'
+        by: user
+        kind: archived
+        archived: true
     description: >-
       The user's question on Dec 24: can noggin replace or watch VS Code's built-in tool for asking
       questions, so that agents' questions show up in the noggin?
 
 
       The tests, the decision to replace it, and the design are in the notes.
+    archived: true
   - key: i-20261224-204145-9548a2
     parentKey: null
     title: 'Show each collaborator''s icon in one place: the last item they touched'
@@ -15102,8 +15191,8 @@ items:
     status: done
     createdAt: '2026-12-25T14:46:08.108Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/db4d7118-a9a5-415b-99ac-50f6fcb2386e
-    lastChangedAt: '2026-12-28T16:17:05.977Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:40:00.060Z'
     history:
       - timestamp: '2026-12-25T14:46:08.108Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -15462,11 +15551,16 @@ items:
 
           Still to do by hand: restart every chat and app that uses noggin, and replace the July
           desktop app (0.7.0) without opening it.
+      - timestamp: '2026-12-29T16:40:00.060Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: docs/plans/2026-12-reliable-saving.md
         label: 'Plan: Reliable saving'
       - target: https://github.com/dornstein/noggin/pull/18
         label: 'PR #18'
+    archived: true
   - key: i-20261228-022033-0ec48a
     parentKey: null
     title: Show when noggin is waiting on VS Code
@@ -15540,8 +15634,8 @@ items:
     status: done
     createdAt: '2026-12-28T02:20:33.895Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-29T04:38:07.709Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T14:48:45.100Z'
     history:
       - timestamp: '2026-12-28T02:20:33.895Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16395,6 +16489,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T14:48:45.100Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261228-162236-454d01
     parentKey: null
     title: Say on the card when VS Code would refuse an answer from this chat
@@ -16413,8 +16512,8 @@ items:
     status: done
     createdAt: '2026-12-28T16:22:36.313Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T16:27:12.229Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:40:03.228Z'
     history:
       - timestamp: '2026-12-28T16:22:36.313Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16428,6 +16527,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T16:40:03.228Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261228-162236-267965
     parentKey: null
     title: Remove the "Can't answer from here" notice once VS Code fixes its bug
@@ -16698,11 +16802,11 @@ items:
     description: >-
       The last check before the work on agents' questions is finished: a person tries it in VS Code,
       on the build we intend to ship. The user asked on Dec 27 for this to wait until saving is
-      reliable, because the first try on Dec 25 failed partly on saving problems: an older chat
-      removed the form from the card, and a blocked save showed a false error.
+      reliable, because the first try on Dec 25 failed partly on saving problems. Reliable saving
+      shipped in 0.22.0 on Dec 28.
 
 
-      When reliable saving is done, try each of these in VS Code:
+      Try each of these in VS Code:
 
 
       - Answer a form by hand, including picking several answers, typing your own, and leaving some
@@ -16718,22 +16822,136 @@ items:
 
       - Ask with the noggin panel closed, and with the setting turned off.
 
-      - Repeat the two problems from Dec 25: another chat on an older version, and a save that fails
-      after the reply has been sent.
+
+      Not by hand: a save that fails after the reply has been sent (Dec 25) is covered by automated
+      tests. Chats on older versions aren't tested or supported: the user said on Dec 29 that nobody
+      else is really using noggin yet.
 
 
       Then run the full check that comes before a pull request (`node scripts/verify-ship.mjs`).
-    status: pending
+    status: done
     createdAt: '2026-12-27T15:20:53.087Z'
     createdBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
-    lastChangedBy: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
-    lastChangedAt: '2026-12-27T15:20:53.087Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T21:53:48.558Z'
     history:
       - timestamp: '2026-12-27T15:20:53.087Z'
         by: agent:copilot/3e2c0012-4e41-456e-bb09-94194cfd42e9
         kind: created
+      - timestamp: '2026-12-29T17:04:23.265Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-29T17:07:22.160Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: description
+      - timestamp: '2026-12-29T17:08:01.285Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: note
+        text: |-
+          Where I am
+            - Checked everything that doesn't need a person. The hands-on part hasn't started.
+            - Live check on the installed build, from a nested chat: a three-question form went up under this item, waited, and returned several picks, a typed-in answer, a comment, and one question left blank. A script answered it, not a person.
+            - Found and fixed the false error from Dec 25: when a save failed after a reply had already reached the chat, the card still said the reply failed. The same mistake was in the code that hands an answer to a waiting question. Fixes are in copilot/notification-actions.mjs and settings/src/questions.ts, each with a test that failed before the fix. Not committed, and not in the installed build.
+
+          Ruled out
+            - Testing or supporting chats on older versions (user, Dec 29: nobody else is really using noggin yet).
+
+          Resume by
+            - When the user is ready, ask the test questions one at a time from this chat: a form, one click, typing in the chat, dismiss, Stop, a helper agent, the setting turned off. "Panel closed" needs a main chat, because a nested chat never opens a panel.
+            - Then run `node scripts/verify-ship.mjs` once the other chats editing this folder have finished.
+      - timestamp: '2026-12-29T20:15:02.358Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: note
+        text: |-
+          Where I am
+            - Hands-on tries with David, Dec 29, on the installed build. 1 to 7 are done and work. 8 is waiting for his answer in the separate chat "Try 8".
+            - Works: filling in a form, typing your own answer, one-click answers, typing in the chat while a question waits (the card stays up), dismissing a question, pressing Stop (the question comes down), turning the setting off (questions move to the chat) and back on (cards again, even in a chat that was already open).
+            - Try 8 so far: the noggin panel was open in the new chat with the question in it. Not confirmed yet: that it opened only when the question arrived, and whether it took the cursor.
+
+          What I found
+            - Helper agents don't have the question tool (tried with one general-purpose helper). A helper can still ask by posting a noggin card and waiting; that worked, and the answer came back to it.
+            - David couldn't find the Stop button until told where it is. It's VS Code's own button, not noggin's.
+            - Every card arrives folded, so in Try 8 the question was one line at the bottom of the panel, below two other cards.
+            - While a question waits in the noggin, VS Code's session list says the chat is "Working", not that it needs an answer.
+            - After an answer comes in, the agent can be told it's late with a progress update, because the time spent waiting for the user counts. Seen twice.
+
+          Still to do
+            - The two fixes for replies wrongly shown as failed are tested but not committed, and not in the installed build.
+            - Run scripts/verify-ship.mjs once other chats have stopped editing this folder.
+
+          Resume by
+            - Reading the answer in the "Try 8" chat.
+      - timestamp: '2026-12-29T20:38:01.146Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: note
+        text: >-
+          Try 8, first go: the question arrived as a card and David's answer got back to the chat,
+          but the panel was already open before the question, and he didn't notice whether it took
+          the cursor. The panel was open because new chats now open it on their first message (the
+          "noggin.openInNewChats" setting, on for David). So a question only has to open the panel
+          when the user has closed it. A second go with the panel closed is set up in the same "Try
+          8" chat, which will send its result here.
+      - timestamp: '2026-12-29T21:00:59.827Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: note
+        text: >-
+          Try 8, second go (Dec 29, 12:50): failed. David closed the noggin panel in the "Try 8"
+          chat, and the question never showed up there.
+
+
+          What happened
+            - The question's card did go up in the noggin at 12:50, and the chat is still waiting for an answer. The panel just wasn't reopened to show it.
+            - noggin only reopens the panel if it thinks the panel is closed, and it was never told about the close. Copilot's log for that chat has no record of the panel closing. noggin's process for the chat was still serving the panel's page ten minutes later, with nothing connected to it; it stops serving when it hears of a close.
+
+          Why it wasn't told (likely, not proven)
+            - The chat was restarted at 12:42, before David closed the panel. In two weeks of logs, no close was ever recorded after a restart unless the panel had been opened again since. Closes in chats that weren't restarted are recorded normally.
+
+          Proposed fix, waiting for David
+            - Before asking, check whether a panel page is really connected, instead of trusting that the panel was never closed. If none is, reopen it. In copilot/extension.mjs: isCanvasOpen, and ensureCanvasOpen, which already closes and reopens the panel for noggin_open.
+            - Still to check by hand afterwards: whether the panel opening takes the cursor.
+
+          Unrelated, seen in the same log
+            - noggin asks VS Code for the current session and the session list about 25 times a minute in an idle chat. That added over 1,600 requests to this small chat's log in 40 minutes.
+      - timestamp: '2026-12-29T21:07:20.435Z'
+        by: agent:copilot/d2ec7ffa-b5d6-4936-8dca-1622bb35c645
+        kind: note
+        text: >-
+          Fixed the bug from try 8, where a question waited unseen after you closed the noggin
+          panel. Before asking, noggin now checks that the panel is really still there, and reopens
+          it if it isn't. A panel that's only behind another tab is left alone. The fix is installed
+          on this machine but not committed, and it hasn't been tried by hand yet.
+
+
+          Correction to my earlier note: restarting the chat had nothing to do with it. VS Code
+          never tells noggin (or Copilot) when you close the panel's tab, so noggin always thought
+          it was still open. I read that in VS Code's own code.
+
+
+          Two limits:
+
+          - A nested chat's question shows in the panel of the chat that started it. If that panel
+          is closed, the question can still go unseen, because a nested chat never opens a panel.
+
+          - The same goes for a card an agent posts with noggin_notify, including one it waits on:
+          posting a card never opens the panel.
+
+
+          Also possible, from reading VS Code's code: when the panel reopens, it may take the cursor
+          out of the chat box. The repeat of try 8 will show whether it does.
+      - timestamp: '2026-12-29T21:53:23.638Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T21:53:48.558Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261225-144608-80d843
+    archived: true
   - key: i-20261227-152246-f2f061
     parentKey: null
     title: ship all pending changes to main and do a release
@@ -17360,11 +17578,11 @@ items:
       The noggin keeps name, color, icon, and archived. The plan covers it all, including why
       everything has to be updated and restarted together. Planning only: don't build until David
       says go.
-    status: in_progress
+    status: done
     createdAt: '2026-12-28T15:15:56.629Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedAt: '2026-12-29T13:41:43.643Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T15:42:47.231Z'
     history:
       - timestamp: '2026-12-28T15:15:56.629Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17493,9 +17711,25 @@ items:
           Built and tested, but uncommitted on users/davidorn/live-details-in-database. Only
           committing and releasing is left, which waits for David's yes: older versions can't open a
           noggin the new one has saved.
+      - timestamp: '2026-12-29T14:26:24.268Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: note
+        text: >-
+          Shipped in v0.25.0 (PR #21). Older noggin versions can't open a noggin this version has
+          saved, so every chat and app using noggin needs updating and restarting.
+      - timestamp: '2026-12-29T14:26:24.625Z'
+        by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T15:42:47.231Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: docs/plans/2026-12-live-chat-details-in-database.md
         label: 'Plan: live chat details in the database'
+    archived: true
   - key: i-20261228-005531-fcef52
     parentKey: null
     title: Show each chat's artifacts and references on its collaborator card
@@ -17514,7 +17748,7 @@ items:
     createdAt: '2026-12-28T00:55:31.454Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     lastChangedBy: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
-    lastChangedAt: '2026-12-29T13:51:45.170Z'
+    lastChangedAt: '2026-12-29T15:01:27.561Z'
     history:
       - timestamp: '2026-12-28T00:55:31.454Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17628,6 +17862,60 @@ items:
           (microsoft/agent-host-protocol#507, draft change #508). The plan now says this. Waiting
           for David: build on the unsupported command anyway (recommended), or wait for the official
           form.
+      - timestamp: '2026-12-29T14:28:59.685Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          David decided on 29 December: each chat reads its own list with VS Code's
+          list_artifacts_and_references tool, and noggin saves it in the computer's database. This
+          replaces the `code agent ps` recommendation in the notes above. The command isn't
+          officially supported and was broken in a stable release; the tool isn't documented either,
+          but if it changes, saved lists stay. The plan is rewritten to match
+          (docs/plans/2026-12-chat-artifacts-on-collaborators.md). Nothing is built.
+
+
+          What David gives up: a chat shows no list until it's been opened once after the update. Of
+          the 109 chats in this noggin, 16 have a list, and 15 of those are archived.
+
+
+          Found while checking today's code: a chat gets a database row only once it uses noggin in
+          the new version, so opening an old chat would have saved nothing (only 2 of the 16 have a
+          row). The plan now lets a list start a row, for chats that are collaborators in the noggin
+          they have open, without counting as activity. Opening an old chat hasn't been tried for
+          real yet; the plan tries it before the card is built.
+
+
+          The prerequisite is done and shipped in v0.25.0. Still needed from David: yes to adding
+          artifacts and references to what the computer keeps (boundary 9), yes to the saved form,
+          and his go-ahead to build.
+      - timestamp: '2026-12-29T15:01:27.561Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          **29 December: tested what could be tested without changing noggin's code, and updated the
+          plan.**
+
+
+          - **Agreed:** David said yes to adding chat lists to boundary 9.
+
+          - **Correction:** opening an old chat usually does *not* fill in its list. VS Code shows a
+          stopped chat without starting it, so our extension doesn't run, and it refuses messages to
+          archived chats. A chat from before the update gets its list when it next uses noggin. On
+          noggin's own noggin, that leaves out 15 of the 16 chats that have lists today, because
+          they're archived.
+
+          - **Decision 2 needs confirming.** David chose "each chat reads its own list" after I'd
+          wrongly told him that clicking an old chat was enough.
+
+          - **Worked in tests:** reading all 211 real entries, a list of 40 entries (18 ms), a
+          nested chat's own list, seeing new entries before a turn ends, and saving without needless
+          writes.
+
+          - **Simpler plan:** a list no longer starts a chat's row by itself, so `seenAt` stays as
+          it is.
+
+          - **Still open after decision 2:** the exact saved form (decision 9), then David's
+          go-ahead to build.
     paused: true
     attachments:
       - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md
@@ -17652,8 +17940,8 @@ items:
     status: done
     createdAt: '2026-12-28T18:27:31.663Z'
     createdBy: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
-    lastChangedBy: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
-    lastChangedAt: '2026-12-28T18:44:39.932Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:35.485Z'
     history:
       - timestamp: '2026-12-28T18:27:31.663Z'
         by: agent:copilot/477f91d7-b68a-4d62-949d-1f4e0fdc6be6
@@ -17667,6 +17955,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T16:23:35.485Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261228-185109-488b2f
     parentKey: null
     title: architectural boundaries record
@@ -17680,8 +17973,8 @@ items:
     status: done
     createdAt: '2026-12-28T18:51:09.151Z'
     createdBy: user
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T20:25:05.075Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:27.565Z'
     history:
       - timestamp: '2026-12-28T18:51:09.151Z'
         by: user
@@ -17873,17 +18166,22 @@ items:
           **Still to settle, in this order:** the ten names; whether the map becomes a rule; the two
           places above; whether a test enforces it. An import test can't see requests sent as
           messages, so those need their own check.
+      - timestamp: '2026-12-29T16:23:27.565Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: docs/architecture-boundaries.md
         label: Noggin's architectural boundaries
+    archived: true
   - key: i-20261228-185542-402c21
     parentKey: null
     title: reshape the notification card edges
     status: done
     createdAt: '2026-12-28T18:55:42.047Z'
     createdBy: user
-    lastChangedBy: agent:copilot/dfeeb0c8-63ae-4881-b4f0-e9ead9b667bb
-    lastChangedAt: '2026-12-28T19:09:32.525Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:31.203Z'
     history:
       - timestamp: '2026-12-28T18:55:42.047Z'
         by: user
@@ -17901,12 +18199,17 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T16:23:31.203Z'
+        by: user
+        kind: archived
+        archived: true
     description: >-
       The user asked for the strip along the bottom of notification cards to look like separate tabs
       hanging off the card: one on the left with the chat's icon and title, one for the age when
       there is one, and one on the right with expand/collapse and dismiss. Each tab is joined to the
       card, with open gaps between them. Notes in the details panel share the same strip, so they
       get tabs too. The user approved a mockup of this on 2026-12-28.
+    archived: true
   - key: i-20261228-192735-3576a4
     parentKey: i-20261228-185109-488b2f
     title: Decide whether the settings code may name a particular app
@@ -17922,8 +18225,8 @@ items:
     status: done
     createdAt: '2026-12-28T19:27:35.581Z'
     createdBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
-    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
-    lastChangedAt: '2026-12-28T19:36:49.117Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:27.565Z'
     history:
       - timestamp: '2026-12-28T19:27:35.581Z'
         by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
@@ -17940,6 +18243,11 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-29T16:23:27.565Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261228-192735-c245c1
     parentKey: i-20261228-185109-488b2f
     title: Fix the places where today's code breaks a boundary
@@ -17956,8 +18264,8 @@ items:
     status: done
     createdAt: '2026-12-28T19:27:35.581Z'
     createdBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
-    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
-    lastChangedAt: '2026-12-28T19:45:57.687Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:27.565Z'
     history:
       - timestamp: '2026-12-28T19:27:35.581Z'
         by: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
@@ -17985,8 +18293,13 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T16:23:27.565Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261228-192735-3576a4
+    archived: true
   - key: i-20261228-203529-434be7
     parentKey: i-20261228-185109-488b2f
     title: Name the parts in the boundaries doc, and map which may use which
@@ -18001,8 +18314,8 @@ items:
     status: done
     createdAt: '2026-12-28T20:35:29.942Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-29T03:55:25.431Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:27.565Z'
     history:
       - timestamp: '2026-12-28T20:35:29.942Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -18182,9 +18495,971 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-29T16:23:27.565Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: docs/architecture-boundaries.md
         label: Noggin's architectural boundaries
+    archived: true
+  - key: i-20261229-140531-7dfd31
+    parentKey: null
+    title: Show every item with a card as an active stream in Orient
+    description: >-
+      David noticed that a chat with a card at the bottom of the panel wasn't in Orient's streams.
+      The card was on "Show each chat's artifacts and references on its collaborator card", which is
+      paused, and Orient only makes streams from items in progress.
+
+
+      Agreed rule: an item with any card (a chat at work, or one waiting for an answer) counts as
+      active, whatever its status. It shows as a stream with its card under it and keeps its own
+      status mark. When the card clears, it goes back to where it was. Cards about the noggin as a
+      whole stay at the bottom. The active-stream mark in the other views follows the same rule.
+    status: done
+    createdAt: '2026-12-29T14:05:31.377Z'
+    createdBy: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T14:48:30.747Z'
+    history:
+      - timestamp: '2026-12-29T14:05:31.377Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: created
+      - timestamp: '2026-12-29T14:05:31.377Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T14:18:03.272Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T14:48:30.747Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-144128-f4f294
+    parentKey: null
+    title: Keep streams finished today or yesterday in Orient
+    description: >-
+      A stream used to vanish from Orient the moment its work was marked done, even though it was
+      still on the user's mind. David asked for finished work to linger, and preferred reusing
+      Orient's day groups over a hidden timer.
+
+
+      **Rule:** Orient shows everything unfinished, plus anything finished today or yesterday.
+
+
+      - Streams are grouped under Today, Yesterday, and Earlier, by calendar day like Pulse. Earlier
+      holds only unfinished streams.
+
+      - A finished stream goes by the day it was finished, so a later note doesn't bring it back. It
+      sits below the unfinished streams in its group and never takes their place in the six shown.
+
+      - Archiving or pausing removes it at once. One with a card stays until the card is cleared.
+
+      - The active-stream mark in other views still means active only.
+
+
+      Ruled out: a two-hour timer (one more rule to remember), the past 24 hours (still a hidden
+      timer, and "Today" would mean something different in Pulse), and moving finished streams to
+      Earlier (it would fill up with old work).
+    status: done
+    createdAt: '2026-12-29T14:41:28.149Z'
+    createdBy: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T14:49:55.010Z'
+    history:
+      - timestamp: '2026-12-29T14:41:28.149Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: created
+      - timestamp: '2026-12-29T14:41:28.149Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T14:46:52.237Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T14:49:55.010Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-141052-7bcaec
+    parentKey: null
+    title: See just the work related to one chat
+    description: >-
+      David's problem: when he switches to a chat in VS Code, its noggin shows that chat's work
+      mixed in with everything else, so it's hard to see what's going on in that chat. Sometimes he
+      wants the whole project, and sometimes only what's related to the selected chat.
+
+
+      Two open questions: which items count as related to a chat, and how you switch between one
+      chat's work and everything. Being brainstormed; nothing is decided yet.
+
+
+      This picks up from "Filter displayed work by collaborator". David had that filter's clickable
+      chips removed on Dec 27 because they weren't working well, to be replaced by something else
+      later.
+    status: done
+    createdAt: '2026-12-29T14:10:52.667Z'
+    createdBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:17.443Z'
+    history:
+      - timestamp: '2026-12-29T14:10:52.667Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: created
+      - timestamp: '2026-12-29T14:10:52.667Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T14:10:52.667Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Findings from this noggin's history (358 items, 81 chats):
+
+          - The old filter counted any change as related. One chat that archived finished items
+          matched 102 items but had added, started, finished, or noted only 3. Another that filled
+          in descriptions matched 53, and really worked on 2.
+
+          - Counting only items a chat added, started, finished, or wrote a note on, 250 items
+          belong to exactly one chat and 48 to two or more. The other 60 have none.
+
+          - Long-running chats stay broad even then: one has 62 items across 11 top-level areas.
+
+          - The views can still filter by collaborator; only the control that turned it on was
+          removed.
+      - timestamp: '2026-12-29T14:26:06.772Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Decided (David): the view of one chat answers "what's everything this chat did / has
+          done", not "what's live in it now". So finished and older work belongs in it in full, not
+          tucked away. Ruled out: limiting it to unfinished or recent items.
+      - timestamp: '2026-12-29T14:38:18.340Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Decided (David):
+
+          - State filters apply here exactly as they do everywhere else. If archived items are
+          hidden, they're hidden for one collaborator too. No exceptions.
+
+          - The existing views get a switch between one collaborator's work and everything.
+
+          - One shared definition of "items associated with a collaborator", written once and used
+          by everything that needs it.
+
+
+          Still open: whether to also add a Collaborators view (for example, a stack of
+          collaborators with their work under each). David isn't sure about it and asked to
+          brainstorm what would be useful.
+      - timestamp: '2026-12-29T14:43:44.739Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Decided (David): the question is "what is associated with the collaborator", so an item
+          with an active card from that collaborator counts too, along with the items it added,
+          started, finished, or wrote a note on.
+
+
+          For whoever builds it: cards aren't kept in the noggin, so the engine can't know about
+          them. The history part of the rule belongs in the engine (boundary 2), and the shared UI
+          adds the card items, in one function every view uses. It replaces the looser
+          `itemMatchesCollaborators` in ui/src/internal/collaboratorFilter.ts.
+
+
+          A view for finding chats with loose ends is out of scope here; it has its own item.
+      - timestamp: '2026-12-29T14:56:33.941Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Decided (David), from mockups: a switch to the right of the view's name, in every view:
+          Everything | This chat ▾. One click shows this chat's items; ▾ lists the same
+          collaborators as the bottom row, one at a time, and the picked one's name replaces "This
+          chat". In the desktop app, which isn't beside a chat, the second half reads "Collaborator
+          ▾". He gave the go-ahead to build it.
+      - timestamp: '2026-12-29T15:09:25.428Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: note
+        text: >-
+          Built option 2: an "Everything | This chat ▾" switch in every view, over one shared rule
+          (`isAssociatedWith` in the engine, plus active cards). Choices made while building: the
+          switch starts on Everything each time the panel opens; Pulse shows the changes that chat
+          made; the desktop app gets the switch in a row above the list; other chats' cards still
+          show above the bottom dock while filtered. The desktop app itself wasn't opened. Not
+          committed.
+      - timestamp: '2026-12-29T15:09:28.302Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:23:17.443Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-153521-eeaeac
+    parentKey: null
+    title: Say "person" and "chat" on screen instead of "collaborator"
+    description: >-
+      David decided (2026-12-29) that the UI should stop saying "collaborator". On screen, a human
+      is a **person** and an agent/session/chat is a **chat**.
+
+
+      - About one specific person or chat: use its name or its own word.
+
+      - In a mixed list: drop the noun, or group under "People" and "Chats".
+
+      - "Agent" stays for AI in general (as in "Instructions for agents"). "Session" stays only for
+      a whole VS Code session.
+
+      - "Collaborator" stays in the code as the umbrella term.
+
+
+      Covers the switch with no chat connected, the "+N inactive" menu and tooltip, the archived
+      list heading, the archive button that only changes the noggin's record, and matching tooltips
+      and screen-reader labels. Came out of reviewing the "Everything | This chat" switch (item 90).
+    status: done
+    createdAt: '2026-12-29T15:35:21.774Z'
+    createdBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:01:41.217Z'
+    history:
+      - timestamp: '2026-12-29T15:35:21.774Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: created
+      - timestamp: '2026-12-29T15:38:52.404Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-29T15:43:27.518Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:01:41.217Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-154327-c3d41b
+    parentKey: null
+    title: Say "chat" instead of "session" in the text agents read
+    description: >-
+      The guidance noggin gives agents (the co-maintenance protocol, `SKILL.md`, skill prompts, and
+      tool descriptions) often says "session" when it means one chat. Agents repeat what they read,
+      so the wrong word can still reach users in chat. Found while moving the on-screen text to the
+      words in `docs/words.md`, which lists this under "Not there yet". David hasn't decided whether
+      to do it.
+    status: done
+    createdAt: '2026-12-29T15:43:27.145Z'
+    createdBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:01:17.368Z'
+    history:
+      - timestamp: '2026-12-29T15:43:27.145Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: created
+      - timestamp: '2026-12-29T15:53:40.316Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-29T15:55:46.688Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:01:17.368Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-144345-1e9373
+    parentKey: null
+    title: Explore a way to see which chats I still need and which I can archive
+    description: >-
+      David sometimes asks himself "which chats do I still need, and which can I archive?", and no
+      view answers it today. He wants this kept as a future exploration so it doesn't complicate the
+      work on seeing one chat's work.
+
+
+      One idea from the brainstorm: a view that lists collaborators with unfinished items on top,
+      with those items showing, and the ones that finished everything below, one line each with an
+      Archive button. On Dec 29, 17 of the 82 chats that had worked in this noggin had unfinished
+      items (that count includes chats already archived).
+
+
+      When seeing one chat's work has shipped, explore this using the same rule for which items
+      belong to a collaborator.
+    status: draft
+    createdAt: '2026-12-29T14:43:45.108Z'
+    createdBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    lastChangedBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+    lastChangedAt: '2026-12-29T14:43:45.108Z'
+    history:
+      - timestamp: '2026-12-29T14:43:45.108Z'
+        by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
+        kind: created
+    after:
+      - i-20261229-141052-7bcaec
+  - key: i-20261229-145437-c12edb
+    parentKey: null
+    title: Make opening, closing, and selecting streams in Orient simple
+    description: >-
+      David finds expanding, collapsing, and selecting in Orient "not smooth and simple". The
+      open/close control hides behind the stream icon until you hover, and selecting a stream
+      doesn't show what's in it.
+
+
+      His ideas: show a small summary of what's inside under a folded stream, above any collaborator
+      cards, with a way to show the details; and possibly have a selected stream always show its
+      contents. First step is to think it through, including what's missing, and give him mockups to
+      review. No code until he picks a direction.
+    status: done
+    createdAt: '2026-12-29T14:54:37.167Z'
+    createdBy: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T15:42:41.139Z'
+    history:
+      - timestamp: '2026-12-29T14:54:37.167Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: created
+      - timestamp: '2026-12-29T14:54:37.167Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T14:59:37.467Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: note
+        text: >-
+          Clickable mockup is ready for David to try (the Morsel "Orient: opening and selecting
+          streams" in this chat). Nothing is built.
+
+
+          Suggested: a summary line that stays under the stream and opens or closes it, and clicking
+          a stream selects and opens it without closing others. Closing the others made the clicked
+          row jump, and a double-click hit the wrong item.
+
+
+          Waiting on his choice.
+      - timestamp: '2026-12-29T15:38:27.967Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: note
+        text: >-
+          David compared the mockups and chose the arrow in the margin, asking for just that for
+          now. Built, uncommitted.
+
+
+          - An arrow is always visible to the left of the stream icon, and it's the only thing you
+          click to open or close a stream. A stream with nothing inside has no arrow.
+
+          - Clicking anywhere else on a stream's heading selects it, and the whole heading is
+          tinted. Open streams lost their blue bar and tint, so blue now only means selected.
+
+          - Keyboard: left and right arrows close and open; Enter or Space toggles.
+
+
+          Not built, still open: whether selecting a stream also opens it, whether the first stream
+          should still open by itself, and the Active, Next, and Done labels inside a stream, whose
+          arrows still only show on hover. The summary line was dropped in favor of the arrow.
+      - timestamp: '2026-12-29T15:40:21.749Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: note
+        text: >-
+          Decided by David: selecting a stream and opening it stay separate. Clicking a heading only
+          selects; the arrow opens and closes. That's how it's already built, so nothing changed.
+
+
+          Still open: whether the arrows on the Active, Next, and Done labels inside a stream should
+          always show too (they only appear on hover), and whether the first stream should still
+          open by itself.
+      - timestamp: '2026-12-29T15:41:33.348Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: note
+        text: >-
+          Decided by David: the arrows on the Active, Next, and Done labels inside a stream keep
+          appearing only on hover. Nothing changed.
+
+
+          The first stream also still opens by itself, as it did before this work; David hasn't
+          asked to change that. No work is left on this item unless he wants more after trying it.
+          The changes are uncommitted.
+      - timestamp: '2026-12-29T15:41:54.575Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T15:42:41.139Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-155436-78e6f7
+    parentKey: null
+    title: Give every stream in Orient a label
+    description: >-
+      Some stream headings in Orient had no label: 86 (done, with done items inside) and 33 (in
+      progress, with only paused work left). David wants every stream to have one, and agreed to
+      this rule.
+
+
+      The label describes the whole stream, not just its heading item. It's the first of these
+      that's true:
+
+
+      1. Active: something in it is being worked on or has a card.
+
+      2. Next: nothing is active, but something in it hasn't been started.
+
+      3. Paused: everything left is paused.
+
+      4. Done: nothing is left.
+
+
+      A stream whose own item is done says Done even with unfinished work inside, unless something
+      in it has a card. The mark beside the title still shows the item's own state, so the two can
+      differ.
+    status: done
+    createdAt: '2026-12-29T15:54:36.619Z'
+    createdBy: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T15:58:59.671Z'
+    history:
+      - timestamp: '2026-12-29T15:54:36.619Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: created
+      - timestamp: '2026-12-29T15:54:36.619Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T15:57:24.479Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T15:58:59.671Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-160611-3f6612
+    parentKey: null
+    title: When a view is empty, say why and offer the way out
+    description: >-
+      David picked "This chat" in Orient and got a blank page saying "Nothing matching the current
+      filters". The real reason was that all 4 items the chat had worked on were archived, but
+      nothing said so, and he couldn't tell what "filters" meant.
+
+
+      Every view should say what's true instead ("Nothing left from this chat. All 4 items it worked
+      on are archived.") and have a button that undoes whatever is narrowing it, such as "Show
+      everything" or "Clear search". Covers all the views, since they shared the same vague wording.
+
+
+      Archived items stay hidden, and the view doesn't switch to Everything by itself.
+    status: done
+    createdAt: '2026-12-29T16:06:11.536Z'
+    createdBy: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:14.087Z'
+    history:
+      - timestamp: '2026-12-29T16:06:11.536Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: created
+      - timestamp: '2026-12-29T16:06:11.536Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:14:15.402Z'
+        by: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:23:14.087Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-161159-078c5a
+    parentKey: null
+    title: Replace the Markdown view with Export
+    description: >-
+      David asked to replace the Markdown view with Export in the global menu. Export opens an
+      options dialog, including whether to include notes, and lets you copy the result or save it to
+      a file. Refine the flow from a mockup before changing the app.
+    status: done
+    createdAt: '2026-12-29T16:11:59.335Z'
+    createdBy: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T17:03:21.866Z'
+    history:
+      - timestamp: '2026-12-29T16:11:59.335Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: created
+      - timestamp: '2026-12-29T16:11:59.335Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:20:12.676Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: note
+        text: >-
+          Replaced the Markdown view with Export to Markdown… in the VS Code global menu and desktop
+          main menu. The dialog always exports the whole noggin; Include notes starts off, and Copy
+          to Clipboard and Save as… use the same Markdown. Targeted tests verified hidden-item
+          export, optional notes, picker cancellation, and writing a Markdown file in both apps.
+          Rebuilt the plugin bundle without reloading the installed plugin.
+      - timestamp: '2026-12-29T16:20:15.858Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:21:58.013Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: note
+        text: >-
+          Follow-up: removed the redundant “Whole noggin: <title>” line from the Export dialog; the
+          dialog title and menu entry already make the action clear.
+      - timestamp: '2026-12-29T17:03:21.866Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-161159-d36aa3
+    parentKey: i-20261229-161159-078c5a
+    title: Refine the Export mockup
+    description: >-
+      Show the menu entry, options dialog, and both ways to export. Review the mockup with David
+      before implementation.
+    status: done
+    createdAt: '2026-12-29T16:11:59.335Z'
+    createdBy: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T17:03:21.866Z'
+    history:
+      - timestamp: '2026-12-29T16:11:59.335Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: created
+      - timestamp: '2026-12-29T16:11:59.335Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:12:08.584Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: note
+        text: >-
+          Where I am: first mockup in the Export flow mockup chat; no app changes.
+
+
+          What I believe: Export belongs in the global menu and replaces the Markdown view. Show one
+          dialog with Include notes off by default, and Copy and Save as… using the same Markdown.
+
+
+          Decisions in flight: whether Export should always use the whole noggin or also offer the
+          current filtered items.
+
+
+          Resume by: review David's feedback on the mockup before changing the app.
+      - timestamp: '2026-12-29T16:15:14.692Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: note
+        text: >-
+          David approved implementation: always export the whole noggin; use “Export to Markdown…”
+          in the global menu and matching dialog wording; label the copy action “Copy to Clipboard”.
+      - timestamp: '2026-12-29T16:15:19.786Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T17:03:21.866Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-161530-a859c2
+    parentKey: null
+    title: Explain streams from the Orient header
+    description: >-
+      People see streams in Orient without being told what they are. The header under "Orient"
+      becomes "Streams of active, next, and paused work", with "Streams" as a link that opens a
+      small card explaining them: what a stream is, a two-item example, and that streams come and go
+      by themselves. Also adds "stream" to the agreed word list in docs/words.md. David asked for
+      this and approved the mockup on 2026-12-29.
+    status: done
+    createdAt: '2026-12-29T16:15:30.374Z'
+    createdBy: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T16:23:11.507Z'
+    history:
+      - timestamp: '2026-12-29T16:15:30.374Z'
+        by: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+        kind: created
+      - timestamp: '2026-12-29T16:15:30.374Z'
+        by: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:19:29.420Z'
+        by: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+        kind: note
+        text: >-
+          Built, not committed. The header reads "Streams of active, next, and paused work";
+          "Streams" opens the card on hover, click, keyboard focus, or tap. The card's words are in
+          [StreamsHelp.tsx](ui/src/internal/StreamsHelp.tsx). "stream" is in
+          [words.md](docs/words.md), and the stream tiles' screen-reader label now says "Streams"
+          instead of "Work streams". The three affected test files pass, and the card was checked in
+          a real browser in light and dark.
+      - timestamp: '2026-12-29T16:19:33.496Z'
+        by: agent:copilot/ee7fca9f-d668-423f-b111-8c5fe7720735
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T16:23:11.507Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-162545-aac800
+    parentKey: null
+    title: Show each card under its item in Pulse
+    description: >-
+      Pulse sent every card to the bottom bar, even when the card's item was in its list, so David
+      couldn't tell what a card was about. A card should sit under its item's most recent row in
+      Pulse, once, as in the other views. It goes to the bottom only when its item isn't in the
+      list. David asked about it on 2026-12-29 and agreed to this change.
+    status: done
+    createdAt: '2026-12-29T16:25:45.885Z'
+    createdBy: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T17:03:12.760Z'
+    history:
+      - timestamp: '2026-12-29T16:25:45.885Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: created
+      - timestamp: '2026-12-29T16:25:45.885Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:29:12.621Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: note
+        text: >-
+          Done, reversing the choice recorded on 52.4 to send every Pulse card to the bottom bar. A
+          card now sits under its item's newest Pulse row, once, lined up with the title. The bottom
+          bar keeps cards for items Pulse isn't listing (search, chat filter, no recent change) and
+          for deleted items.
+
+
+          Notifications.test.tsx passes, and the browser alignment test now covers Pulse with and
+          without word wrap, wide and narrow. Plugin bundle synced. Not committed; the installed
+          plugin hasn't been updated.
+      - timestamp: '2026-12-29T16:29:14.952Z'
+        by: agent:copilot/c29d39c9-190f-4e44-976c-781fe1a04faf
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T17:03:12.760Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-163400-18290b
+    parentKey: null
+    title: Say when Orient is hiding finished items or streams, and let you show them
+    description: >-
+      Orient listed only the 4 newest finished items in each stream and in Other & backlog, and
+      dropped the rest without saying so. The list of streams did have a "+N more", but it could sit
+      below all the days without saying which day it was for, and a day whose streams were all
+      hidden lost its heading or looked empty.
+
+
+      This gives Done the same "+N more" as Active, Next, and Paused, with correct counts, and gives
+      each day its own "+N more". David asked for it after noticing streams that seemed to be
+      missing under Today and Yesterday. The collaborator hover card and the lists of recent noggins
+      also stop at a limit, but they were left alone.
+    status: done
+    createdAt: '2026-12-29T16:34:00.935Z'
+    createdBy: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T17:03:09.005Z'
+    history:
+      - timestamp: '2026-12-29T16:34:00.935Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: created
+      - timestamp: '2026-12-29T16:34:00.935Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:36:52.783Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T17:01:31.840Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: note
+        text: >-
+          Each day now has its own limit of 6 streams. At first the 6 were shared across all days,
+          so a full Today could leave Yesterday showing only "+1 more" in place of its one stream.
+          David agreed to the change. A very busy noggin can now start with up to 18 streams across
+          Today, Yesterday, and Earlier.
+      - timestamp: '2026-12-29T17:03:09.005Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-164207-c5f83a
+    parentKey: null
+    title: Show every ready item in Next under Other & backlog, behind "+N more next"
+    description: >-
+      While a stream was active and something in the backlog was holding up other items, Next under
+      Other & backlog listed only the items holding others up. Everything else that was ready to
+      start was left out, and neither the list nor its count said so.
+
+
+      David agreed the rest should be reachable, so the list includes every ready item and uses the
+      same "+N more next" as everywhere else in Orient. This follows from adding "+N more" to Done
+      and to each day's streams.
+    status: done
+    createdAt: '2026-12-29T16:42:07.905Z'
+    createdBy: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T17:03:04.142Z'
+    history:
+      - timestamp: '2026-12-29T16:42:07.905Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: created
+      - timestamp: '2026-12-29T16:42:07.905Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:43:53.345Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T17:03:04.142Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261229-164516-b0bb7f
+    parentKey: null
+    title: Open the noggin automatically in new chats
+    description: >-
+      You often had to open the Noggin panel by hand in a new chat to see that chat's work. David
+      agreed on this behavior:
+
+
+      - The noggin opens by itself the first time a chat adds or changes an item, or puts up a card.
+      It doesn't open just because a chat started.
+
+      - It happens once per chat, so closing the panel keeps it closed.
+
+      - It starts on "This chat" instead of "Everything".
+
+      - VS Code gives the panel the keyboard when it opens, so noggin hands it straight back to the
+      message box.
+
+      - Agents are told and reminded to start or add their item once they know what the work is, and
+      before changing files.
+
+      - The global setting "Open the noggin in new chats" turns the automatic opening off.
+    status: done
+    createdAt: '2026-12-29T16:45:16.922Z'
+    createdBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    lastChangedBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    lastChangedAt: '2026-12-29T21:51:04.750Z'
+    history:
+      - timestamp: '2026-12-29T16:45:16.922Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: created
+      - timestamp: '2026-12-29T16:45:16.922Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T16:53:34.889Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T17:07:39.308Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-29T17:07:39.932Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          Reopened: David tried it in the "Card animation mockup" chat and didn't get what he
+          wanted, a noggin view that soon shows the new chat's work.
+
+
+          What happened there:
+
+          - The panel opened about 4 seconds after he sent the message, but VS Code's Changes tab
+          was in front of it.
+
+          - "This chat" was empty because it only shows items a chat has worked on or has a card on.
+          That chat had made no noggin calls more than 8 minutes in. It read "don't change noggin"
+          as covering the noggin itself as well as the code.
+
+          - It's slow in other chats too. Of 24 chats David started since Dec 23, 5 showed up in the
+          noggin within 3 minutes and 4 never did.
+
+
+          The tab: VS Code brings Changes to the front the first time a chat sent from the New
+          Session page has file changes. This repo has over 100 uncommitted files. That's the likely
+          cause, from reading VS Code's code; the exact order of events wasn't recorded. Chats
+          created by a tool skip that step, which is why the earlier tests looked fine.
+
+
+          Waiting on David: should a new chat show itself in the noggin while it works, before it
+          has an item?
+      - timestamp: '2026-12-29T17:23:05.291Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          Looked at whether a reminder could get new chats into the noggin sooner. David asked;
+          nothing is agreed yet.
+
+
+          - We already remind agents mid-turn, but mainly after their first file edit. New chats
+          usually start by reading, so only 3 of 27 since Dec 23 got the reminder during their first
+          message.
+
+          - Across all chats, agents reminded before they'd changed the noggin went on to change it
+          in 27 of 38 turns, 14 of them within 2 minutes. Some may have done it anyway.
+
+          - None of the 3 new chats acted on it during that first message: one because David had
+          said "don't change noggin", one put it off until after a release, one judged the change
+          too small for an item.
+
+
+          Proposed: remind a new chat once, a few steps into its first message, if it hasn't touched
+          the noggin. Keep the same bar for what deserves an item. This doesn't replace showing the
+          chat itself, which is still an open question.
+      - timestamp: '2026-12-29T21:02:12.543Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          David decided:
+
+          - Don't open the noggin just because a new chat started. Open it the first time the chat
+          touches the noggin.
+
+          - Get that to happen early, but not before the chat has a sense of what it's working on.
+
+          - This replaces opening on the first message (built, not committed), and the idea of
+          showing the chat itself before it has an item.
+
+
+          Findings from 27 chats David started since Dec 23:
+
+          - Of the 19 that edited files, 14 touched the noggin before their first edit and 5 didn't.
+
+          - 6 first touched it during David's first message, 6 during his second (typically about a
+          minute in), 8 later, 7 not at all.
+
+          - The chat's title is no use as a signal: it's usually set within seconds. The agent's
+          todo list isn't either: only 1 chat made one.
+
+          - Reading the noggin shouldn't open it. 14 chats read it during the first message, and
+          "This chat" would still have been empty.
+
+          - The reminder after a file edit says to update the noggin "before your final reply", so
+          agents can leave it until the end.
+
+
+          Proposed, not agreed yet:
+
+          - Open once, when the chat first adds, changes, or puts a card on an item.
+
+          - Tell agents to find or add their item once they know what the work is, and before
+          changing files.
+
+          - Remind them with each message from David's second onward until they've touched the
+          noggin, and reword the reminder after a file edit to say "now".
+
+
+          Risk: from reading VS Code's code, opening the panel moves keyboard focus to it when that
+          chat is on screen, which would interrupt typing. Not tested.
+      - timestamp: '2026-12-29T21:06:32.122Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          David agreed to go ahead, starting with a test of whether opening the panel interrupts
+          typing.
+
+
+          The test needs no new code: noggin_open makes the plugin open the panel from inside a tool
+          call, the same way the new behavior would. David closes this chat's Noggin tab, says go,
+          and types digits in the chat box while the agent opens the panel. If the digits stop
+          appearing in the box, it took the keyboard.
+
+
+          If round 1 shows a problem, or to be thorough: repeat while typing in another app, and
+          while a different chat is on screen.
+
+
+          Why it matters, from reading our code: Q opens quick add from anywhere in the panel. If
+          focus jumped mid-sentence, the text after a "q" would go into quick add, and Enter would
+          add it as an item. Digits are safe to type.
+      - timestamp: '2026-12-29T21:17:53.848Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          Focus test result: opening the panel does take the keyboard from the message box. David:
+          annoying, not fatal; avoid it if there's a simple trick.
+
+
+          Research (reading VS Code's code; not tried yet):
+
+          - No way found to open the panel without focus. VS Code always gives it focus when the
+          chat is on screen, and the plugin can't pass anything to change that.
+
+          - Possible trick: give focus straight back. A plugin can run any VS Code command,
+          including the one that focuses the message box (`workbench.action.chat.focusInput`). It
+          shouldn't pull VS Code in front of another app.
+
+          - Limits: a keystroke or two may be lost in between, and someone typing in a file or
+          terminal would end up in the message box, since I found no way to tell where focus was.
+
+          - If built: run it only when the panel opened by itself, once the page reports it has
+          focus and wasn't clicked. Ignore shortcuts in the panel until then.
+      - timestamp: '2026-12-29T21:46:28.748Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          Built and installed, not committed. The panel now opens the first time a chat adds or
+          changes an item (or puts up a card), not on its first message, and starts on "This chat".
+          When it opens by itself, for 5 seconds it hands the keyboard back to the chat's message
+          box if VS Code gives it the keyboard. The agent guide and reminders ask agents to start or
+          add their item once they know what the work is, and before changing files. Automated tests
+          pass. Opening on the first change and handing the keyboard back haven't been tried in a
+          real new chat yet: David to repeat the typing test.
+      - timestamp: '2026-12-29T21:51:03.570Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: description
+      - timestamp: '2026-12-29T21:51:04.209Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: note
+        text: >-
+          David repeated the typing test in a new chat and doesn't think he lost any digits: good
+          enough, close it. The changes are installed on this machine but not committed yet.
+      - timestamp: '2026-12-29T21:51:04.750Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -19533,4 +20808,48 @@ deleted:
         kind: created
       - timestamp: '2026-12-27T19:17:55.192Z'
         by: user
+        kind: deleted
+  - key: i-20261229-163652-612549
+    parentKey: null
+    title: Decide whether Other & backlog should say when it leaves out Next items
+    description: >-
+      While any stream is active and something in the backlog is holding up other items, Next under
+      Other & backlog lists only the items holding others up. Ordinary items that are ready to start
+      are left out, and neither the list nor its count says so.
+
+
+      I found this in the code while adding "+N more" to Orient. It made no difference in this
+      noggin that day. It may be on purpose, to keep the backlog short, so David needs to decide:
+      leave it, or show the rest behind "+N more next".
+    status: pending
+    createdAt: '2026-12-29T16:36:52.371Z'
+    createdBy: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+    lastChangedBy: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+    lastChangedAt: '2026-12-29T16:39:48.803Z'
+    history:
+      - timestamp: '2026-12-29T16:36:52.371Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: created
+      - timestamp: '2026-12-29T16:39:48.803Z'
+        by: agent:copilot/8812b90a-41ef-4df0-9069-c09b4d52c191
+        kind: deleted
+  - key: i-20261229-214935-394e5e
+    parentKey: null
+    title: Typing test
+    description: Test item requested in chat. Leave it in progress without taking further action.
+    status: in_progress
+    createdAt: '2026-12-29T21:49:35.648Z'
+    createdBy: agent:copilot/ab20d25d-e4f7-41e1-9acb-d119811470ef
+    lastChangedBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+    lastChangedAt: '2026-12-29T21:51:05.420Z'
+    history:
+      - timestamp: '2026-12-29T21:49:35.648Z'
+        by: agent:copilot/ab20d25d-e4f7-41e1-9acb-d119811470ef
+        kind: created
+      - timestamp: '2026-12-29T21:49:35.648Z'
+        by: agent:copilot/ab20d25d-e4f7-41e1-9acb-d119811470ef
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T21:51:05.420Z'
+        by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
         kind: deleted

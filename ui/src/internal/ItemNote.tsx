@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import type { Item } from '@noggin/engine';
 
 import { Icon } from '../Icon';
 import { renderMarkdown } from '../markdown';
+import { keepEventsInCard } from './hoverCardEvents';
 import { stateOf } from './StateGlyph';
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
 
@@ -29,10 +30,6 @@ export function shownNoteOf(item: Item | null | undefined): ShownNote | null {
   }
   return null;
 }
-
-// The card is portaled, but its React events still reach the row, which would
-// select, open, or drag the item.
-const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
  * The note's first line; resting the pointer on it shows the whole note. Its
@@ -75,12 +72,7 @@ export function ItemNote({ note }: { note: ShownNote }) {
           align="start"
           sideOffset={4}
           collisionPadding={10}
-          onPointerDown={stop}
-          onMouseDown={stop}
-          onClick={stop}
-          onDoubleClick={stop}
-          onContextMenu={stop}
-          onDragStart={stop}
+          {...keepEventsInCard}
         >
           <div className="noggin-note-body markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
         </HoverCard.Content>

@@ -1,5 +1,5 @@
 // Bottom-left floating pill palette for global & document-level canvas actions
-// (Properties, Close noggin, New noggin, Open noggin, Global settings, Send
+// (Properties, Close noggin, New noggin, Open noggin, Export, Global settings, Send
 // feedback), left-aligned with ViewLensIsland. At rest it is a 30px icon pill; on hover
 // or keyboard focus it expands smoothly rightward to reveal each action's
 // label without shifting icons.
@@ -7,6 +7,7 @@
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
+import { EXPORT_MARKDOWN_LABEL } from './NogginExportDialog';
 import { NogginSettings, type NogginSettingsProps } from './NogginSettings';
 import { WorkButton, WorkIndicator, useMayFinish } from './WorkIndicator';
 import { cn } from './cn';
@@ -43,6 +44,8 @@ export interface GlobalSettingsPaletteProps {
   readonly onNew?: () => void;
   /** Open the Open noggin dialog. */
   readonly onOpen?: () => void;
+  /** Open the Markdown export dialog for the open noggin. */
+  readonly onExport?: () => void;
   /** Start sending feedback. Available with or without an open noggin. */
   readonly onSendFeedback?: (opts: WorkOptions) => Promise<unknown>;
   /** Disable opening Global Settings (e.g. before SettingsStore connects). */
@@ -54,7 +57,7 @@ export interface GlobalSettingsPaletteProps {
   readonly className?: string;
 }
 
-/** @public Floating bottom-left pill palette for Properties, Close, New, Open, and Global Settings. */
+/** @public Floating bottom-left pill palette for global actions. */
 export function GlobalSettingsPalette({
   openNoggin = null,
   onRenameNoggin,
@@ -62,6 +65,7 @@ export function GlobalSettingsPalette({
   onCloseNoggin,
   onNew,
   onOpen,
+  onExport,
   onSendFeedback,
   disabled = false,
   appSettings,
@@ -346,6 +350,25 @@ export function GlobalSettingsPalette({
             </span>
           </span>
         </WorkButton>
+      )}
+      {openNoggin && onExport && (
+        <button
+          type="button"
+          className="noggin-global-settings-island-btn"
+          aria-label={EXPORT_MARKDOWN_LABEL}
+          title={EXPORT_MARKDOWN_LABEL}
+          onClick={() => {
+            collapseNow();
+            onExport();
+          }}
+        >
+          <span className="noggin-palette-icon" aria-hidden="true"><Icon name="export" /></span>
+          <span className="noggin-global-settings-island-text">
+            <span className="noggin-global-settings-island-text-inner">
+              <span className="noggin-palette-label">{EXPORT_MARKDOWN_LABEL}</span>
+            </span>
+          </span>
+        </button>
       )}
       {(hasFileActions || hasOpenActions) && (
         <span className="noggin-global-settings-island-sep" role="separator" aria-hidden="true" />

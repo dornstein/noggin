@@ -27,10 +27,11 @@ const LONG_NOTE = [
 ].join('\n');
 
 /** Two streams, a dimmed parent, and nested items, each with a card. */
-export function ItemCardsTree({ view, width = 640, show = 'path' }: {
-  view: 'orient' | 'natural' | 'flow';
+export function ItemCardsTree({ view, width = 640, show = 'path', wrap = false }: {
+  view: 'orient' | 'natural' | 'flow' | 'timeline';
   width?: number;
   show?: 'path' | 'position' | 'key' | 'none';
+  wrap?: boolean;
 }) {
   const [noggin, setNoggin] = useState<Noggin | null>(null);
   const store = useMemo(() => createBrowserSettingsStore({ storage: window.sessionStorage }), []);
@@ -55,10 +56,11 @@ export function ItemCardsTree({ view, width = 640, show = 'path' }: {
       await doc.note({ by: 'user', key: step, text: 'Where the step left off' });
       await store.set('tree.view', view, doc.location);
       await store.set('item.titlePrefix', show, doc.location);
+      await store.set('tree.wordWrap', wrap);
       setNoggin(doc);
     })();
     return () => { void doc?.dispose(); };
-  }, [store, view, show]);
+  }, [store, view, show, wrap]);
 
   if (!noggin) return null;
   const now = new Date().toISOString();

@@ -12,12 +12,13 @@ import type { BuildItemCommandsOptions } from './itemCommands';
 import { Icon } from '../Icon';
 import { NogginSection } from '../NogginSection';
 import { cn } from '../cn';
-import { ItemContextCard, type ItemCardOptions } from './ItemCard';
+import { ItemContextCard, NARROW_TOOLS_LIMIT, type ItemCardOptions } from './ItemCard';
 import { buildItemCommands } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
-import { activeStreamAnchorKeys } from './orientView';
+import { useStreamAnchorKeys } from './useStreamAnchorKeys';
 import { ItemStateIcon } from './ItemStateIcon';
 import { stateLabelOf, underlyingStateOf } from './StateGlyph';
+import { StreamIcon } from './StreamsHelp';
 
 export interface HierarchySpine {
   ancestors: NogginNode[];
@@ -68,6 +69,7 @@ interface FlatRow {
 }
 
 export function HierarchyPanel({
+  noggin,
   actions,
   nodes,
   focusKey,
@@ -81,10 +83,8 @@ export function HierarchyPanel({
 }: HierarchyPanelProps) {
   const headingId = useId();
   const spine = useMemo(() => findHierarchySpine(nodes, focusKey), [nodes, focusKey]);
-  const resolvedStreamAnchorKeys = useMemo(
-    () => streamAnchorKeys ?? activeStreamAnchorKeys(nodes),
-    [streamAnchorKeys, nodes],
-  );
+  const ownStreamAnchorKeys = useStreamAnchorKeys(noggin.location, nodes);
+  const resolvedStreamAnchorKeys = streamAnchorKeys ?? ownStreamAnchorKeys;
 
   // Default: focus item expanded, all descendants collapsed.
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set([focusKey]));
@@ -253,7 +253,7 @@ export function HierarchyPanel({
               {isFocus ? (
                 <span className="noggin-hierarchy-target is-focus" title={title}>
                   <ItemStateIcon item={row.node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label} />
-                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
+                  {isStream && <StreamIcon className="noggin-hierarchy-stream-icon" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>
@@ -269,7 +269,7 @@ export function HierarchyPanel({
                 >
                   <ItemStateIcon passive item={row.node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label} />
                   {isLink && <Icon name="link" className="noggin-hierarchy-link-icon" />}
-                  {isStream && <Icon name="stream" className="noggin-hierarchy-stream-icon" title="Active stream" />}
+                  {isStream && <StreamIcon className="noggin-hierarchy-stream-icon" />}
                   <span className={cn('noggin-hierarchy-text', !row.node.title && 'quiet')}>
                     {title}
                   </span>
@@ -286,6 +286,7 @@ export function HierarchyPanel({
               key={row.rowKey}
               options={cardOptionsFor(row.targetKey, isFocus)}
               hoverTools={!isFocus /* the header above already shows this item's */}
+              toolsLimit={NARROW_TOOLS_LIMIT}
             >
               {entryEl}
             </ItemContextCard>

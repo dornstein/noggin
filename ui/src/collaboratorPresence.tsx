@@ -21,6 +21,8 @@ export interface ConnectedSessionInfo {
   readonly isWorktree?: boolean;
   /** Whether this is its Host Session's main chat, so archiving it archives the whole session. Omit when not known. */
   readonly isMain?: boolean;
+  /** For a main chat, what archiving it takes with it: how many nested chats that aren't archived yet, and whether its worktree is removed. Omit when not known. */
+  readonly archiveTakes?: { readonly nestedChats: number; readonly worktree: boolean };
   /** The chat is archived. */
   readonly isArchived?: boolean;
   /** Human-friendly project/repo name (e.g. from host metadata). */

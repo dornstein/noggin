@@ -53,14 +53,14 @@ describe('SkillSplitButton & AboutSkillDialog', () => {
     // Split chevron opens only the 2 supported modes + separator + About skill…
     const caret = screen.getByRole('button', { name: 'More options for status' });
     await user.click(caret);
-    expect(screen.getByRole('menuitem', { name: /Run in nested session/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Run in current session/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Run in nested chat/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Run in current chat/i })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Run in new top-level session/i })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Copy prompt/i })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /About skill/i })).toBeInTheDocument();
 
-    // Choosing "Run in current session" runs it there once; the default stays Nested.
-    await user.click(screen.getByRole('menuitem', { name: /Run in current session/i }));
+    // Choosing "Run in current chat" runs it there once; the default stays Nested.
+    await user.click(screen.getByRole('menuitem', { name: /Run in current chat/i }));
     expect(onRun).toHaveBeenLastCalledWith(SAMPLE_SKILL, 'chat', target);
     expect(within(mainBtn).getByText('Nested')).toBeInTheDocument();
     await user.click(mainBtn);
@@ -99,8 +99,8 @@ describe('SkillSplitButton & AboutSkillDialog', () => {
     expect(onRun).toHaveBeenCalledWith(SAMPLE_SKILL, 'chat', undefined);
 
     await user.click(screen.getByRole('button', { name: 'More options for status' }));
-    expect(screen.getByRole('menuitem', { name: /Run in nested session/i })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: /Run in current session/i })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /Run in nested chat/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /Run in current chat/i })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('renders AboutSkillDialog standalone cleanly', async () => {

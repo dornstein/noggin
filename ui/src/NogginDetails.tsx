@@ -31,7 +31,8 @@ import { useArchiveGate } from './internal/ArchiveItemDialog';
 import { RelatedPanel, hasRelated } from './internal/RelatedPanel';
 import { AttachmentsPanel } from './internal/AttachmentsPanel';
 import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
-import { activeStreamAnchorKeys } from './internal/orientView';
+import { StreamsCard } from './internal/StreamsHelp';
+import { useStreamAnchorKeys } from './internal/useStreamAnchorKeys';
 import { detailsItemAt, findById, projectTree } from './treeOps';
 import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './internal/CollaboratorRail';
@@ -351,7 +352,7 @@ export function NogginDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hostActions.noggin, docTick, item?.key, item?.path, item?.title, item?.description, item?.status, item?.paused, item?.archived],
   );
-  const streamAnchorKeys = useMemo(() => activeStreamAnchorKeys(liveNodes), [liveNodes]);
+  const streamAnchorKeys = useStreamAnchorKeys(hostActions.noggin.location, liveNodes);
 
   const popupItem = useMemo(
     () => (popupKey ? detailsItemAt(hostActions.noggin, liveNodes, popupKey) : null),
@@ -547,10 +548,12 @@ export function NogginDetails({
           </div>
           <div className="noggin-details-title-meta">
             {streamAnchorKeys.has(itemKey) && (
-              <span className="noggin-details-stream-badge" title="Active stream">
-                <Icon name="stream" />
-                <span>Stream</span>
-              </span>
+              <StreamsCard>
+                <button type="button" className="noggin-details-stream-badge">
+                  <Icon name="stream" />
+                  <span>Stream</span>
+                </button>
+              </StreamsCard>
             )}
             <span className={cn('noggin-details-title-path', classNames?.path)}>{item.path}</span>
             <span className="noggin-details-title-key">{item.key}</span>

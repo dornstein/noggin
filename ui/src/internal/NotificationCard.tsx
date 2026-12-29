@@ -31,7 +31,7 @@ import {
   presenceOfChangesInMs,
 } from '../activity';
 import { cn } from '../cn';
-import { useCollaboratorLiveActivity } from '../collaboratorPresence';
+import { useCollaboratorLiveActivity, useCollaboratorSession } from '../collaboratorPresence';
 import { Icon } from '../Icon';
 import { renderMarkdown } from '../markdown';
 import {
@@ -261,6 +261,7 @@ export function NotificationCard({
     return () => window.clearInterval(id);
   }, [isRunning, notification.createdAt, notification.updatedAt, notification.running?.updatedAt, notification.ended?.endedAt]);
   const by = notification.collaboratorId;
+  const archiveTakes = useCollaboratorSession(by)?.archiveTakes;
   const identity = collaboratorOf(noggin, by);
   const displayName = identity?.name || notification.collaboratorName || collaboratorDisplayName(by);
   const color = identity ? identity.color : unsavedChatColor(notification, noggin?.readOnly === true);
@@ -299,8 +300,8 @@ export function NotificationCard({
     if (choice.action === 'archive_session' || choice.action === 'close_and_archive') {
       if (choice.action === 'close_and_archive' && isReadOnly) return 'This noggin is read-only';
       if (choice.action === 'close_and_archive' && !notification.itemKey) return 'Not linked to a noggin item';
-      if (!canArchiveSession) return 'Archiving sessions is not supported in this host';
-      if (notification.isNestedSession === undefined) return 'Waiting for session identity…';
+      if (!canArchiveSession) return 'This app can\'t archive chats';
+      if (notification.isNestedSession === undefined) return 'Still finding this chat…';
     }
     if (choice.action === 'close_item') {
       if (isReadOnly) return 'This noggin is read-only';
@@ -312,7 +313,8 @@ export function NotificationCard({
   const defaultDescription = (action: NogginNotificationActionKind): string | undefined => {
     if (action === 'reply') return undefined;
     const { description, mainChatDescription } = BUILT_IN_NOTIFICATION_ACTIONS[action];
-    return notification.isNestedSession === false ? mainChatDescription ?? description : description;
+    const mayHaveNested = notification.isNestedSession === false && archiveTakes?.nestedChats !== 0;
+    return mayHaveNested ? mainChatDescription ?? description : description;
   };
   const choiceTooltip = (choice: NogginNotificationChoice): string | undefined => (
     choiceDisabledReason(choice) ?? choice.description ?? defaultDescription(choice.action)
@@ -373,7 +375,7 @@ export function NotificationCard({
     e.stopPropagation();
     if (isChoiceDisabled(choice)) return;
     const archives = choice.action === 'archive_session' || choice.action === 'close_and_archive';
-    if (archives && notification.isNestedSession === false && !await confirmWholeSession()) return;
+    if (archives && notification.isNestedSession === false && !await confirmWholeSession(by)) return;
     if (
       (choice.action === 'close_item' || choice.action === 'close_and_archive')
       && noggin
@@ -532,7 +534,7 @@ export function NotificationCard({
       icon={<Icon name="close" />}
       className="noggin-notif-rail-btn"
       aria-label={isWaiting ? `Dismiss notification from ${displayName}` : `Hide running indicator for ${displayName}`}
-      title={isWaiting ? 'Dismiss' : 'Hide indicator (session keeps running)'}
+      title={isWaiting ? 'Dismiss' : 'Hide indicator (chat keeps running)'}
       onClick={(e) => {
         e.stopPropagation();
         startAction('dismiss', 'dismiss');
@@ -729,7 +731,7 @@ export function NotificationCard({
                       multiline={isReplyMultiline}
                       className="noggin-notif-reply-input"
                       aria-label={`Reply to ${displayName}`}
-                      placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
+                      placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to chat…'}
                       value={replyDraft}
                       disabled={isBusy}
                       onChange={changeReply}

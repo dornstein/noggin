@@ -8,6 +8,7 @@ import {
   Icon,
   NogginDetails,
   NogginEmptyLauncher,
+  NogginExportDialog,
   NogginNewDialog,
   NogginOpenDialog,
   NogginPaneStack,
@@ -143,6 +144,7 @@ export function App({ initialLocation }: AppProps) {
   const [openDialogOpen, setOpenDialogOpen] = useState(false);
   const [openDialogUrlOpen, setOpenDialogUrlOpen] = useState(false);
   const [newDialogOpen, setNewDialogOpen] = useState(false);
+  const [exportUri, setExportUri] = useState<string | null>(null);
 
   const stackStore = useMemo(
     () => createNogginStackStore({
@@ -174,9 +176,9 @@ export function App({ initialLocation }: AppProps) {
     }
   }, [activeSelection, openUris, pool]);
 
-  const focusedOrSelectedUri = activeSelection?.uri ?? stackStore.focusedUri ?? openUris[0] ?? undefined;
-  const [treeView] = useSetting('tree.view', focusedOrSelectedUri);
-  const markdownView = treeView === 'markdown' && stackStore.panes.filter((p) => p.expanded).length === 1;
+  const focusedUri = stackStore.focusedUri ?? openUris[0];
+  const focusedSession = focusedUri ? pool.getSession(focusedUri) : undefined;
+  const exportNoggin = exportUri ? pool.getSession(exportUri)?.noggin : null;
 
   const recordRecent = useCallback((uri: string) => {
     if (!uri) return;
@@ -470,7 +472,6 @@ export function App({ initialLocation }: AppProps) {
               }}
               resolveDroppedFile={resolveDroppedFile}
               normalizeAttachmentTarget={makeNormalizeAttachmentTarget(pane.uri)}
-              onOpenAttachment={makeOnOpenAttachment(pane.uri)}
             />
           );
         }}
@@ -497,6 +498,7 @@ export function App({ initialLocation }: AppProps) {
         recents={recents}
         onBrowseNoggins={() => showOpenDialog()}
         onNewNoggin={showNewDialog}
+        onExport={focusedUri && focusedSession?.noggin && !focusedSession.missing ? () => setExportUri(focusedUri) : undefined}
         onOpenRecent={(uri) => { void openLocation(uri); }}
         detailsLocation={detailsLocation}
         onDetailsLocationChange={setDetailsLocation}
@@ -510,46 +512,42 @@ export function App({ initialLocation }: AppProps) {
               <div className="main-col tree-col">
                 {stackArea}
               </div>
-              {!markdownView && !detailsCollapsed && (
+              {!detailsCollapsed && (
                 <Splitter
                   orientation="vertical"
                   onResize={(d) => setDetailsRightWidth((w) => clamp(w - d, 220, Math.max(240, mainSize.w - 220)))}
                   onReset={() => setDetailsRightWidth(DEFAULT_PREFS.detailsRightWidth)}
                 />
               )}
-              {!markdownView && (
-                <div
-                  className="details-host"
-                  style={detailsCollapsed
-                    ? { width: 28, flex: '0 0 28px' }
-                    : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
-                >
-                  {detailsPane}
-                </div>
-              )}
+              <div
+                className="details-host"
+                style={detailsCollapsed
+                  ? { width: 28, flex: '0 0 28px' }
+                  : { width: detailsRightWidth, flex: `0 0 ${detailsRightWidth}px` }}
+              >
+                {detailsPane}
+              </div>
             </div>
           ) : (
             <div className="main-col-stack">
               <div className="tree-section">
                 {stackArea}
               </div>
-              {!markdownView && !detailsCollapsed && (
+              {!detailsCollapsed && (
                 <Splitter
                   orientation="horizontal"
                   onResize={(d) => setDetailsBelowHeight((h) => clamp(h - d, 140, Math.max(160, mainSize.h - 180)))}
                   onReset={() => setDetailsBelowHeight(DEFAULT_PREFS.detailsBelowHeight)}
                 />
               )}
-              {!markdownView && (
-                <div
-                  className="details-host-below"
-                  style={detailsCollapsed
-                    ? { height: 28, flex: '0 0 28px' }
-                    : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
-                >
-                  {detailsPane}
-                </div>
-              )}
+              <div
+                className="details-host-below"
+                style={detailsCollapsed
+                  ? { height: 28, flex: '0 0 28px' }
+                  : { height: detailsBelowHeight, flex: `0 0 ${detailsBelowHeight}px` }}
+              >
+                {detailsPane}
+              </div>
             </div>
           )}
         </main>
@@ -563,6 +561,13 @@ export function App({ initialLocation }: AppProps) {
         </div>
       )}
 
+      {exportNoggin && (
+        <NogginExportDialog
+          noggin={exportNoggin}
+          onClose={() => setExportUri(null)}
+          onSave={(text, opts) => getDesktopClient().request('markdown.save', { text, sourceUri: exportNoggin.sourceUri }, opts)}
+        />
+      )}
       <NogginOpenDialog
         open={openDialogOpen}
         onOpenChange={setOpenDialogOpen}
@@ -598,7 +603,6 @@ function DesktopPaneTree({
   onSelect,
   resolveDroppedFile,
   normalizeAttachmentTarget,
-  onOpenAttachment,
 }: {
   pane: NogginPaneData;
   session: DesktopPaneSession | undefined;
@@ -606,7 +610,6 @@ function DesktopPaneTree({
   onSelect: (id: string | null) => void;
   resolveDroppedFile: (file: File) => string | null;
   normalizeAttachmentTarget: (raw: string, opts: WorkOptions) => Promise<string>;
-  onOpenAttachment: (att: Attachment, opts: WorkOptions) => Promise<void>;
 }) {
   const noggin = session?.noggin ?? null;
   const nodes = session?.nodes ?? [];
@@ -660,7 +663,6 @@ function DesktopPaneTree({
         onSelect={onSelect}
         onRequestRename={onRequestRename}
         onRenameEnd={onRenameEnd}
-        onOpenAttachment={onOpenAttachment}
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
       />

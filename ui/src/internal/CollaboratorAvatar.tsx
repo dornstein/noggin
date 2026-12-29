@@ -32,6 +32,21 @@ export interface CollaboratorAvatarProps {
 const CONNECTED_PLUG_PATH =
   'M6 2v3.2M10 2v3.2M4 5.2h8v2.6a4 4 0 0 1-8 0V5.2ZM8 11.8V14.5';
 
+const plugLine = (
+  <path
+    d={CONNECTED_PLUG_PATH}
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  />
+);
+
+/** The connected-session plug on its own, sized by its CSS class. */
+export function ConnectedPlugIcon({ className }: { className?: string }) {
+  return <svg className={className} viewBox="0 0 16 16" fill="none" aria-hidden="true">{plugLine}</svg>;
+}
+
 /** Connected-session plug overlay shared by collaborator avatars and stream icons. */
 export function ConnectedPlugBadge() {
   return (
@@ -44,13 +59,7 @@ export function ConnectedPlugBadge() {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <path
-          d={CONNECTED_PLUG_PATH}
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        {plugLine}
       </svg>
     </span>
   );

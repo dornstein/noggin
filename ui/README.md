@@ -34,7 +34,8 @@ themselves are pure React.
 
 | Component | Purpose |
 |---|---|
-| `<NogginTree>` | Natural, Flow, Pulse, and read-only Markdown views. Editable views use react-arborist for virtualization + drag-drop. |
+| `<NogginTree>` | Orient, Natural, Flow, and Pulse views. Natural and Flow use react-arborist for virtualization and drag-and-drop. |
+| `<NogginExportDialog>` | Copy or save the whole noggin as Markdown, with optional notes. |
 | `<NogginDetails>` | Selected-item details: state pill, path chip, notes list (markdown rendered), inline note editor with live preview. |
 | `<NogginContextMenu>` | Reusable popup context menu. |
 | `<NogginNoteEditor>` | CodeMirror-based markdown editor with syntax highlighting + live preview pane. Used inside Details and standalone. |
@@ -44,21 +45,12 @@ themselves are pure React.
 Pulse rows place the collaborator and timestamp below the item ID/title
 when the row is 600px wide or narrower, leaving more room for the title.
 
-### Markdown view
+### Markdown export
 
-The fourth view renders the entire noggin as a read-only document in
-natural tree order, including completed and paused items, all notes
-(oldest first), prerequisites, and this noggin's instructions. Linked
-placements jump to the item's canonical section instead of repeating its
-notes and children. Existing search and hidden-state settings do not
-filter this view and are preserved when switching back.
-
-The document uses the shared theme tokens, state glyphs, note Markdown
-renderer, and `item.titlePrefix` label preference. A wide reading outline becomes
-an **On this page** menu in narrow hosts. Live changes preserve the
-reading position. Hosts can supply `emptyState` to keep their existing
-first-item UI in editable views while retaining the view selector; an
-empty Markdown view never offers mutations.
+In the global menu, choose **Export to Markdown…**. The export always uses
+the whole noggin; it ignores your current view, search, and filters. Select
+**Include notes** if you want notes in the export, then choose **Copy to
+Clipboard** or **Save as…**.
 
 ## Consumption
 

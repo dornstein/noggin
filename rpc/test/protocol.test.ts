@@ -26,15 +26,12 @@ describe('RpcProtocol method surface', () => {
       'noggin.subscribe', 'noggin.unsubscribe',
       'verb.add', 'verb.move', 'verb.done',
       'verb.edit', 'verb.note', 'verb.delete', 'verb.copy',
-      'host.pickFile', 'host.pickNewFile', 'host.showInputBox',
-      'host.showQuickPick', 'host.showConfirm', 'host.showError',
-      'host.openExternal',
       'provider.list', 'provider.create', 'provider.open',
       'provider.listInstances', 'provider.describe',
     ];
     // Also force the reverse: assert the count matches so adding a new
     // method without updating this list fails the runtime assertion.
-    expect(ALL_METHODS.length).toBe(25);
+    expect(ALL_METHODS.length).toBe(18);
   });
 
   it('declares both notification method names', () => {

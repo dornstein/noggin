@@ -33,6 +33,7 @@ import { createNotificationActions } from './notification-actions.mjs';
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import { createRequestTracker } from './request-tracker.mjs';
 import { launchWithRunningCard } from './running-card.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const RUNS = Number(process.env.CARD_SIM_RUNS ?? 400);
 const STEPS = 60;
@@ -194,7 +195,7 @@ async function createWorld() {
   };
   const startCanvas = () => {
     const sending = new Set();
-    const getSession = async () => ({ rpc: { tools: { execute: hostTools } } });
+    const bridges = bridgesOver({ rpc: { tools: { execute: hostTools } } });
     // The old process took what it was sending with it. The Host may still finish that.
     for (const l of launches) if (!l.over) l.request.orphaned = true;
     canvas = {
@@ -206,12 +207,12 @@ async function createWorld() {
       }),
       actions: createNotificationActions({
         getStore: () => store,
-        getSession,
+        ...bridges,
         getSelf: () => ({ collaboratorId: 'agent:copilot/canvas' }),
         openNoggin: async () => noggin,
         archiveChat: createChatArchiver({
           id: 'canvas',
-          getSession,
+          vscode: bridges.vscode,
           onArchived: async ({ collaboratorId }) => {
             await verbs.archiveCollaborator(noggin, { id: collaboratorId, archived: true });
             await store.dismiss({ collaboratorId });

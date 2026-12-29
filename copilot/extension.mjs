@@ -24,8 +24,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/extension';
-
 import '../engine/providers/http.mjs'; // side-effect: registers http:// and https:// (read-only)
 import { verbs } from '../engine/noggin-api.mjs';
 import { findSkill, resolveSkills } from '../engine/skills.mjs';
@@ -37,23 +35,14 @@ import { REQUEST_MARKER_PREFIX } from '../settings/src/requests.ts';
 import { openStateDb } from '../settings/src/state-db.ts';
 import { createAgentTodoFeed } from './agent-todos.mjs';
 import { createAskUserTool, joinWithAskUser } from './ask-user.mjs';
-import {
-  cleanTitle,
-  collaboratorIdForHostChat,
-  expandHostChats,
-  extractHostChatId,
-  extractHostSessionId,
-  probeHostSessionById,
-  readHostChats,
-  readHostSession,
-} from './chat-title.mjs';
 import { startCanvasServer } from './canvas-server.mjs';
 import { formatCanvasTitle } from './canvas-title.mjs';
 import { createCanvasTools } from './canvas-tools.mjs';
 import { cardReplyGuidance, createProgressReminder, waitingCardsReminder } from './card-messages.mjs';
 import { createChatArchiver } from './chat-archiver.mjs';
 import { pickCollaboratorIcon } from './collaborator-icon.mjs';
-import { addCollaborator, createCollaboratorSync } from './collaborator-sync.mjs';
+import { addCollaborator, collaboratorIdForHostChat, createCollaboratorSync } from './collaborator-sync.mjs';
+import { copilot } from './copilot-bridge/index.mjs';
 import { CANVAS, TOOL_DECLARATIONS, WORKSPACE_NOGGIN_FILE } from './declarations.mjs';
 import { createNogginHooks } from './hooks.mjs';
 import { createHostReadiness } from './host-readiness.mjs';
@@ -75,6 +64,9 @@ import { launchWithRunningCard } from './running-card.mjs';
 import { readFirstPrompt, readRequest, readTitle } from './session-log.mjs';
 import { buildNewSessionTitle, createSkillRunner } from './skill-runner.mjs';
 import { createVisibleRefresh } from './visible-refresh.mjs';
+import { createVsCodeWait } from './vscode-wait.mjs';
+import { cleanTitle, expandHostChats, extractHostChatId, extractHostSessionId } from './vscode-bridge/chats.mjs';
+import { vscode } from './vscode-bridge/index.mjs';
 
 const EXTENSION_FILE = fileURLToPath(import.meta.url);
 const ASSETS_DIR = fileURLToPath(new URL('./canvas/', import.meta.url));
@@ -95,7 +87,6 @@ const staleness = createStalenessMonitor({
   ],
 });
 
-let joined;
 let harnessConversationId;
 let hostSessionId;
 let hostChatId;
@@ -213,8 +204,14 @@ function broadcastCapabilities(force = false) {
   }
 }
 
+const vscodeWait = createVsCodeWait();
+// A question VS Code lost would otherwise hold up every one after it.
+const VSCODE_LOOKUP_LIMIT_MS = 30_000;
+const lookupLimit = () => ({ signal: AbortSignal.timeout(VSCODE_LOOKUP_LIMIT_MS) });
+const lookUpSession = (id) => vscode.lookUpSession(id, lookupLimit());
+
 const collaboratorSync = createCollaboratorSync({
-  lookUpSession: async (hostSessionId) => probeHostSessionById(await joined, hostSessionId),
+  lookUpSession,
   onArchived: (ids) => {
     for (const collaboratorId of ids) void notificationsStore().dismiss({ collaboratorId }).catch(() => {});
   },
@@ -267,7 +264,7 @@ let hostSessionRead;
 /** Read the Host Session this chat is in. Doesn't wait to learn which of its chats this is. */
 function readOwnHostSession() {
   hostSessionRead ??= (async () => {
-    const hostSession = await readHostSession(await joined);
+    const hostSession = await vscode.readSession(lookupLimit());
     hostKnown = true;
     hostReadiness.answered();
     if (hostSession.hostSessionId) hostSessionId = hostSession.hostSessionId;
@@ -331,7 +328,8 @@ function applyOwnChat(chat, convId) {
 }
 
 const ownChatFinder = createOwnChatFinder({
-  getSession: () => joined,
+  copilot,
+  vscode,
   remembered: () => (harnessConversationId ? stateDb().chat(harnessConversationId).read()?.hostChatId : null),
   onFound: async (chat) => {
     applyOwnChat(chat, harnessConversationId);
@@ -356,8 +354,8 @@ async function runHostRefresh(fallbackHarnessConversationId) {
   if (!hostRefresh) {
     hostRefresh = (async () => {
       const convId = fallbackHarnessConversationId ?? harnessConversationId;
+      vscodeWait.asked();
       try {
-        const s = await joined;
         const hostSession = await readOwnHostSession();
         if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {});
         const titleUpdates = new Map();
@@ -374,12 +372,14 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         const nowMs = Date.now();
         const shouldScanArchived = nowMs - lastArchivedScanAt >= 60_000;
         const polledAt = Date.now();
-        let allChats = await readHostChats(s, { workspace: scopeWs, includeArchived: shouldScanArchived }).catch(() => null);
+        let allChats = await vscode.readChats({ workspace: scopeWs, includeArchived: shouldScanArchived }, lookupLimit())
+          .catch((error) => { vscodeWait.failed(error); return null; });
         if (Array.isArray(allChats) && shouldScanArchived) {
           lastArchivedScanAt = nowMs;
         }
         if (Array.isArray(allChats)) {
           allChats = await collaboratorSync.look(allChats);
+          vscodeWait.answered();
           const nowIso = new Date().toISOString();
           hostChats = allChats;
           for (const chat of allChats) {
@@ -396,6 +396,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
         await syncCollaborators(titleUpdates);
         hostLookupError = undefined;
       } catch (error) {
+        vscodeWait.failed(error);
         if (hostReadiness.failed()) {
           const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
           if (message !== hostLookupError) logWarning(message);
@@ -429,20 +430,12 @@ async function updateChatTitle(title, collaboratorId = activeCollaboratorId()) {
   await syncCollaborators(new Map([[collaboratorId, cleaned]]));
 }
 
-const agentTodos = createAgentTodoFeed(async () => {
-  const plan = (await joined).rpc.plan;
-  return typeof plan?.readSqlTodosWithDependencies === 'function' ? plan.readSqlTodosWithDependencies() : null;
-});
+const agentTodos = createAgentTodoFeed(copilot.readTodos);
 
 async function workspaceRoot() {
-  const session = await joined;
-  const ws = await session.rpc.workspaces.getWorkspace().catch(() => undefined);
-  const cwd = ws?.workspace?.cwd;
-  const branch = typeof ws?.workspace?.branch === 'string' && ws.workspace.branch.trim()
-    ? ws.workspace.branch.trim()
-    : null;
+  const { cwd, branch } = await copilot.readWorkspace();
   if (branch && !hostChatMeta.branch) hostChatMeta.branch = branch;
-  return typeof cwd === 'string' && cwd.trim() ? cwd.trim() : null;
+  return cwd;
 }
 
 function workspaceNogginLocation(root) {
@@ -464,8 +457,7 @@ function resolveLocation(location, root) {
 }
 
 function logWarning(message) {
-  // Deferred, because settings are read before `joined` is set.
-  Promise.resolve().then(() => joined).then((s) => s.log(message, { level: 'warning' })).catch(() => {});
+  void copilot.log(message, { level: 'warning' }).catch(() => {});
 }
 
 // The hooks only act in a workspace that already has a noggin file, so
@@ -484,7 +476,7 @@ const STATE_WAIT_MS = 2_000;
 let ownPanel;
 /** What this chat's panel shows, whether or not it's open. */
 async function panelState() {
-  const conversation = harnessConversationId ?? (await joined).sessionId;
+  const conversation = harnessConversationId ?? await copilot.conversationId();
   const chat = stateDb().chat(conversation);
   await chat.whenRead(STATE_WAIT_MS).catch(() => {});
   if (ownPanel?.conversation !== conversation) {
@@ -604,7 +596,8 @@ function inArrivalOrder(run) {
 }
 
 const skillRunner = createSkillRunner({
-  getSession: () => joined,
+  copilot,
+  vscode,
   openNoggin: openNogginByLocation,
   getWorkspacePath: workspaceRoot,
   getProjectPath: () => hostChatMeta.projectPath,
@@ -650,7 +643,7 @@ async function giveChatIcon(noggin, by, title, readFirstMessage = () => undefine
       by,
       title,
       firstMessage: readFirstMessage(),
-      session: await joined,
+      askModel: copilot.askModel,
       serverName: MCP_SERVER_NAME,
     });
   } catch (error) {
@@ -680,7 +673,7 @@ const WAIT_AS = process.env.SESSION_ID || `pid-${process.pid}`;
 
 const questionWaiter = createQuestionWaiter({
   getStore: notificationsStore,
-  getPendingItems: async () => (await joined).rpc.queue.pendingItems(),
+  getPendingItems: copilot.readPendingMessages,
 });
 
 const ITEM_LIFECYCLE_TOOLS = new Set(['noggin_done', 'noggin_edit', 'noggin_delete']);
@@ -837,17 +830,11 @@ function syncCanvasTitle(uri) {
   const task = titleSyncTail.then(async () => {
     const nextTitle = await resolveTitleForUri(uri, lastWorkspacePath);
     if (instances.size === 0) return nextTitle;
-    const s = await joined;
     for (const [instanceId, entry] of [...instances.entries()]) {
       if (entry.lastTitle === nextTitle) continue;
       entry.lastTitle = nextTitle;
       try {
-        await s.rpc.canvas.open({
-          canvasId: CANVAS.id,
-          ...(entry.extensionId ? { extensionId: entry.extensionId } : {}),
-          instanceId,
-          input: {},
-        });
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
       } catch (error) {
         logWarning(`noggin: couldn't update canvas title for ${instanceId}: ${error?.message ?? error}`);
       }
@@ -859,23 +846,9 @@ function syncCanvasTitle(uri) {
 }
 
 async function closeOtherCanvasInstances(keepInstanceId) {
-  const toClose = new Set();
-  for (const existingId of instances.keys()) {
-    if (existingId !== keepInstanceId) toClose.add(existingId);
-  }
-  try {
-    const s = await joined;
-    const { openCanvases } = await s.rpc.canvas.listOpen();
-    for (const inst of openCanvases ?? []) {
-      if (inst.canvasId === CANVAS.id && inst.instanceId !== keepInstanceId) {
-        toClose.add(inst.instanceId);
-      }
-    }
-    for (const otherId of toClose) {
-      await s.rpc.canvas.close({ instanceId: otherId }).catch(() => {});
-    }
-  } catch {
-    // Ignore when listOpen/close isn't supported by an older runtime.
+  const open = await copilot.listPanels(CANVAS.id);
+  for (const id of new Set([...instances.keys(), ...open.map((panel) => panel.instanceId)])) {
+    if (id !== keepInstanceId) await copilot.closePanel(id);
   }
 }
 
@@ -913,7 +886,7 @@ const sending = new Set();
 
 const notificationReconciler = createNotificationReconciler({
   getStore: notificationsStore,
-  probeHostSessionById: async (hsId) => probeHostSessionById(await joined, hsId),
+  lookUpSession,
   isSending: (id) => sending.has(id),
   readRequest: (conversationId, isMatch) => readRequest(conversationId, isMatch),
 });
@@ -923,7 +896,7 @@ const findChatLink = (collaboratorId) => collaboratorSync.chatOf(collaboratorId)
 const chatArchiver = createChatArchiver({
   id: process.env.SESSION_ID,
   getStore: () => stateDb().archiveRequests,
-  getSession: () => joined,
+  vscode,
   onArchived: async ({ chat, collaboratorId, nogginUri }) => {
     const chatId = extractHostChatId(chat);
     if (chatId) peerLastBusyAt.delete(chatId);
@@ -939,46 +912,41 @@ const chatArchiver = createChatArchiver({
 });
 
 /** Archive a chat, or the whole session if it's a main chat. */
-async function archiveChat(target) {
+async function archiveChat(target, options) {
   // Archiving doesn't stop work, but it can remove the session's worktree.
   const isSession = !/[?&]chat=/.test(target.chat);
   if (isSession && hostChats.some((c) => c.busy && !c.isMain && !c.isArchived
     && c.hostSessionId === extractHostSessionId(target.chat))) {
     return { archived: false, reason: 'Another chat in that session is still working. Try again when it stops.' };
   }
-  return chatArchiver.archive(target);
+  return chatArchiver.archive(target, options);
 }
 
 /** Archive the chat behind a collaborator, for its button in the canvas. */
-async function archiveCollaboratorChat({ collaboratorId, nogginUri }) {
+async function archiveCollaboratorChat({ collaboratorId, nogginUri }, options) {
   const chat = collaboratorId === activeCollaboratorId()
     ? currentHostChatOpenLink ?? findChatLink(collaboratorId)
     : findChatLink(collaboratorId);
   if (!chat) throw new Error("Couldn't find that chat in VS Code.");
-  const outcome = await archiveChat({ chat, collaboratorId, nogginUri });
+  const outcome = await archiveChat({ chat, collaboratorId, nogginUri }, options);
   if (!outcome.archived && !outcome.pending) throw new Error(outcome.reason);
   return outcome;
 }
 
 /** Show a collaborator's chat in VS Code, which is the only place an archived one can be unarchived. */
-async function openCollaboratorChat({ collaboratorId }) {
+async function openCollaboratorChat({ collaboratorId }, options) {
   const link = findChatLink(collaboratorId)
     ?? notificationsStore().list().find((n) => n.collaboratorId === collaboratorId && n.sessionLink)?.sessionLink; // vscode#351856
   if (!link) throw new Error("Couldn't find that chat in VS Code.");
-  const { getHost } = await import('@vscode/agent-host').catch(() => {
-    throw new Error("noggin can't open chats here. Open it from VS Code's Sessions list.");
-  });
-  await getHost().commands.execute('_workbench.open', link);
+  try {
+    await vscode.open(link, options);
+  } catch (error) {
+    throw error?.code === 'unavailable' ? new Error("noggin can't open chats here. Open it from VS Code's Sessions list.") : error;
+  }
 }
 
-/**
- * Open a file in this chat's VS Code window. The `code` command line also
- * works, but took over 20 seconds to show a file in the Agents window.
- */
-async function openInEditor(filePath) {
-  const { getHost } = await import('@vscode/agent-host');
-  await getHost().commands.execute('_workbench.open', pathToFileURL(filePath).href);
-}
+/** Open a file in this chat's VS Code window. */
+const openInEditor = (filePath, options) => vscode.open(pathToFileURL(filePath).href, options);
 
 /** Using a chat again takes back a request to archive it, or the session it's in. */
 function cancelOwnArchiving() {
@@ -993,7 +961,8 @@ const refusedReplies = createRefusedReplies({ getHostSessionId: () => hostSessio
 
 const notificationActions = createNotificationActions({
   getStore: notificationsStore,
-  getSession: () => joined,
+  copilot,
+  vscode,
   getSelf: () => ({ collaboratorId: activeCollaboratorId(), sessionLink: currentHostChatOpenLink }),
   openNoggin: (uri) => openNogginByLocation(uri, { watch: true }),
   archiveChat,
@@ -1049,26 +1018,13 @@ async function openInstance(instanceId, workspacePath, panel) {
     openInEditor,
     skillCapabilities,
     notifications: notificationsAdapter,
-    reloadExtensions: async () => {
-      const s = await joined;
-      try {
-        await s.rpc.extensions.reload();
-      } catch (error) {
-        // Reloading disposes this process's JSON-RPC connection before killing
-        // it, which rejects the pending request with -32097 / "connection got
-        // disposed". That means the reload succeeded.
-        const msg = String(error?.message ?? error);
-        if (error?.code === -32097 || /connection (?:got )?disposed|connection is closed/i.test(msg)) {
-          return;
-        }
-        throw error;
-      }
-    },
+    vscodeWait,
+    reloadExtensions: copilot.reload,
   });
   return { server };
 }
 
-const canvas = createCanvas({
+const panelDeclaration = {
   ...CANVAS,
   open: async ({ instanceId, extensionId, input }) => {
     const root = await workspaceRoot();
@@ -1082,7 +1038,7 @@ const canvas = createCanvas({
       try {
         await openNogginByLocation(targetUri, { watch: true });
       } catch (error) {
-        throw new CanvasError('noggin-open-failed', `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
+        throw copilot.panelError('noggin-open-failed', `Couldn't open the noggin at ${targetUri}: ${error?.message ?? error}`);
       }
       await panel.ensureOpen(targetUri);
     } else {
@@ -1119,7 +1075,7 @@ const canvas = createCanvas({
     }
     entry?.ready.then(({ server }) => server.close(), () => {});
   },
-});
+};
 
 async function activeNogginUri() {
   try {
@@ -1149,16 +1105,11 @@ async function activeSkills() {
   return skillsForUri(await activeNogginUri());
 }
 
-async function startCanvasItemSession({ nogginUri, itemKey, itemLabel }) {
+async function startCanvasItemSession({ nogginUri, itemKey, itemLabel }, options) {
   const targetUri = typeof nogginUri === 'string' && nogginUri.trim()
     ? resolveLocation(nogginUri, await workspaceRoot())
     : await activeNogginUri();
-  const result = await skillRunner.startItemSession({
-    nogginUri: targetUri,
-    itemKey,
-    itemLabel,
-  });
-  return result;
+  return skillRunner.startItemSession({ nogginUri: targetUri, itemKey, itemLabel }, options);
 }
 
 /** The chat a skill launch ended up in, for its running card. */
@@ -1185,7 +1136,7 @@ async function skillRunIdentity(result, skillName) {
   };
 }
 
-async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, itemTitle, mode, extraInstructions = '' }) {
+async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, itemTitle, mode, extraInstructions = '' }, options) {
   const given = typeof nogginUri === 'string' ? nogginUri.trim() : '';
   // The canvas sends full URIs. Looking up the workspace root is a round trip
   // to the runtime, so skip it rather than delay the running card.
@@ -1199,9 +1150,7 @@ async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, itemTi
     const skill = findSkill(skillName, skills);
     if (!skill) {
       const available = skills.map((s) => s.name).join(', ') || '(none)';
-      const err = new Error(`Unknown noggin skill '${skillName}'; available skills: ${available}`);
-      err.status = 400;
-      throw err;
+      throw new Error(`Unknown noggin skill '${skillName}'; available skills: ${available}`);
     }
     return skillRunner.runSkill({
       skill,
@@ -1212,7 +1161,7 @@ async function runCanvasSkill({ nogginUri, skillName, itemKey, itemLabel, itemTi
       mode,
       requestId,
       onSend: setRequest,
-    });
+    }, options);
   };
 
   const startsChat = mode ? mode === 'nested' : skillRunner.canRunInNestedSession();
@@ -1250,11 +1199,9 @@ const skillCommand = {
     getActiveNogginUri: activeNogginUri,
     isCurrentSessionNested: () => Boolean(isAgentHost && hostChatId && !isMainHostChat),
     selectSkill: async (skills) => {
-      const s = await joined;
-      if (!s.capabilities?.ui?.elicitation) return undefined;
       const options = skills.map((sk) => `${sk.name} — ${sk.description}`);
-      const picked = await s.ui.select('Choose a noggin skill to run:', options);
-      if (!picked) return null;
+      const picked = await copilot.pickOne('Choose a noggin skill to run:', options);
+      if (!picked) return picked;
       const idx = options.indexOf(picked);
       return idx >= 0 ? skills[idx].name : picked.split(' — ')[0].trim();
     },
@@ -1262,17 +1209,12 @@ const skillCommand = {
       // Defer past handlePendingCommand so the slash command completes before
       // the new user turn starts.
       setTimeout(() => {
-        void joined
-          .then((s) => s.send({ prompt, displayPrompt }))
-          .catch((error) => {
-            logWarning(`noggin: couldn't run skill: ${error?.message ?? error}`);
-          });
+        void copilot.send({ prompt, displayPrompt }).catch((error) => {
+          logWarning(`noggin: couldn't run skill: ${error?.message ?? error}`);
+        });
       }, 0);
     },
-    log: async (message, opts) => {
-      const s = await joined;
-      await s.log(message, opts);
-    },
+    log: copilot.log,
   }),
 };
 
@@ -1285,49 +1227,29 @@ function broadcastHostState(stack) {
 }
 
 async function isCanvasOpen() {
-  if (instances.size > 0) return true;
-  try {
-    const s = await joined;
-    const { openCanvases } = await s.rpc.canvas.listOpen();
-    return Boolean(openCanvases?.some((inst) => inst.canvasId === CANVAS.id));
-  } catch {
-    return false;
-  }
+  return instances.size > 0 || (await copilot.listPanels(CANVAS.id)).length > 0;
 }
 
 async function ensureCanvasOpen({ reveal = false, uri = null } = {}) {
   try {
-    const s = await joined;
     if (instances.size > 0) {
       const [instanceId, entry] = instances.entries().next().value;
       const { server } = await entry.ready;
       const visible = server.isClientVisible?.() === true;
       if (reveal && !visible) {
-        await s.rpc.canvas.close({ instanceId }).catch(() => {});
-        await s.rpc.canvas.open({
-          canvasId: CANVAS.id,
-          ...(entry.extensionId ? { extensionId: entry.extensionId } : {}),
-          instanceId,
-          input: {},
-        });
+        await copilot.closePanel(instanceId);
+        await copilot.openPanel({ canvasId: CANVAS.id, instanceId, extensionId: entry.extensionId });
       } else {
         await syncCanvasTitle(uri);
       }
       return { opened: true };
     }
-    let existing = null;
-    try {
-      const { openCanvases } = await s.rpc.canvas.listOpen();
-      existing = openCanvases?.find((inst) => inst.canvasId === CANVAS.id) ?? null;
-    } catch { /* older runtimes may lack listOpen */ }
-    if (existing && reveal) {
-      await s.rpc.canvas.close({ instanceId: existing.instanceId }).catch(() => {});
-    }
-    await s.rpc.canvas.open({
+    const [existing] = await copilot.listPanels(CANVAS.id);
+    if (existing && reveal) await copilot.closePanel(existing.instanceId);
+    await copilot.openPanel({
       canvasId: CANVAS.id,
-      ...(existing?.extensionId ? { extensionId: existing.extensionId } : {}),
       instanceId: existing?.instanceId ?? DEFAULT_CANVAS_INSTANCE_ID,
-      input: {},
+      extensionId: existing?.extensionId,
     });
     return { opened: true };
   } catch (error) {
@@ -1355,7 +1277,7 @@ const canvasTools = createCanvasTools({
 
 const askUserTool = createAskUserTool({
   isEnabled: () => settingsStore().get('agent.replaceAskUser') === true,
-  isAutopilot: async () => (await (await joined).rpc.mode.get()) === 'autopilot',
+  isAutopilot: copilot.isAutopilot,
   // Asking opens the panel, so a chat that has never had it open gets its first noggin now.
   getOpenNoggin: async () => (await openFirstNoggin(await panelState(), await workspaceRoot())).focusedUri,
   getWorkingItem: () => {
@@ -1368,43 +1290,38 @@ const askUserTool = createAskUserTool({
   isCanvasOpen,
   openCanvas: async (uri) => (await ensureCanvasOpen({ uri })).opened,
   notify: tools.find((t) => t.name === 'noggin_notify').handler,
-  openForm: async (request) => {
-    const s = await joined;
-    if (!s.capabilities?.ui?.elicitation) throw new Error('forms are not available here');
-    return s.rpc.ui.elicitation(request);
-  },
+  openForm: copilot.openForm,
 });
 
-const join = (extraTools) => joinSession({
-  canvases: [canvas],
+const join = (extraTools) => copilot.join({
+  panel: panelDeclaration,
   tools: [...tools, ...canvasTools, ...extraTools],
   hooks: nogginHooks.hooks,
-  interaction: { commands: [skillCommand] },
+  commands: [skillCommand],
 });
 // Before joining, so it can't release a question this process has asked.
 void releaseQuestions(notificationsStore(), WAIT_AS).catch((error) => logWarning(`noggin: couldn't release earlier questions: ${error?.message ?? error}`));
 // Extensions can't change their tools after joining, so turning the setting on
 // takes effect the next time this starts. Turning it off works right away.
-joined = settingsStore().get('agent.replaceAskUser') === true
+await (settingsStore().get('agent.replaceAskUser') === true
   ? joinWithAskUser(join, askUserTool, (message) => console.error(message))
-  : join([]);
-const session = await joined;
-harnessConversationId = session.sessionId;
+  : join([]));
+harnessConversationId = await copilot.conversationId();
 void resolveHostChat(harnessConversationId);
 void skillRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
-session.on('session.todos_changed', () => {
+copilot.on('session.todos_changed', () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();
 });
-session.on((event) => { void requestTracker.handle(event); });
-session.on('pending_messages.modified', questionWaiter.messagesChanged);
-session.on('user.message', () => {
+copilot.on((event) => { void requestTracker.handle(event); });
+copilot.on('pending_messages.modified', questionWaiter.messagesChanged);
+copilot.on('user.message', () => {
   void cancelOwnArchiving().catch((error) => console.error(`noggin: couldn't take back an archive request: ${error?.message ?? error}`));
 });
 chatArchiver.start();
-void requestTracker.resume(readRequest(session.sessionId));
-session.on('session.compaction_complete', () => nogginHooks.noteCompaction());
-session.on('session.title_changed', (ev) => {
+void requestTracker.resume(readRequest(harnessConversationId));
+copilot.on('session.compaction_complete', () => nogginHooks.noteCompaction());
+copilot.on('session.title_changed', (ev) => {
   loggedTitle = cleanTitle(ev?.data?.title) ?? loggedTitle;
   const op = (isAgentHost || hostSessionId)
     ? resolveHostChat(harnessConversationId)
@@ -1413,7 +1330,7 @@ session.on('session.title_changed', (ev) => {
     logWarning(`noggin: couldn't handle session.title_changed: ${error?.message ?? error}`);
   });
 });
-session.on('session.context_changed', (ev) => {
+copilot.on('session.context_changed', (ev) => {
   const nextRoot = typeof ev?.data?.cwd === 'string' && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
   const nextBranch = typeof ev?.data?.branch === 'string' && ev.data.branch.trim() ? ev.data.branch.trim() : null;
   if (nextBranch) hostChatMeta.branch = nextBranch;
@@ -1441,7 +1358,7 @@ session.on('session.context_changed', (ev) => {
 // This session has the tools above, so the plugin's MCP server would only
 // duplicate them. Other hosts (Claude Code, Codex) keep using it.
 try {
-  await session.rpc.mcp.disable({ serverName: MCP_SERVER_NAME });
+  await copilot.switchOffMcpServer(MCP_SERVER_NAME);
 } catch (error) {
   logWarning(`noggin: couldn't switch off the ${MCP_SERVER_NAME} MCP server: ${error?.message ?? error}`);
 }
@@ -1449,23 +1366,10 @@ try {
 // Re-attach the chat's single noggin canvas if one was already open before an
 // in-session extension reload so the host receives a fresh URL and live title
 // without requiring manual reopening. Close any stray duplicates.
-try {
-  const { openCanvases } = await session.rpc.canvas.listOpen();
-  const nogginCanvases = (openCanvases ?? []).filter((inst) => inst.canvasId === CANVAS.id);
-  const [primary, ...extras] = nogginCanvases;
-  for (const extra of extras) {
-    void session.rpc.canvas.close({ instanceId: extra.instanceId }).catch(() => {});
-  }
-  if (primary && !instances.has(primary.instanceId)) {
-    void session.rpc.canvas.open({
-      canvasId: primary.canvasId,
-      extensionId: primary.extensionId,
-      instanceId: primary.instanceId,
-      input: primary.input ?? {},
-    }).catch((error) => {
-      logWarning(`noggin: couldn't reopen canvas ${primary.instanceId}: ${error?.message ?? error}`);
-    });
-  }
-} catch {
-  // Older runtimes or hosts without canvas.listOpen simply ignore this.
+const [openPanel, ...extraPanels] = await copilot.listPanels(CANVAS.id);
+for (const { instanceId } of extraPanels) void copilot.closePanel(instanceId);
+if (openPanel && !instances.has(openPanel.instanceId)) {
+  void copilot.openPanel(openPanel).catch((error) => {
+    logWarning(`noggin: couldn't reopen canvas ${openPanel.instanceId}: ${error?.message ?? error}`);
+  });
 }

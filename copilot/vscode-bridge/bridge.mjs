@@ -1,0 +1,166 @@
+// Everything noggin asks of VS Code: its chats, and showing things in its window.
+//
+// VS Code offers its chats to Copilot as tools, so those calls go through the
+// `callTool` that $copilot-bridge gives this. Pass a `signal` to cancel one:
+// copilot-bridge/bridge.mjs says what that does.
+//
+// VS Code won't archive, delete or message the chat that asks, nor the session
+// it's in. That error has the code `own-chat`.
+//
+// Never read another chat (`get_session_context`). Reading one wakes it and
+// starts its extensions.
+//
+// Knows nothing about noggins.
+
+import { randomUUID } from 'node:crypto';
+
+import { cancelable, unavailable } from '../copilot-bridge/bridge.mjs';
+import { expandHostChats, mergeSessions, parseSession, parseSessions } from './chats.mjs';
+
+/** `create_session` rejects longer titles. */
+const MAX_TITLE_CHARS = 200;
+
+const OWN_CHAT_REFUSAL = /refusing to (?:archive|delete|send a message to the current chat)/i;
+const CHAT_LINK = /agent-host-session:\/\/[^\s)"'\]>]*[^\s)"'\]>.]/i;
+
+const trimmed = (value) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+function readStartedChat(text) {
+  try {
+    const { sessionId, session, openLink } = JSON.parse(text);
+    const link = trimmed(openLink);
+    const id = trimmed(sessionId) ?? trimmed(session) ?? link;
+    return { ...(id ? { sessionId: id } : {}), ...(link ? { openLink: link } : {}) };
+  } catch {
+    const link = CHAT_LINK.exec(text)?.[0];
+    return link ? { sessionId: link, openLink: link } : {};
+  }
+}
+
+/**
+ * @param {object} deps
+ * @param {(name: string, args: object, options?: { signal?: AbortSignal }) => Promise<string>} deps.callTool
+ * @param {() => Promise<{ getHost: () => object }>} deps.importHost  VS Code's own module. Rejects where there isn't one.
+ * @param {number} [deps.graceMs]
+ */
+export function createVsCodeBridge({ callTool, importHost, graceMs }) {
+  async function callOnChat(name, args, options) {
+    try {
+      return await callTool(name, args, options);
+    } catch (error) {
+      const isOwnChat = OWN_CHAT_REFUSAL.test(`${error?.message ?? error} ${error?.toolText ?? ''}`);
+      throw isOwnChat ? Object.assign(new Error(error?.message ?? String(error)), { code: 'own-chat' }) : error;
+    }
+  }
+
+  const listSessions = async (args, options) => parseSessions(await callTool('list_sessions', args, options));
+
+  return {
+    /** The session this chat is in, with its chats. */
+    readSession: async (options) => parseSession(await callTool('get_current_session', {}, options)),
+
+    /**
+     * Every chat that isn't archived, in any workspace, plus the archived ones
+     * of `workspace` unless `includeArchived` is false. Fails when VS Code
+     * can't say which chats there are, rather than saying there are none.
+     */
+    async readChats({ workspace, includeArchived = true } = {}, options) {
+      const folder = trimmed(workspace);
+      const [active, all] = await Promise.all([
+        listSessions({}, options),
+        folder && includeArchived ? listSessions({ workspace: folder, includeArchived: true }, options).catch(() => []) : [],
+      ]);
+      const byId = new Map();
+      // The fuller list goes first: the other leaves archived chats out of a session that isn't archived.
+      for (const chat of mergeSessions([...all, ...active]).flatMap(expandHostChats)) {
+        if (!byId.has(chat.hostChatId)) byId.set(chat.hostChatId, chat);
+      }
+      return [...byId.values()];
+    },
+
+    /** One session's chats, archived or not. Empty when it was deleted, and null when VS Code couldn't say. */
+    async lookUpSession(hostSessionId, options) {
+      const id = trimmed(hostSessionId);
+      if (!id) return null;
+      try {
+        return (await listSessions({ session: `ahp-session:/${id}` }, options)).flatMap(expandHostChats);
+      } catch {
+        return null;
+      }
+    },
+
+    /**
+     * Whether a chat is the one asking. VS Code doesn't say, but it refuses to
+     * message that one, so this cancels a message that doesn't exist. Nothing
+     * is sent or canceled, and no chat is woken.
+     *
+     * @returns {Promise<boolean | undefined>} Undefined when the answer didn't settle it.
+     */
+    async isOwnChat(chatLink, options) {
+      try {
+        const answer = JSON.parse(await callOnChat('send_message', {
+          session: chatLink, operation: 'cancel', messageId: randomUUID(), expectedRevision: 1,
+        }, options));
+        return answer?.action === 'rejected' && answer.reason === 'messageNotFound' ? false : undefined;
+      } catch (error) {
+        return error?.code === 'own-chat' ? true : undefined;
+      }
+    },
+
+    /**
+     * Start a chat, in this session when `nested`.
+     *
+     * @returns {Promise<{ sessionId?: string, openLink?: string }>}
+     */
+    async startChat({ title, prompt, nested = false, workspace, model }, options) {
+      return readStartedChat(await callTool('create_session', {
+        title: title.length > MAX_TITLE_CHARS ? `${title.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…` : title,
+        prompt,
+        relationship: nested ? 'currentSession' : 'independent',
+        // Without `worktree: false`, VS Code can put the session in a new git worktree.
+        ...(workspace ? { workspace, worktree: false } : {}),
+        ...(model ? { model } : {}),
+      }, options));
+    },
+
+    /**
+     * Send another chat a message. Canceling takes it back unless that chat has
+     * started on it. That needs the message's id, so the sending itself is
+     * never cut short: a message could stay behind that nobody can take back.
+     */
+    sendMessage(chatLink, message, { signal } = {}) {
+      return cancelable(async () => {
+        const text = await callOnChat('send_message', { session: chatLink, message, delivery: 'queue' });
+        if (!signal?.aborted) return;
+        const { messageId, revision } = JSON.parse(text);
+        const answer = JSON.parse(await callTool('send_message', {
+          session: chatLink, operation: 'cancel', messageId, expectedRevision: revision,
+        }));
+        if (answer.action === 'cancelled') throw signal.reason;
+      }, { signal, graceMs });
+    },
+
+    /** Archive a chat, or its whole session when it's the main one. */
+    async archiveChat(chatLink, options) {
+      await callOnChat('archive_chat', { chat: chatLink }, options);
+    },
+
+    async deleteSession(sessionLink, options) {
+      await callOnChat('delete_session', { session: sessionLink }, options);
+    },
+
+    /**
+     * Show a chat or a file in this chat's window. VS Code has no cancel for
+     * this. The `code` command line also opens files, but took over 20 seconds
+     * in the Agents window.
+     */
+    open(link, { signal } = {}) {
+      return cancelable(async () => {
+        const { getHost } = await importHost().catch((error) => {
+          throw unavailable("VS Code can't be asked to open things from here.", error);
+        });
+        await getHost().commands.execute('_workbench.open', link);
+      }, { signal, graceMs });
+    },
+  };
+}

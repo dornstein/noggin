@@ -65,7 +65,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { extractHostSessionId } from './chat-title.mjs';
+import { extractHostSessionId } from './vscode-bridge/chats.mjs';
 
 /** Where VS Code, on this kind of machine or in a remote window, may keep its sessions. */
 function defaultSessionRoots() {

@@ -1,5 +1,6 @@
-import { expandHostChats, readHostSession } from './chat-title.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
+import { bridgesOver } from './test-bridges.mjs';
+import { expandHostChats } from './vscode-bridge/chats.mjs';
 
 const ROOT = 'agent-host-session://ahp-session/root-1';
 const linkTo = (id) => (id === 'root-1' ? ROOT : `${ROOT}?chat=${id}`);
@@ -36,13 +37,14 @@ function host({ own, chats = [{ id: 'root-1', status: 'idle' }, ...nested(2)], m
       },
     },
   };
+  vs.bridges = bridgesOver(vs.session, { graceMs: 5 });
   return vs;
 }
 
 function finderFor(vs, opts = {}) {
   const found = [];
   const finder = createOwnChatFinder({
-    getSession: async () => vs.session,
+    ...vs.bridges,
     onFound: (chat) => { found.push(chat.hostChatId); },
     ...opts,
   });
@@ -50,7 +52,7 @@ function finderFor(vs, opts = {}) {
     ...finder,
     found,
     async look() {
-      const hostSession = await readHostSession(vs.session);
+      const hostSession = await vs.bridges.vscode.readSession();
       const known = finder.known(hostSession);
       if (known) return known.hostChatId;
       finder.search(expandHostChats(hostSession));
@@ -140,7 +142,7 @@ describe('createOwnChatFinder', () => {
     let release;
     const vs = host({ own: 'n-1', answer: () => new Promise((resolve) => { release = () => resolve(OWN); }) });
     const finder = finderFor(vs);
-    const chats = expandHostChats(await readHostSession(vs.session));
+    const chats = expandHostChats(await vs.bridges.vscode.readSession());
     finder.search(chats);
     finder.search(chats);
     await finder.wait(10);

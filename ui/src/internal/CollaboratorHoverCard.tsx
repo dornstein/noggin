@@ -14,7 +14,9 @@ import * as HoverCard from '@radix-ui/react-hover-card';
 import { isLink, type Item, type Noggin } from '@noggin/engine';
 import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, effectiveLastSeenAt, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
-import { useArchiveSession } from './ArchiveSession';
+import { collaboratorSpot, useWork } from '../work.js';
+import { WorkDetails } from '../WorkIndicator';
+import { ArchiveButton, useArchiveSession } from './ArchiveSession';
 import { Icon } from '../Icon';
 import { folderDisplayName, normalizeWorkspacePath } from '../nogginStackStore';
 import { ActivityEntryRow } from './ActivityEntryRow';
@@ -197,6 +199,7 @@ export function CollaboratorHoverCard({
   }, [open, noggin, by, scope]);
 
   const live = useCollaboratorLiveActivity(by);
+  const works = useWork([collaboratorSpot(by)]);
   const { archiveActionFor } = useArchiveSession();
   const archiveAction = persisted && !persisted.archived && noggin && !noggin.readOnly ? archiveActionFor(noggin, by) : null;
   const connectedSession = useConnectedSession();
@@ -337,22 +340,16 @@ export function CollaboratorHoverCard({
               )}
             </div>
             {archiveAction && (
-              <button
-                type="button"
+              <ArchiveButton
+                action={archiveAction}
+                by={by}
+                name={name}
                 className="noggin-collab-card-archive"
-                aria-label={`Archive ${name}`}
-                title={archiveAction.disabledReason ?? archiveAction.label}
-                disabled={Boolean(archiveAction.disabledReason)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpen(false);
-                  void archiveAction.run();
-                }}
-              >
-                <Icon name="archive" />
-              </button>
+                onArchive={() => setOpen(false)}
+              />
             )}
           </header>
+          {works.length > 0 && <div className="noggin-collab-card-work"><WorkDetails works={works} /></div>}
 
           <div className="noggin-collab-card-body">
             {shownEvents.length === 0 && !activeRead ? (

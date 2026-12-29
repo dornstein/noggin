@@ -42,7 +42,7 @@ import { ConnectedPlugBadge } from './CollaboratorAvatar';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
-import { PhantomChildInput, commitQuickAdd } from './QuickAddPill';
+import { PhantomChildInput } from './QuickAddPill';
 import { ItemCards } from './ItemCards';
 import { ItemNote, shownNoteOf } from './ItemNote';
 import { NotificationCard } from './NotificationCard';
@@ -50,7 +50,7 @@ import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import { buildItemCommands, isActionsReadOnly, type ItemContextCommand } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
 import type { HiddenStateEntry } from './collaboratorFilter';
-import { StateGlyph } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
 import { toSliceItem } from '../sliceTree';
 import { itemFor } from '../treeOps';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
@@ -1078,7 +1078,7 @@ export function NogginOrient({
             >
               <PhantomChildInput
                 parentKey={activePhantom.parentKey}
-                onCommit={(opts) => commitQuickAdd(orientActions, opts)}
+                onCommit={orientActions.quickAdd}
                 onCancel={() => setPhantomChild(null)}
               />
             </div>
@@ -1172,12 +1172,14 @@ export function NogginOrient({
                         <div className="noggin-slice-row-line noggin-item-anchor">
                           <span className="noggin-slice-scaffold-chain">
                             <span className="noggin-slice-scaffold-seg">
-                              <span
+                              <ItemStateIcon
+                                item={deepest}
+                                state={deepest.state}
+                                archived={deepest.archived}
+                                size={11}
                                 className={cn('noggin-state', deepest.archived ? 'archived' : deepest.state)}
                                 aria-hidden="true"
-                              >
-                                <StateGlyph state={deepest.state} archived={deepest.archived} size={11} />
-                              </span>
+                              />
                               <OrientRowLabel item={deepest} show={show} />
                               <span className="noggin-item-title-anchor">
                                 <span className="noggin-slice-title">{deepest.title}</span>
@@ -1234,12 +1236,14 @@ export function NogginOrient({
                                 } : undefined}
                                 {...dragPropsFor(seg.id, seg.key)}
                               >
-                                <span
+                                <ItemStateIcon
+                                  item={seg}
+                                  state={seg.state}
+                                  archived={seg.archived}
+                                  size={11}
                                   className={cn('noggin-state', seg.archived ? 'archived' : seg.state)}
                                   aria-hidden="true"
-                                >
-                                  <StateGlyph state={seg.state} archived={seg.archived} size={11} />
-                                </span>
+                                />
                                 <OrientRowLabel item={seg} show={show} />
                                 <span className="noggin-slice-title">{seg.title}</span>
                               </span>
@@ -1356,12 +1360,14 @@ export function NogginOrient({
                   >
                     <div className="noggin-orient-row-layout">
                       <span className="noggin-orient-row-leading">
-                        <span
+                        <ItemStateIcon
+                          item={item}
+                          state={item.state}
+                          archived={item.archived}
+                          size={13}
                           className={cn('noggin-state', item.archived ? 'archived' : item.state)}
                           aria-hidden="true"
-                        >
-                          <StateGlyph state={item.state} archived={item.archived} size={13} />
-                        </span>
+                        />
                         <OrientRowLabel item={item} show={show} />
                       </span>
                       <div className="noggin-orient-row-content">

@@ -30,24 +30,17 @@ const DEFAULT_TIMING = {
   requestMs: 24 * 60 * 60_000,
 };
 
-const isOwnChatRefusal = (error) => /refusing to (archive|delete)/i.test(String(error?.message ?? error));
-
-function linkOf(result) {
-  const text = typeof result === 'string' ? result : result?.textResultForLlm;
-  return /agent-host-session:\/\/[^\s)"'\]>]*[^\s)"'\]>.]/.exec(text ?? '')?.[0];
-}
-
 /**
  * @param {object} deps
  * @param {string} deps.id  This noggin's conversation id.
  * @param {() => import('../settings/src/state-db.ts').ArchiveRequestStore} deps.getStore
- * @param {() => Promise<object>} deps.getSession  The SDK session, for the Host's tools.
+ * @param {Pick<ReturnType<typeof import('./vscode-bridge/bridge.mjs').createVsCodeBridge>, 'archiveChat' | 'deleteSession' | 'startChat'>} deps.vscode
  * @param {(target: { chat: string, collaboratorId?: string, nogginUri?: string }) => Promise<void>} [deps.onArchived]
  *   Runs in the noggin that did it.
  * @param {(message: string) => void} [deps.log]
  * @param {Partial<typeof DEFAULT_TIMING>} [deps.timing]
  */
-export function createChatArchiver({ id, getStore, getSession, onArchived = async () => {}, log = () => {}, timing }) {
+export function createChatArchiver({ id, getStore, vscode, onArchived = async () => {}, log = () => {}, timing }) {
   const { graceMs, checkMs, claimMs, helperMs, requestMs } = { ...DEFAULT_TIMING, ...timing };
   let working = false;
   let changed = false;
@@ -57,15 +50,6 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
   const isClaimed = (request) => Boolean(request.claim) && Date.now() - request.claim.at < claimMs;
   const isCurrent = (request) => Date.now() - request.requestedAt < requestMs;
-
-  async function callHost(name, args) {
-    const session = await getSession();
-    const result = await session.rpc.tools.execute({ name, arguments: args });
-    if (typeof result !== 'string' && result?.resultType && result.resultType !== 'success') {
-      throw new Error(String(result.error || result.textResultForLlm || `${name} failed`));
-    }
-    return result;
-  }
 
   async function reportArchived({ chat, collaboratorId, nogginUri }) {
     await onArchived({ chat, collaboratorId, nogginUri }).catch((error) => {
@@ -109,7 +93,7 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
   async function perform({ job, request }) {
     if (job === 'archive') {
       try {
-        await callHost('archive_chat', { chat: request.chat });
+        await vscode.archiveChat(request.chat);
       } catch (error) {
         log(`couldn't archive a chat for another one: ${error?.message ?? error}`);
         await update(request.id, ({ claim: _claim, ...r }) => ({ ...r, refusedBy: [...r.refusedBy, id] }));
@@ -121,9 +105,9 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
       return;
     }
     try {
-      await callHost('delete_session', { session: request.helper.link });
+      await vscode.deleteSession(request.helper.link);
     } catch (error) {
-      if (!isOwnChatRefusal(error)) log(`couldn't delete a helper chat: ${error?.message ?? error}`);
+      if (error?.code !== 'own-chat') log(`couldn't delete a helper chat: ${error?.message ?? error}`);
       await update(request.id, ({ claim: _claim, ...r }) => ({
         ...r, helper: { ...r.helper, refusedBy: [...(r.helper?.refusedBy ?? []), id] },
       }));
@@ -170,11 +154,9 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
       return isMine ? { ...r, helper: { at } } : r;
     });
     if (!isMine) return;
-    const create = (model) => callHost('create_session', {
-      title: HELPER_TITLE, prompt: HELPER_PROMPT, relationship: 'independent', ...(model ? { model } : {}),
-    });
+    const create = (model) => vscode.startChat({ title: HELPER_TITLE, prompt: HELPER_PROMPT, model });
     try {
-      const link = linkOf(await create(HELPER_MODEL).catch(() => create()));
+      const { openLink: link } = await create(HELPER_MODEL).catch(() => create());
       if (!link) throw new Error('VS Code returned no link to it');
       await update(requestId, (r) => ({ ...r, helper: { ...r.helper, link } }));
     } catch (error) {
@@ -203,13 +185,15 @@ export function createChatArchiver({ id, getStore, getSession, onArchived = asyn
    * Archive a chat the user asked to. `pending` means another noggin will.
    *
    * @param {{ chat: string, collaboratorId?: string, nogginUri?: string }} target
+   * @param {{ signal?: AbortSignal }} [options]  Canceling it rejects.
    * @returns {Promise<{ archived: true } | { archived: false, pending: true } | { archived: false, reason: string }>}
    */
-  async function archive({ chat, collaboratorId, nogginUri }) {
+  async function archive({ chat, collaboratorId, nogginUri }, { signal } = {}) {
     try {
-      await callHost('archive_chat', { chat });
+      await vscode.archiveChat(chat, { signal });
     } catch (error) {
-      if (!isOwnChatRefusal(error)) return { archived: false, reason: String(error?.message ?? error) };
+      if (signal?.aborted) throw error;
+      if (error?.code !== 'own-chat') return { archived: false, reason: String(error?.message ?? error) };
       const requestId = await getStore().mutate((requests) => {
         const existing = requests.find((r) => r.chat === chat && !r.done);
         if (existing) return { requests, result: existing.id };

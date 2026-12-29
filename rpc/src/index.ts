@@ -13,6 +13,7 @@
 // Framework
 export type {
   RpcRequest,
+  RpcCancel,
   RpcResponse,
   RpcError,
   RpcErrorPayload,
@@ -23,6 +24,7 @@ export type {
 } from './envelope.ts';
 export {
   isRequest,
+  isCancel,
   isResponse,
   isError,
   isNotification,
@@ -32,17 +34,25 @@ export {
 
 export { NogginRpcError, toErrorPayload, type RpcFrameworkErrorCode } from './errors.ts';
 export type { RpcDisposable, Transport } from './transport.ts';
-export { RpcClient, type RpcClientOptions, type HeartbeatOptions } from './client.ts';
-export { RpcServer, type RpcServerOptions, type RpcHandler } from './server.ts';
+export { RpcClient, type RpcClientOptions, type RpcRequestOptions, type HeartbeatOptions } from './client.ts';
+export { RpcServer, type RpcServerOptions, type RpcHandler, type RpcRequestContext } from './server.ts';
 
-// Phase 2: server adapter + HostServices
+// Phase 2: server adapter
 export {
   createNogginRpcServer,
   type CreateNogginRpcServerOptions,
   type NogginRpcServer,
   type ProviderFlows,
 } from './server-adapter.ts';
-export type { HostServices } from './host-services.ts';
+
+// An app's own requests and updates
+export {
+  createAppClient,
+  type AppClient,
+  type AppRequestHandlers,
+  type AppRequestTypes,
+  type AppUpdateTypes,
+} from './app-channel.ts';
 
 // Phase 3: client-side noggin handle. Implements the engine's `Noggin`
 // interface so UI components consume it identically to an in-process
@@ -113,23 +123,6 @@ export type {
   VerbSetCollaboratorAppearanceRequest,
   VerbCopyRequest,
   VerbViewResponse,
-  // host.*
-  FileFilter,
-  QuickPickItem,
-  HostPickFileRequest,
-  HostPickFileResponse,
-  HostPickNewFileRequest,
-  HostPickNewFileResponse,
-  HostShowInputBoxRequest,
-  HostShowInputBoxResponse,
-  HostShowQuickPickRequest,
-  HostShowQuickPickResponse,
-  HostShowConfirmRequest,
-  HostShowConfirmResponse,
-  HostShowErrorRequest,
-  HostShowErrorResponse,
-  HostOpenExternalRequest,
-  HostOpenExternalResponse,
   // provider.*
   ProviderDescriptor,
   ProviderInstance,

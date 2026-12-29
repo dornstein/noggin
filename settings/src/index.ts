@@ -27,6 +27,7 @@ export {
   checkSettingAccess,
   checkSettingValue,
   settingsSnapshot,
+  type SetSettingOptions,
   type SettingChange,
   type SettingsDisposable,
   type SettingsStore,

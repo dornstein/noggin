@@ -17,6 +17,10 @@ import { Icon } from './Icon';
 import { WorkspaceFolderIcon } from './WorkspaceFolderIcon';
 import { cn } from './cn';
 import { NogginSettings } from './NogginSettings';
+import { WorkButton, WorkIndicator } from './WorkIndicator';
+import { NEW_NOGGIN_SPOT, OPEN_NOGGIN_SPOT, renameNoggin } from './internal/nogginWork';
+import { SETTINGS_SPOT } from './settings';
+import { nogginSpot, type WorkOptions } from './work.js';
 import {
   displayLocationLabel,
   normalizeStackUri,
@@ -59,7 +63,7 @@ export interface NogginStackBarProps {
   /** Called when the user closes an open noggin from the top rail or switcher dropdown. */
   readonly onCloseNoggin?: (uri: string) => void;
   /** Called when the user renames the active noggin inline in the top rail (used in `singleNoggin` mode). */
-  readonly onRenameNoggin?: (uri: string, nextTitle: string) => void | Promise<void>;
+  readonly onRenameNoggin?: (uri: string, nextTitle: string, opts: WorkOptions) => Promise<unknown>;
   /** Optional workspace folder used to shorten untitled in-workspace noggin labels in the switcher. Defaults to `workspacePath`. */
   readonly labelWorkspacePath?: string | null;
   /** Optional attached workspace folder path. Shown right-aligned when set. */
@@ -184,7 +188,8 @@ export function NogginStackBar({
     const trimmed = titleDraft.trim();
     const prev = (activeEntry.title ?? '').trim();
     if (trimmed === prev) return;
-    void onRenameNoggin(activeEntry.uri, trimmed);
+    const { uri } = activeEntry;
+    void renameNoggin(uri, (opts) => onRenameNoggin(uri, trimmed, opts));
   };
 
   return (
@@ -382,6 +387,9 @@ export function NogginStackBar({
             </DropdownMenu.Root>
             )}
 
+            {canInlineRename && activeEntry && !editingTitle && (
+              <WorkIndicator spots={[nogginSpot(activeEntry.uri, 'title')]} />
+            )}
             {activeEntry && activeLabel && onCloseNoggin && (
               <button
                 type="button"
@@ -397,25 +405,25 @@ export function NogginStackBar({
         ) : (
           <>
             {onNew && (
-              <button
-                type="button"
+              <WorkButton
+                spot={NEW_NOGGIN_SPOT}
+                icon={<Icon name="add" />}
                 className="noggin-stack-browse-btn"
                 title="Create a new noggin"
                 onClick={onNew}
               >
-                <Icon name="add" />
                 <span>New</span>
-              </button>
+              </WorkButton>
             )}
-            <button
-              type="button"
+            <WorkButton
+              spot={OPEN_NOGGIN_SPOT}
+              icon={<Icon name="folder-opened" />}
               className="noggin-stack-browse-btn"
               title="Open an existing noggin"
               onClick={onOpen}
             >
-              <Icon name="folder-opened" />
               <span>Open</span>
-            </button>
+            </WorkButton>
           </>
         )}
       </div>
@@ -442,15 +450,14 @@ export function NogginStackBar({
         {settingsControl !== undefined ? settingsControl : (
           <NogginSettings
             trigger={(
-              <button
-                type="button"
+              <WorkButton
+                spot={SETTINGS_SPOT}
                 className="noggin-stack-pane-tool"
+                icon={<Icon name="settings-gear" />}
                 aria-label="Global settings"
                 title="Global settings"
                 disabled={!settingsEnabled}
-              >
-                <Icon name="settings-gear" />
-              </button>
+              />
             )}
           />
         )}

@@ -1,22 +1,8 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { NogginSettingsProvider, type SettingsStore } from '@noggin/ui';
 
 import { AgentTodosPanel } from './AgentTodos';
-
-let sendSnapshot: (snapshot: object) => void;
-
-beforeEach(() => {
-  vi.stubGlobal('EventSource', class {
-    onmessage: ((event: { data: string }) => void) | null = null;
-    constructor() {
-      sendSnapshot = (snapshot) => this.onmessage?.({ data: JSON.stringify(snapshot) });
-    }
-    close() {}
-  });
-});
-
-afterEach(() => vi.unstubAllGlobals());
 
 const todos = [
   { id: 'ready', title: 'Ready task', status: 'pending' },
@@ -29,8 +15,7 @@ const todos = [
 const dependencies = [{ todoId: 'waiting', dependsOn: 'active' }];
 
 function showTodos() {
-  render(<AgentTodosPanel />);
-  act(() => sendSnapshot({ todos, dependencies }));
+  return render(<AgentTodosPanel snapshot={{ todos, dependencies }} />);
 }
 
 describe('Agent todo status filters', () => {
@@ -63,7 +48,7 @@ describe('Agent todo status filters', () => {
   });
 
   it('hides controls when collapsed and retains filters across collapse and live updates', () => {
-    showTodos();
+    const { rerender } = showTodos();
     fireEvent.click(screen.getByRole('button', { name: 'Filter out done items' }));
     const collapse = screen.getByRole('button', { expanded: true });
     expect(collapse.querySelector('button')).toBeNull();
@@ -71,10 +56,10 @@ describe('Agent todo status filters', () => {
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     expect(screen.getByRole('button', { name: 'Filter out done items' })).toHaveAttribute('aria-pressed', 'true');
-    act(() => sendSnapshot({
+    rerender(<AgentTodosPanel snapshot={{
       todos: todos.map((todo) => todo.id === 'active' ? { ...todo, status: 'done' } : todo),
       dependencies,
-    }));
+    }} />);
     expect(screen.queryByText('Active task')).not.toBeInTheDocument();
     expect(screen.getByText('Waiting task').closest('li')).toHaveClass('agent-todo-ready');
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
@@ -99,8 +84,7 @@ describe('Agent todo status filters', () => {
       },
     } as unknown as SettingsStore;
 
-    render(<NogginSettingsProvider store={store}><AgentTodosPanel /></NogginSettingsProvider>);
-    act(() => sendSnapshot({ todos, dependencies }));
+    render(<NogginSettingsProvider store={store}><AgentTodosPanel snapshot={{ todos, dependencies }} /></NogginSettingsProvider>);
     expect(screen.getByRole('button', { name: 'Filter out done items' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('Finished task')).not.toBeInTheDocument();
 

@@ -5,6 +5,7 @@
 import { useMemo, type ReactElement } from 'react';
 import { cn } from './cn';
 import { NogginOpenContent } from './internal/NogginOpenContent';
+import type { WorkOptions } from './work.js';
 import { normalizeStackUri, normalizeWorkspacePath } from './nogginStackStore';
 
 /** @public One discoverable or recent noggin entry shown in Open / EmptyLauncher. */
@@ -21,9 +22,9 @@ export interface NogginEmptyLauncherProps {
   readonly workspaceNoggins?: readonly NogginBrowserEntry[];
   readonly recents?: readonly NogginBrowserEntry[];
   /** Open a chosen URI or URL. */
-  readonly onOpenLocation: (locationOrUri: string) => void | Promise<void>;
+  readonly onOpenLocation: (locationOrUri: string, opts: WorkOptions) => void | Promise<void>;
   /** Trigger native OS file picker (`provider.open('file://')`). Returns chosen canonical URI or null. */
-  readonly onBrowseOsFile?: () => Promise<string | null>;
+  readonly onBrowseOsFile?: (opts: WorkOptions) => Promise<string | null>;
   readonly className?: string;
 }
 

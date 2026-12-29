@@ -9,19 +9,14 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { openRemoteNoggin } from '@noggin/rpc';
 import {
+  errorText,
   projectTree,
-  uiErrorMessage,
   type NogginNode,
   type NogginPaneData,
 } from '@noggin/ui';
 import type { Noggin, NogginError } from '@noggin/engine';
 
 import { getRpcClient } from './rpc-client';
-
-function errorText(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err) return uiErrorMessage(err as NogginError);
-  return err instanceof Error ? err.message : String(err);
-}
 
 function isMissingFileError(err: unknown): boolean {
   return (err as Partial<NogginError> | null)?.code === 'no-file';

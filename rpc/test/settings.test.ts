@@ -77,6 +77,24 @@ describe('settings over noggin-rpc', () => {
     await dispose();
   });
 
+  it('puts the old value back when a save is canceled', async () => {
+    const { remote, dispose } = connect({
+      ...createBrowserSettingsStore({ storage: memoryStorage() }),
+      set: async (_id, _value, _noggin, opts) => {
+        const signal = opts!.signal!;
+        signal.throwIfAborted();
+        await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+      },
+    });
+    const canceling = new AbortController();
+    const saving = remote.set('theme', 'dark', undefined, { signal: canceling.signal });
+    expect(remote.get('theme')).toBe('dark');
+    canceling.abort();
+    await expect(saving).rejects.toMatchObject({ code: 'rpc.canceled' });
+    expect(remote.get('theme')).toBe('system');
+    await dispose();
+  });
+
   it('keeps a local value when the server has no settings store', async () => {
     const { remote, dispose } = connect();
     await expect(remote.set('theme', 'dark')).rejects.toMatchObject({ code: 'not-implemented' });

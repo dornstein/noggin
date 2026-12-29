@@ -20,7 +20,8 @@
 //                           notification lands, the local memory
 //                           noggin is re-seeded from the server's
 //                           snapshot and any pending ops are replayed
-//                           on top. Errors roll the prediction back.
+//                           on top. Errors and cancels roll the
+//                           prediction back.
 //
 // The optimistic engine is the real engine — we use a memory noggin
 // from `@noggin/engine` so predictions are guaranteed equivalent to
@@ -40,6 +41,7 @@
 import type {
   AddOptions,
   AddResult,
+  CancelOptions,
   ChangeEvent,
   Collaborator,
   CurrentTreeView,
@@ -284,8 +286,8 @@ export class RemoteNoggin implements Noggin {
     return this.local.show(opts);
   }
 
-  private makeVerb<O, R>(verb: RemoteVerb): (opts: O) => Promise<R> {
-    const dispatch = async (callOpts: unknown): Promise<unknown> => {
+  private makeVerb<O, R>(verb: RemoteVerb): (opts: O, cancel?: CancelOptions) => Promise<R> {
+    const dispatch = async (callOpts: unknown, { signal }: CancelOptions = {}): Promise<unknown> => {
       if (this.disposed) throw new NogginRpcError('rpc.disposed', 'RemoteNoggin is disposed');
 
       // The same opts drive the local prediction and the server call, so
@@ -317,9 +319,9 @@ export class RemoteNoggin implements Noggin {
       //    notification came and the op is dropped here.
       let result: unknown;
       try {
-        result = await this.dispatchRpc(verb, opts, opId);
+        result = await this.dispatchRpc(verb, opts, opId, signal);
       } catch (err) {
-        // Server rejected. If the op is still in pending, remove it
+        // Server rejected or canceled it. If the op is still in pending, remove it
         // and rebuild local. (If the notification already consumed it,
         // that means the engine fired onDidChange before failing — odd
         // but possible; either way we want a fresh local state.)
@@ -334,11 +336,11 @@ export class RemoteNoggin implements Noggin {
       });
       return result;
     };
-    return dispatch as (opts: O) => Promise<R>;
+    return dispatch as (opts: O, cancel?: CancelOptions) => Promise<R>;
   }
 
-  private dispatchRpc(verb: RemoteVerb, opts: unknown, clientOpId: number): Promise<unknown> {
-    return this.client.request(`verb.${verb}`, { sessionId: this.sessionId, opts, clientOpId });
+  private dispatchRpc(verb: RemoteVerb, opts: unknown, clientOpId: number, signal?: AbortSignal): Promise<unknown> {
+    return this.client.request(`verb.${verb}`, { sessionId: this.sessionId, opts, clientOpId }, { signal });
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────

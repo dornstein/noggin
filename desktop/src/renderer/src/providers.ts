@@ -4,19 +4,19 @@
 // The catalog itself (label, badge, icon, scheme) lives in the
 // registry; this module's job is to provide the *pickers* that
 // drive the `+` menu, because pickers need access to renderer
-// affordances (native file dialogs, text prompts, openNoggin) that
+// affordances (native file dialogs, openNoggin) that
 // only the host has.
 //
 // Usage:
 //
 //   const providers = useMemo(
 //     () => createNogginProviderRegistry(
-//       buildDesktopProviderTypes({ pickFile, pickNewFile, prompter, openNoggin, ... }),
+//       buildDesktopProviderTypes({ providerOpen, providerCreate, openNoggin }),
 //     ),
-//     [prompter, openNoggin, ...],
+//     [openNoggin],
 //   );
 
-import { defaultNogginProviders, type NogginProviderType } from '@noggin/ui';
+import { defaultNogginProviders, type NogginProviderType, type WorkOptions } from '@noggin/ui';
 
 /**
  * Host-supplied bridges every desktop picker needs. Built once in
@@ -26,24 +26,12 @@ import { defaultNogginProviders, type NogginProviderType } from '@noggin/ui';
 export interface DesktopProviderContext {
   /** Run a provider's "open" flow for `scheme` (host-driven native
    *  dialog). Returns a canonical location, or null on cancel. */
-  providerOpen: (scheme: string) => Promise<string | null>;
+  providerOpen: (scheme: string, opts?: WorkOptions) => Promise<string | null>;
   /** Run a provider's "create" flow for `scheme` (host-driven save
    *  dialog + seed). Returns a canonical location, or null on cancel. */
-  providerCreate: (scheme: string) => Promise<string | null>;
-  /** Prompt the user for free-form text via a renderer-local modal. */
-  promptText: (opts: {
-    title?: string;
-    prompt?: string;
-    placeholder?: string;
-    confirmLabel?: string;
-  }) => Promise<string | null>;
-  /** Open the noggin at `location`. Hosts wrap engine errors via
-   *  their own toast / error handling — `openNoggin` should NOT
-   *  throw for routine errors. */
+  providerCreate: (scheme: string, opts?: WorkOptions) => Promise<string | null>;
+  /** Open the noggin at `location`. */
   openNoggin: (location: string) => Promise<void>;
-  /** Show an error to the user. Used for picker-side failures
-   *  (cancelled dialog, validation, etc.). */
-  showError: (message: string) => void;
 }
 
 /**
@@ -57,19 +45,11 @@ export interface DesktopProviderContext {
  * user-creatable from the `+` menu).
  *
  * Each picker's `onSelect` resolves to a location URL, then hands
- * it to `ctx.openNoggin`. Picker-side errors (cancelled dialog,
- * invalid URL) are surfaced via `ctx.showError`; engine-side
- * errors (file missing, bad YAML) are the host's job inside
- * `openNoggin`.
+ * it to `ctx.openNoggin`. The list that runs a picker shows it if it fails.
  */
 export function buildDesktopProviderTypes(ctx: DesktopProviderContext): readonly NogginProviderType[] {
   const wrapOpen = async (location: string | null): Promise<void> => {
-    if (!location) return;
-    try {
-      await ctx.openNoggin(location);
-    } catch (err) {
-      ctx.showError(err instanceof Error ? err.message : String(err));
-    }
+    if (location) await ctx.openNoggin(location);
   };
 
   return defaultNogginProviders.map((p): NogginProviderType => {
@@ -82,8 +62,8 @@ export function buildDesktopProviderTypes(ctx: DesktopProviderContext): readonly
             label: 'Open existing YAML…',
             icon: 'folder-opened',
             mode: 'open',
-            async onSelect() {
-              await wrapOpen(await ctx.providerOpen('file://'));
+            async onSelect(_value, opts) {
+              await wrapOpen(await ctx.providerOpen('file://', opts));
             },
           },
           {
@@ -91,8 +71,8 @@ export function buildDesktopProviderTypes(ctx: DesktopProviderContext): readonly
             label: 'New blank YAML…',
             icon: 'new-file',
             mode: 'new',
-            async onSelect() {
-              await wrapOpen(await ctx.providerCreate('file://'));
+            async onSelect(_value, opts) {
+              await wrapOpen(await ctx.providerCreate('file://', opts));
             },
           },
         ],
@@ -126,21 +106,4 @@ export function buildDesktopProviderTypes(ctx: DesktopProviderContext): readonly
     }
     return p;
   });
-}
-
-/**
- * Convenience helper: find a picker by its id across the catalog.
- * Used by the legacy "File → New" / "File → Open" menu items in
- * `App.tsx` so the catalog stays the single source of truth.
- */
-export function findPickerById(
-  types: readonly NogginProviderType[],
-  id: string,
-): { provider: NogginProviderType; picker: NogginProviderType['pickers'] extends readonly (infer P)[] | undefined ? P : never } | null {
-  for (const t of types) {
-    for (const p of t.pickers ?? []) {
-      if (p.id === id) return { provider: t, picker: p as never };
-    }
-  }
-  return null;
 }

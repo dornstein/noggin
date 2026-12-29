@@ -9,6 +9,7 @@ import { openMemoryNoggin } from '../engine/providers/memory.mjs';
 import { createMemoryNotificationStore } from '../settings/src/notifications.ts';
 import { createNotificationActions } from './notification-actions.mjs';
 import { createRefusedReplies } from './refused-replies.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const NOGGIN = 'file:///C:/work/.noggin.yaml';
 const link = (session) => `agent-host-session://copilotcli/${session}?chat=nested`;
@@ -74,7 +75,7 @@ describe('refused replies (vscode#351856)', () => {
     const noggin = await openMemoryNoggin();
     const actions = createNotificationActions({
       getStore: () => store,
-      getSession: async () => ({ rpc: { tools: { execute } } }),
+      ...bridgesOver({ rpc: { tools: { execute } } }),
       getSelf: () => ({ collaboratorId: 'agent:copilot/me' }),
       openNoggin: async () => noggin,
       archiveChat: async () => ({ archived: true }),
@@ -84,7 +85,7 @@ describe('refused replies (vscode#351856)', () => {
       nogginUri: NOGGIN, collaboratorId: `agent:copilot/${session}`, sessionLink: link(session), summary: 'Split it?', allowReply: true,
     });
     const refused = await ask('tied-1');
-    await expect(actions.act({ id: refused.id, action: 'reply', replyText: 'Yes' })).rejects.toMatchObject({ code: 'reply-refused', status: 409 });
+    await expect(actions.act({ id: refused.id, action: 'reply', replyText: 'Yes' })).rejects.toMatchObject({ code: 'reply-refused' });
     expect(execute).not.toHaveBeenCalled();
     expect(store.list().map((n) => n.id)).toEqual([refused.id]);
 

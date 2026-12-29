@@ -77,14 +77,14 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       updatedAt: new Date().toISOString(),
     };
 
-    const onAction = vi.fn(async () => {});
+    const onAction = vi.fn(async (_request: unknown) => {});
 
     try {
       render(
         <NogginSettingsProvider store={store}>
           <NogginNotificationsProvider
             notifications={[itemNotification, nogginNotification]}
-            onAction={onAction}
+            onAction={(request) => onAction(request)}
             canReply
             canArchiveSession
           >
@@ -188,12 +188,12 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       createdAt: startedAt,
       updatedAt: startedAt,
     };
-    const onAction = vi.fn(async () => {});
+    const onAction = vi.fn(async (_request: unknown) => {});
 
     try {
       render(
         <NogginSettingsProvider store={store}>
-          <NogginNotificationsProvider notifications={[runningNotif]} onAction={onAction}>
+          <NogginNotificationsProvider notifications={[runningNotif]} onAction={(request) => onAction(request)}>
             <NogginTree
               fileId={location}
               nodes={projectTree(noggin)}
@@ -686,7 +686,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     }
   }, 15_000);
 
-  it('auto-expands collapsed cards on action error and archives the chat being viewed, but not one that isn\'t known yet', async () => {
+  it('shows a failed action on its button and archives the chat being viewed, but not one that isn\'t known yet', async () => {
     const user = userEvent.setup();
     const noggin = await openMemoryNoggin({ label: 'notif-gating-test' });
     const location = noggin.location;
@@ -750,7 +750,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
           >
             <NogginNotificationsProvider
               notifications={[selfNotif, unresolvedNotif, failingNotif]}
-              onAction={onAction}
+              onAction={(request) => onAction(request)}
               canReply
               canArchiveSession
             >
@@ -774,12 +774,16 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       const turn0Card = document.querySelector<HTMLElement>('[data-notification-id="ntf-turn0"]')!;
       expect(within(turn0Card).getByRole('button', { name: 'Archive' })).toBeDisabled();
 
-      // Clicking a failing collapsed button auto-expands the card and surfaces the error alert.
+      // The failure stays on the button, which says why and can try again.
       const failCard = document.querySelector<HTMLElement>('[data-notification-id="ntf-fail"]')!;
-      expect(failCard).toHaveAttribute('data-expanded', 'false');
       await user.click(within(failCard).getByRole('button', { name: 'Archive' }));
-      expect(failCard).toHaveAttribute('data-expanded', 'true');
-      expect(within(failCard).getByRole('alert')).toHaveTextContent('Archive RPC failed');
+      const failedButton = within(failCard).getByTitle('Archiving chat failed');
+      expect(failedButton).toHaveTextContent('Archive');
+      await user.click(failedButton);
+      expect(screen.getByText('Archive RPC failed', { selector: '.noggin-work-detail' })).toBeInTheDocument();
+      onAction.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(onAction).toHaveBeenCalledTimes(1);
     } finally {
       await noggin.dispose();
     }
@@ -790,7 +794,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
     const noggin = await openMemoryNoggin({ label: 'notif-main-archive-test' });
     const itemKey = (await noggin.add({ by: 'user', title: 'Target item' })).targetKey!;
     const nowIso = new Date().toISOString();
-    const onAction = vi.fn(async () => {});
+    const onAction = vi.fn(async (_request: unknown) => {});
     try {
       render(
         <NogginSettingsProvider store={memorySettingsStore()}>
@@ -810,7 +814,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
                 createdAt: nowIso,
                 updatedAt: nowIso,
               }]}
-              onAction={onAction}
+              onAction={(request) => onAction(request)}
             >
               <NogginTree
                 fileId={noggin.location}
@@ -867,14 +871,14 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       updatedAt: nowIso,
     };
 
-    const onAction = vi.fn(async () => {});
+    const onAction = vi.fn(async (_request: unknown) => {});
 
     try {
       render(
         <NogginSettingsProvider store={store}>
           <NogginNotificationsProvider
             notifications={[notif]}
-            onAction={onAction}
+            onAction={(request) => onAction(request)}
             canReply
             canArchiveSession
           >
@@ -934,9 +938,9 @@ describe('NotificationCard', () => {
   const question = (over: Partial<NogginNotification> = {}): NogginNotification => ({
     ...chat, id: 'q-1', seq: 2, summary: 'Split it into two?', allowReply: true, choices: [{ id: 'c-1', label: 'Split it', action: 'reply' }], ...at(2), ...over,
   });
-  const onAction = vi.fn(async () => {});
+  const onAction = vi.fn(async (_request: unknown) => {});
   const view = (notifications: NogginNotification[]) => (
-    <NogginNotificationsProvider notifications={notifications} onAction={onAction} canReply>
+    <NogginNotificationsProvider notifications={notifications} onAction={(request) => onAction(request)} canReply>
       {toStatusCards(notifications).map((card) => <NotificationCard key={card.cardKey} notification={card} />)}
     </NogginNotificationsProvider>
   );
@@ -1017,10 +1021,10 @@ describe('NotificationCard', () => {
   // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
   it("offers to open the chat instead when VS Code would refuse an answer, and keeps what's typed", async () => {
     const user = userEvent.setup();
-    const onOpenChat = vi.fn(async () => {});
+    const onOpenChat = vi.fn(async (_request: unknown) => {});
     const choices: NogginNotification['choices'] = [{ id: 'c-1', label: 'Split it', action: 'reply', primary: true }, { id: 'c-2', label: 'Done', action: 'close_item' }];
     const refusable = (replyRefused: boolean) => (
-      <NogginNotificationsProvider notifications={[]} onAction={onAction} canReply onOpenChat={onOpenChat}>
+      <NogginNotificationsProvider notifications={[]} onAction={(request) => onAction(request)} canReply onOpenChat={(card) => onOpenChat(card)}>
         <NotificationCard notification={toStatusCards([question({ choices, ...(replyRefused ? { replyRefused } : {}) })])[0]!} />
       </NogginNotificationsProvider>
     );

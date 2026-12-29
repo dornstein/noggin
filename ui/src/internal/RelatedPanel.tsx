@@ -18,7 +18,8 @@ import { findById } from '../treeOps';
 import { ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { buildItemCommands, type BuildItemCommandsOptions, type ItemContextCommand } from './itemCommands';
 import { externalItemDragProps, type RowDragStartHandler } from './itemDrag';
-import { StateGlyph, stateLabelOf, underlyingStateOf } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
+import { stateLabelOf, underlyingStateOf } from './StateGlyph';
 
 const untitled = (title: string) => title || '(untitled)';
 
@@ -266,9 +267,7 @@ function ItemEntry({
       tooltip={untitled(item.title)}
       label={`${untitled(item.title)}, ${label.toLowerCase()}${item.path ? `, ${item.path}` : ''}`}
       marker={(
-        <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label}>
-          <StateGlyph state={displayState} archived={isArchived} />
-        </span>
+        <ItemStateIcon passive item={item} state={displayState} archived={isArchived} className={cn('noggin-state', displayState, isArchived && 'is-archived')} role="img" aria-label={label} />
       )}
       text={untitled(item.title)}
       quiet={!item.title}

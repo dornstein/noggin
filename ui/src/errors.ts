@@ -20,6 +20,16 @@ export interface RenderableError {
   readonly data?: NogginErrorData;
 }
 
+/** @public What to tell the user about anything that was thrown. */
+export function errorText(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    return 'code' in err && typeof err.code === 'string'
+      ? uiErrorMessage(err as RenderableError)
+      : String(err.message);
+  }
+  return String(err);
+}
+
 /**
  * @public
  * Render an engine error as a user-friendly string suitable for a

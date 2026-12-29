@@ -95,3 +95,71 @@ describe('RpcClient/RpcServer', () => {
     dispose();
   });
 });
+
+describe('canceling a request', () => {
+  /** A handler that waits, and rejects as soon as it's told to stop. */
+  const waitForCancel = (_params: unknown, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('stopped')));
+  });
+
+  it('tells the handler, and answers with rpc.canceled instead of a failure', async () => {
+    const { client, server, dispose } = pair();
+    server.on('slow', waitForCancel);
+    const abort = new AbortController();
+    const result = client.request('slow', {}, { signal: abort.signal });
+    await tick();
+    abort.abort();
+    await expect(result).rejects.toMatchObject({ code: 'rpc.canceled' });
+    dispose();
+  });
+
+  it('delivers the answer when the work finished anyway', async () => {
+    const { client, server, dispose } = pair();
+    let finish!: (value: string) => void;
+    server.on('slow', () => new Promise<string>((resolve) => { finish = resolve; }));
+    const abort = new AbortController();
+    const result = client.request('slow', {}, { signal: abort.signal });
+    await tick();
+    abort.abort();
+    await tick();
+    finish('done');
+    await expect(result).resolves.toBe('done');
+    dispose();
+  });
+
+  it('only cancels its own request', async () => {
+    const { client, server, dispose } = pair();
+    server.on('slow', waitForCancel);
+    server.on('other', async () => { await tick(); await tick(); return 'fine'; });
+    const abort = new AbortController();
+    const slow = client.request('slow', {}, { signal: abort.signal });
+    const other = client.request('other');
+    abort.abort();
+    await expect(slow).rejects.toMatchObject({ code: 'rpc.canceled' });
+    await expect(other).resolves.toBe('fine');
+    dispose();
+  });
+
+  it('never sends a request that was canceled beforehand', async () => {
+    const { client, server, dispose } = pair();
+    let calls = 0;
+    server.on('slow', () => { calls += 1; });
+    await expect(client.request('slow', {}, { signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'rpc.canceled' });
+    await tick();
+    expect(calls).toBe(0);
+    dispose();
+  });
+
+  it('does not cancel when the caller disconnects', async () => {
+    const { client, server, dispose } = pair();
+    let signal!: AbortSignal;
+    server.on('slow', (_params, context) => { signal = context.signal; return new Promise(() => {}); });
+    const result = client.request('slow');
+    await tick();
+    client.dispose();
+    await expect(result).rejects.toMatchObject({ code: 'rpc.disposed' });
+    await tick();
+    expect(signal.aborted).toBe(false);
+    dispose();
+  });
+});

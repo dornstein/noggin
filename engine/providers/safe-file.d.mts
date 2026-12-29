@@ -28,5 +28,5 @@ export function readFileSafely(file: string, opts?: FileReaderOptions & { timeou
 export function saveFile<T>(
   file: string,
   change: (bytes: Uint8Array | null) => { next: string | Uint8Array | null; value: T },
-  opts?: FileReaderOptions & { deadline?: number; onStep?: (step: number) => void | Promise<void> },
+  opts?: FileReaderOptions & { deadline?: number; signal?: AbortSignal; onStep?: (step: number) => void | Promise<void> },
 ): Promise<FileContents & { value: T }>;

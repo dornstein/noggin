@@ -9,7 +9,8 @@ import type { Noggin } from '@noggin/engine';
 import type { NogginActions, NogginItemKey } from '../actions';
 import { countDescendantsByArchived, isLinkEntry, itemFor, prerequisitesOf } from '../treeOps';
 import { cn } from '../cn';
-import { StateGlyph, underlyingStateOf, type LiveItemState } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
+import { underlyingStateOf, type LiveItemState } from './StateGlyph';
 
 interface ArchiveDialogState {
   key: NogginItemKey;
@@ -112,9 +113,6 @@ export function ArchiveItemDialog({
     const sub = noggin.onDidChange(() => bump());
     return () => sub.dispose();
   }, [noggin]);
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
-  const [running, setRunning] = useState(false);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
 
   const item = itemFor(noggin, itemKey);
@@ -127,16 +125,9 @@ export function ArchiveItemDialog({
   const titleArchived = item.archived === true;
   const verb = archived ? 'Archive' : 'Unarchive';
 
-  const run = async (subtree: boolean) => {
-    setRunning(true);
-    try {
-      await actions.setArchived(itemKey, archived, subtree ? { subtree: true } : (archived ? { force: true } : undefined));
-      onClose();
-    } catch {
-      // Host middleware reports errors.
-    } finally {
-      if (alive.current) setRunning(false);
-    }
+  const run = (subtree: boolean) => {
+    void actions.setArchived(itemKey, archived, subtree ? { subtree: true } : (archived ? { force: true } : undefined));
+    onClose();
   };
 
   return (
@@ -150,9 +141,13 @@ export function ArchiveItemDialog({
           onKeyDown={(e) => { e.stopPropagation(); }}
         >
           <Dialog.Title className="noggin-dialog-title">
-            <span className={cn('noggin-state', titleState, titleArchived && 'is-archived')}>
-              <StateGlyph state={titleState} archived={titleArchived} size={16} />
-            </span>
+            <ItemStateIcon
+              item={item}
+              state={titleState}
+              archived={titleArchived}
+              size={16}
+              className={cn('noggin-state', titleState, titleArchived && 'is-archived')}
+            />
             <span>{item.title || '(untitled)'}</span>
           </Dialog.Title>
           {rows.length > 0 && (
@@ -169,9 +164,12 @@ export function ArchiveItemDialog({
                     className="noggin-close-row"
                     style={{ paddingLeft: 4 + r.depth * 16 }}
                   >
-                    <span className={cn('noggin-state', r.state, r.archived && 'is-archived')}>
-                      <StateGlyph state={r.state} archived={r.archived} />
-                    </span>
+                    <ItemStateIcon
+                      item={r}
+                      state={r.state}
+                      archived={r.archived}
+                      className={cn('noggin-state', r.state, r.archived && 'is-archived')}
+                    />
                     <span className="noggin-close-title">{r.title || '(untitled)'}</span>
                   </li>
                 ))}
@@ -182,16 +180,14 @@ export function ArchiveItemDialog({
             <button
               type="button"
               className="noggin-dialog-btn primary"
-              disabled={running}
-              onClick={() => void run(true)}
+              onClick={() => run(true)}
             >
               {`${verb} subtree (${rows.length + 1})`}
             </button>
             <button
               type="button"
               className="noggin-dialog-btn"
-              disabled={running}
-              onClick={() => void run(false)}
+              onClick={() => run(false)}
             >
               {`${verb} this item only`}
             </button>

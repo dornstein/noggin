@@ -294,7 +294,7 @@ export function waitsOn(noggin: Noggin, fromKey: string, goalKey: string): boole
  * engine does when it refuses to close an item: a link counts while
  * the item it points at is open and unarchived.
  */
-export function countOpenDescendants(noggin: Noggin, key: string): number {
+export function countOpenDescendants(noggin: Noggin, key: string, closing?: ReadonlySet<string>): number {
   const item = itemFor(noggin, key);
   if (!item) return 0;
   let n = 0;
@@ -302,7 +302,7 @@ export function countOpenDescendants(noggin: Noggin, key: string): number {
   while (stack.length) {
     const e = stack.pop()!;
     const it = isLinkEntry(e) ? itemFor(noggin, e.key) : e;
-    if (it && it.status !== 'done' && !it.archived) n++;
+    if (it && it.status !== 'done' && !it.archived && !closing?.has(it.key)) n++;
     if (!isLinkEntry(e)) stack.push(...noggin.childrenOf(e.key));
   }
   return n;

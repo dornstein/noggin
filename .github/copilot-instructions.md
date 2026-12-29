@@ -46,7 +46,10 @@ so they can be brought back in line.
   (canvas + native tools built from `mcp/tools.mjs`). The canvas page in
   `copilot/canvas/` mounts the shared `@noggin/ui` React app over
   noggin-rpc (an HTTP transport: server-sent events + POST) served by
-  `copilot/canvas-server.mjs`. It's bundled by
+  `copilot/canvas-server.mjs`; what the page can ask for is listed in
+  `copilot/canvas/panel-requests.ts`. Every call to Copilot goes through
+  `copilot/copilot-bridge/`, and every call to VS Code through
+  `copilot/vscode-bridge/`. It's bundled by
   `node scripts/sync-skill.mjs` into `plugin/extensions/noggin/`
   (generated — don't edit).
 - `plugin/` is the agent-plugin distribution.
@@ -55,10 +58,10 @@ so they can be brought back in line.
   sandboxed browser bundle that drives verbs via `RemoteNoggin`
   (`@noggin/rpc`) over `ElectronIpcTransport`. `BrowserWindow` uses
   standard secure defaults (`contextIsolation: true`,
-  `nodeIntegration: false`, `sandbox: true`). Three preload bridges:
-  `window.shell` (legacy file dialogs), `window.nogginRpcIpc`
-  (`'noggin-rpc'` channel), `window.modalIpc` (separate channel for
-  host.show* React modals).
+  `nodeIntegration: false`, `sandbox: true`). The window asks main for
+  everything over that one connection: `renderer/src/desktop-requests.ts`
+  lists the app's own requests and `main/index.ts` answers them. The only
+  other preload bridge is `window.dnd` (a dropped file's path).
 - `ui/` is `@noggin/ui` — shared React components used by the Copilot
   plugin canvas, the desktop app, and the docs playground.
 - `settings/` is `@noggin/settings` — machine-wide settings in

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
@@ -75,6 +75,27 @@ describe('<ManageSkillsDialog>', () => {
       { name: 'weekly-exec', description: 'Weekly digest', scope: 'noggin', body: 'Summarize the week.' },
     ]));
 
+    await noggin.dispose();
+  });
+
+  it('shows a failed save on the Save button until the draft changes', async () => {
+    const noggin = await openMemoryNoggin();
+    await noggin.setSkill({ name: 'ship', description: '', scope: 'item', body: 'Ship.' });
+    const setSkill = vi.spyOn(noggin, 'setSkill').mockRejectedValueOnce(new Error('Disk is full'));
+    render(<ManageSkillsDialog open noggin={noggin} onClose={() => {}} />);
+
+    fireEvent.change(screen.getByLabelText(/Description/i), { target: { value: 'Ship it' } });
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toHaveAttribute('title', 'Saving the skill failed'));
+    fireEvent.click(save);
+    expect(screen.getByText('Disk is full')).toBeInTheDocument();
+    expect(setSkill).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText(/Description/i), { target: { value: 'Ship it now' } });
+    expect(save).not.toHaveAttribute('title', 'Saving the skill failed');
+    fireEvent.click(save);
+    await waitFor(() => expect(noggin.skills[0]?.description).toBe('Ship it now'));
     await noggin.dispose();
   });
 

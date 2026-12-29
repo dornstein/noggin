@@ -70,20 +70,22 @@ export async function pause(file) {
  * whatever happened in between. Everything in this process that saves the file
  * stands in one line for it, in the order it called this. Null if it's still in
  * line at `deadline`. Check the time again after locking: only then is it clear
- * whether another process was to blame.
+ * whether another process was to blame. Throws the reason if `signal` is aborted
+ * while it's in line.
  *
  * Other processes only look in now and then, so one that saves without a break
  * would beat them every time. After a while, this makes it wait too.
  */
-export async function takeTurn(file, deadline) {
+export async function takeTurn(file, deadline, signal) {
   const turn = turns.get(file) ?? { last: Promise.resolve(), began: 0, waited: 0, left: -Infinity, since: 0, stepBackUntil: 0, free: 0 };
   turns.set(file, turn);
   const before = turn.last;
   let leave;
   const left = new Promise((resolve) => { leave = resolve; });
   turn.last = before.then(() => left);
-  if (!await isDoneBy(before, deadline)) {
+  if (!await isDoneBy(before, deadline, signal)) {
     leave();
+    signal?.throwIfAborted();
     return null;
   }
   const front = performance.now();
@@ -104,10 +106,19 @@ export async function takeTurn(file, deadline) {
   };
 }
 
-function isDoneBy(promise, deadline) {
+function isDoneBy(promise, deadline, signal) {
   let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(resolve, deadline - performance.now(), false); });
-  return Promise.race([promise.then(() => true), late]).finally(() => clearTimeout(timer));
+  let stop;
+  const late = new Promise((resolve) => {
+    stop = () => resolve(false);
+    timer = setTimeout(stop, Math.max(0, deadline - performance.now()));
+    signal?.addEventListener('abort', stop);
+    if (signal?.aborted) stop();
+  });
+  return Promise.race([promise.then(() => true), late]).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  });
 }
 
 // ── What went wrong ─────────────────────────────────────────────────────────

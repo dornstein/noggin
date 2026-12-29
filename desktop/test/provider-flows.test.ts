@@ -2,9 +2,7 @@
 //
 // The sidebar `+` menu drives file open/create through the host's
 // provider flows (`provider.open` / `provider.create`) rather than
-// picking + converting in the renderer. We mock the rpc client and
-// assert the method names, params, response mapping, and the
-// return-null-on-failure guard.
+// picking + converting in the renderer.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -15,31 +13,22 @@ vi.mock('../src/renderer/src/rpc-client', () => ({
 
 import { open, create } from '../src/renderer/src/provider-flows';
 
-beforeEach(() => request.mockReset());
+beforeEach(() => { request.mockReset(); });
 
 describe('renderer provider flows', () => {
-  it('open() calls provider.open and returns the location', async () => {
+  it('return the chosen location, or null when the user closed the dialog', async () => {
     request.mockResolvedValue({ location: 'file:///x.yaml' });
-    const loc = await open('file://');
-    expect(request).toHaveBeenCalledWith('provider.open', { scheme: 'file://' });
-    expect(loc).toBe('file:///x.yaml');
-  });
+    expect(await open('file://')).toBe('file:///x.yaml');
+    expect(request.mock.lastCall!.slice(0, 2)).toEqual(['provider.open', { scheme: 'file://' }]);
+    expect(await create('file://')).toBe('file:///x.yaml');
+    expect(request.mock.lastCall!.slice(0, 2)).toEqual(['provider.create', { scheme: 'file://' }]);
 
-  it('open() returns null when the user cancels', async () => {
     request.mockResolvedValue({ location: null });
     expect(await open('file://')).toBeNull();
   });
 
-  it('create() calls provider.create and returns the location', async () => {
-    request.mockResolvedValue({ location: 'file:///new.yaml' });
-    const loc = await create('file://');
-    expect(request).toHaveBeenCalledWith('provider.create', { scheme: 'file://' });
-    expect(loc).toBe('file:///new.yaml');
-  });
-
-  it('never throws — returns null when the call fails or the response is malformed', async () => {
-    request.mockReturnValue(undefined);
-    expect(await open('file://')).toBeNull();
-    expect(await create('file://')).toBeNull();
+  it('pass a failure on, so it can be shown', async () => {
+    request.mockRejectedValue(new Error('disk full'));
+    await expect(create('file://')).rejects.toThrow('disk full');
   });
 });

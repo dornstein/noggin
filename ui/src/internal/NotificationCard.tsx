@@ -33,7 +33,14 @@ import { cn } from '../cn';
 import { useCollaboratorLiveActivity } from '../collaboratorPresence';
 import { Icon } from '../Icon';
 import { renderMarkdown } from '../markdown';
-import { useNogginNotifications, type NogginNotification, type NogginStatusCard } from '../NogginNotificationsProvider';
+import {
+  useNogginNotifications,
+  type NogginNotification,
+  type NogginNotificationActionRequest,
+  type NogginStatusCard,
+} from '../NogginNotificationsProvider';
+import { clearFailed, startWork, useIsWaiting } from '../work.js';
+import { WorkButton, useMayFinish } from '../WorkIndicator';
 import { useArchiveSession } from './ArchiveSession';
 import { needsCloseDialog } from './CloseItemDialog';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './CollaboratorRail';
@@ -45,6 +52,10 @@ import { NotificationFields, buttonField, buttonsOf, defaultDraft, valueOf, type
 
 /** A button on the card. One that answers a question has that answer. */
 type CardChoice = NogginNotificationChoice & { readonly answer?: NogginNotificationAnswer };
+
+/** The two ways to send what the user filled in. */
+const SEND_NAMES = ['form', 'freeform-reply'] as const;
+
 function hashColorSlot(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i += 1) {
@@ -174,6 +185,7 @@ export function NotificationCard({
   onJumpToItem,
   className,
 }: NotificationCardProps) {
+  const mayFinish = useMayFinish();
   const {
     onAction,
     canReply: canReplyAtAll,
@@ -204,21 +216,26 @@ export function NotificationCard({
   const isReplyMultiline = useComposerMultiline(replyRef, replyDraft);
   // Only the questions the user has changed. The rest have their defaults.
   const [fieldDrafts, setFieldDrafts] = useState<ReadonlyMap<string, FieldDraft>>(new Map());
+  // Everything the card's buttons do shows on the button, one at a time.
+  const spot = `card:${notification.id}`;
+  const isBusy = useIsWaiting(spot);
   const changeReply = (text: string) => {
+    clearFailed(spot, SEND_NAMES); // Trying again would send what it said before.
     setReplyDraft(text);
     setHeld(text || fieldDrafts.size > 0 ? (held ?? latest) : null);
   };
   const changeField = (field: NogginNotificationField, draft: FieldDraft) => {
+    clearFailed(spot, SEND_NAMES);
     setFieldDrafts(new Map(fieldDrafts).set(field.name, draft));
     setHeld(held ?? latest);
   };
   const discardAnswer = () => {
+    clearFailed(spot, SEND_NAMES);
     setReplyDraft('');
     setFieldDrafts(new Map());
     setHeld(null);
   };
-  const draftOf = (field: NogginNotificationField) => fieldDrafts.get(field.name) ?? defaultDraft(field);  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const draftOf = (field: NogginNotificationField) => fieldDrafts.get(field.name) ?? defaultDraft(field);
 
   // What the main line says the chat is doing. Noggin's own notice that work ended
   // is out of date once the chat is working, even while the user is replying to it.
@@ -233,7 +250,7 @@ export function NotificationCard({
   const skill = notification.skillName?.trim();
   const showsItem = Boolean(itemBadge && notification.itemKey);
   // An underway card opens only when that would show something more.
-  const canExpand = isWaiting || Boolean(skill) || showsItem || error !== null;
+  const canExpand = isWaiting || Boolean(skill) || showsItem;
   const expanded = canExpand && expandedIds.has(notification.id);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -267,7 +284,7 @@ export function NotificationCard({
   const canArchiveThis = canArchiveSession && notification.isNestedSession !== undefined;
 
   const isChoiceDisabled = (choice: NogginNotificationChoice): boolean => {
-    if (!onAction || busyKey !== null) return true;
+    if (!onAction) return true;
     if (choice.action === 'reply') return !canReply;
     if (choice.action === 'close_item') return isReadOnly || !notification.itemKey;
     if (choice.action === 'archive_session') return !canArchiveThis;
@@ -276,7 +293,7 @@ export function NotificationCard({
   };
 
   const choiceDisabledReason = (choice: NogginNotificationChoice): string | undefined => {
-    if (!isChoiceDisabled(choice) || busyKey !== null) return undefined;
+    if (!isChoiceDisabled(choice)) return undefined;
     if (choice.action === 'reply' && isRefused) return REFUSED_REPLY; // vscode#351856
     if (choice.action === 'archive_session' || choice.action === 'close_and_archive') {
       if (choice.action === 'close_and_archive' && isReadOnly) return 'This noggin is read-only';
@@ -300,45 +317,57 @@ export function NotificationCard({
     choiceDisabledReason(choice) ?? choice.description ?? defaultDescription(choice.action)
   );
 
-  const runAction = async (
-    key: string,
-    action: NogginNotificationActionKind | 'dismiss',
-    reply: { replyText?: string; answer?: NogginNotificationAnswer } = {},
-  ) => {
-    if (!onAction || busyKey !== null) return;
-    setError(null);
-    setBusyKey(key);
-    try {
-      await onAction({ notification, action, ...reply });
-      if (action === 'reply') discardAnswer();
-    } catch (err) {
-      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      // vscode#351856: the notice says it.
-      if (code === 'reply-refused') {
-        setExpanded(notification.id, true);
-        return;
-      }
-      if (
-        (code === 'open-descendants' || code === 'open-prerequisites')
-        && (action === 'close_item' || action === 'close_and_archive')
-        && noggin
-        && !isReadOnly
-        && notification.itemKey
-      ) {
-        openCloseDialog({
-          noggin,
-          notification,
-          afterClose: action === 'close_and_archive' ? 'archive_session' : 'dismiss',
-        });
-        return;
-      }
-      setError(err instanceof Error ? err.message : String(err));
-      setExpanded(notification.id, true);
-    } finally {
-      setBusyKey(null);
-    }
+  const doing: Record<NogginNotificationActionRequest['action'], string> = {
+    reply: 'Sending reply',
+    close_item: 'Closing item',
+    archive_session: notification.isNestedSession ? 'Archiving chat' : 'Archiving session',
+    close_and_archive: 'Closing and archiving',
+    dismiss: 'Dismissing',
   };
 
+  const startAction = (
+    name: string,
+    action: NogginNotificationActionRequest['action'],
+    more: Partial<NogginNotificationActionRequest> = {},
+  ) => {
+    if (!onAction || isBusy) return;
+    clearFailed(spot);
+    const isOurs = action === 'close_item' || action === 'dismiss';
+    void startWork({ spot, name, doing: doing[action], ...(isOurs ? {} : { mayFinish }) }, async (signal) => {
+      try {
+        await onAction({ notification, action, ...more }, { signal });
+        return true;
+      } catch (err) {
+        const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+        // vscode#351856: the notice says it.
+        if (code === 'reply-refused') {
+          setExpanded(notification.id, true);
+          return false;
+        }
+        if (
+          (code === 'open-descendants' || code === 'open-prerequisites')
+          && (action === 'close_item' || action === 'close_and_archive')
+          && askHowToClose(name, action)
+        ) return false;
+        throw err;
+      }
+    }).then((isDone) => { if (isDone && action === 'reply') discardAnswer(); });
+  };
+
+  /** Asks what to do about what's keeping the item open, and then does the rest. */
+  const askHowToClose = (name: string, action: 'close_item' | 'close_and_archive'): boolean => {
+    if (!noggin || isReadOnly || !notification.itemKey) return false;
+    openCloseDialog({
+      noggin,
+      itemKey: notification.itemKey,
+      onClosed: () => (action === 'close_and_archive'
+        ? startAction(name, 'archive_session', { allowRecentlyDismissed: true })
+        : startAction(name, 'dismiss')),
+    });
+    return true;
+  };
+
+  const choiceName = (choice: NogginNotificationChoice) => `choice:${choice.id}`;
   const handleChoiceClick = async (choice: CardChoice, e: MouseEvent | Event) => {
     e.stopPropagation();
     if (isChoiceDisabled(choice)) return;
@@ -347,51 +376,35 @@ export function NotificationCard({
     if (
       (choice.action === 'close_item' || choice.action === 'close_and_archive')
       && noggin
-      && !isReadOnly
       && notification.itemKey
       && needsCloseDialog(noggin, notification.itemKey)
-    ) {
-      openCloseDialog({
-        noggin,
-        notification,
-        afterClose: choice.action === 'close_and_archive' ? 'archive_session' : 'dismiss',
-      });
-      return;
-    }
-    void runAction(`choice:${choice.id}`, choice.action, choice.answer
+      && askHowToClose(choiceName(choice), choice.action)
+    ) return;
+    startAction(choiceName(choice), choice.action, choice.answer
       ? { answer: choice.answer }
       : choice.action === 'reply' ? { replyText: choice.reply ?? choice.label } : {});
   };
 
   // TEMPORARY (vscode#351856): what the card shows in place of the way to answer.
   const takesAnswer = formFields.length > 0 || notification.allowReply || choices.some((c) => c.action === 'reply');
-  const openChat = onOpenChat && (async () => {
-    if (busyKey !== null) return;
-    setError(null);
-    setBusyKey('open-chat');
-    try {
-      await onOpenChat(notification);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setExpanded(notification.id, true);
-    } finally {
-      setBusyKey(null);
-    }
-  });
-  const openChatButton = openChat && (
-    <button
-      type="button"
+  const openChatButton = onOpenChat && (
+    <WorkButton
+      spot={spot}
+      name="open-chat"
+      icon={<Icon name="comment-discussion" />}
       className="noggin-notif-btn is-primary"
       title="Open the chat that asked, and answer there"
-      disabled={busyKey !== null}
-      onClick={(e) => { e.stopPropagation(); void openChat(); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        clearFailed(spot);
+        void startWork({ spot, name: 'open-chat', doing: 'Opening chat', mayFinish }, (signal) => onOpenChat(notification, { signal }));
+      }}
     >
-      <Icon name={busyKey === 'open-chat' ? 'loading' : 'comment-discussion'} className={busyKey === 'open-chat' ? 'codicon-modifier-spin' : undefined} />
       <span>Open chat</span>
-    </button>
+    </WorkButton>
   );
 
-  const canSend = canReply && Boolean(onAction) && busyKey === null;
+  const canSend = canReply && Boolean(onAction) && !isBusy;
   const sendForm = () => {
     if (!canSend) return;
     const text = replyDraft.trim();
@@ -399,13 +412,13 @@ export function NotificationCard({
       const value = valueOf(field, draftOf(field));
       return value === undefined ? [] : [[field.name, value]];
     }));
-    void runAction('form', 'reply', { answer: { values, ...(text ? { text } : {}) } });
+    startAction('form', 'reply', { answer: { values, ...(text ? { text } : {}) } });
   };
   const handleReplySubmit = () => {
     const trimmed = replyDraft.trim();
     if (formFields.length > 0) return sendForm();
     if (!trimmed || !canSend) return;
-    void runAction('freeform-reply', 'reply', quickField
+    startAction('freeform-reply', 'reply', quickField
       ? { answer: { values: { [quickField.name]: trimmed } } }
       : { replyText: trimmed });
   };
@@ -414,24 +427,19 @@ export function NotificationCard({
     e.stopPropagation();
   };
 
-  const isChoiceBusy = (choice: NogginNotificationChoice) => busyKey === `choice:${choice.id}`;
-  const choiceIcon = (choice: NogginNotificationChoice) => (
-    isChoiceBusy(choice)
-      ? <Icon name="loading" className="codicon-modifier-spin" />
-      : <Icon name={iconForAction(choice.action)} />
-  );
   const choiceButton = (choice: NogginNotificationChoice) => (
-    <button
+    <WorkButton
       key={choice.id}
-      type="button"
+      spot={spot}
+      name={choiceName(choice)}
+      icon={<Icon name={iconForAction(choice.action)} />}
       className={cn('noggin-notif-btn', choice.primary && 'is-primary')}
       title={choiceTooltip(choice)}
       disabled={isChoiceDisabled(choice)}
       onClick={(e) => { void handleChoiceClick(choice, e); }}
     >
-      {choiceIcon(choice)}
       <span>{choice.label}</span>
-    </button>
+    </WorkButton>
   );
 
   /** The primary choice, with a menu of the others if there are any. */
@@ -443,18 +451,16 @@ export function NotificationCard({
         {choiceButton(primary)}
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
-            <button
-              type="button"
+            <WorkButton
+              spot={spot}
+              name={others.map(choiceName)}
+              icon={<Icon name="chevron-down" />}
               className="noggin-notif-btn is-primary noggin-notif-split-caret"
               aria-label="Other choices"
               title="Other choices"
-              disabled={!onAction || busyKey !== null}
+              disabled={!onAction}
               onClick={stopBubble}
-            >
-              {others.some(isChoiceBusy)
-                ? <Icon name="loading" className="codicon-modifier-spin" />
-                : <Icon name="chevron-down" />}
-            </button>
+            />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             {/* React bubbles the menu's events to the bar, where a click would expand the card. */}
@@ -474,7 +480,7 @@ export function NotificationCard({
                   disabled={isChoiceDisabled(choice)}
                   onSelect={(e) => { void handleChoiceClick(choice, e); }}
                 >
-                  <span className="ctx-icon">{choiceIcon(choice)}</span>
+                  <span className="ctx-icon"><Icon name={iconForAction(choice.action)} /></span>
                   <span className="ctx-label">{choice.label}</span>
                 </DropdownMenu.Item>
               ))}
@@ -519,19 +525,18 @@ export function NotificationCard({
   ) : null;
 
   const dismissButton = onAction && (
-    <button
-      type="button"
+    <WorkButton
+      spot={spot}
+      name="dismiss"
+      icon={<Icon name="close" />}
       className="noggin-notif-rail-btn"
       aria-label={isWaiting ? `Dismiss notification from ${displayName}` : `Hide running indicator for ${displayName}`}
       title={isWaiting ? 'Dismiss' : 'Hide indicator (session keeps running)'}
-      disabled={busyKey !== null}
       onClick={(e) => {
         e.stopPropagation();
-        void runAction('dismiss', 'dismiss');
+        startAction('dismiss', 'dismiss');
       }}
-    >
-      <Icon name="close" />
-    </button>
+    />
   );
 
   const rail = (
@@ -678,12 +683,6 @@ export function NotificationCard({
                 dangerouslySetInnerHTML={{ __html: renderMarkdown(notification.body) }}
               />
             )}
-            {error && (
-              <div className="noggin-notif-error" role="alert">
-                <Icon name="error" />
-                <span>{error}</span>
-              </div>
-            )}
             {newQuestion && (
               <button type="button" className="noggin-notif-newer" onClick={(e) => { e.stopPropagation(); discardAnswer(); }}>
                 New question
@@ -702,22 +701,23 @@ export function NotificationCard({
                 onChange={changeField}
                 onSend={sendForm}
                 submitOn={submitOn}
-                disabled={(!canReply && !(isRefused && fieldDrafts.size > 0)) || busyKey !== null}
+                disabled={(!canReply && !(isRefused && fieldDrafts.size > 0)) || isBusy}
               />
             )}
             {(choices.length > 0 || formFields.length > 0 || (notification.allowReply && canReplyAtAll)) && (
               <div className="noggin-notif-actions">
                 {formFields.length > 0 && (
-                  <button
-                    type="button"
+                  <WorkButton
+                    spot={spot}
+                    name="form"
+                    icon={<Icon name="send" />}
                     className={cn('noggin-notif-btn', !choices.some((c) => c.primary) && 'is-primary')}
                     title={submitOn === 'enter' ? 'Send (Enter)' : 'Send (Ctrl+Enter)'}
-                    disabled={!canSend}
+                    disabled={!canReply || !onAction}
                     onClick={(e) => { e.stopPropagation(); sendForm(); }}
                   >
-                    <Icon name={busyKey === 'form' ? 'loading' : 'send'} className={busyKey === 'form' ? 'codicon-modifier-spin' : undefined} />
                     <span>Send</span>
-                  </button>
+                  </WorkButton>
                 )}
                 {choices.map(choiceButton)}
                 {/* A lone question has its own box to type in. (vscode#351856: as above, for what the user typed.) */}
@@ -730,24 +730,24 @@ export function NotificationCard({
                       aria-label={`Reply to ${displayName}`}
                       placeholder={formFields.length > 0 ? 'Add a message…' : quickField ? 'Or type your own…' : 'Reply to session…'}
                       value={replyDraft}
-                      disabled={busyKey !== null}
+                      disabled={isBusy}
                       onChange={changeReply}
                       onSubmit={handleReplySubmit}
                       submitOn={submitOn}
                     />
-                    {formFields.length === 0 && <button
-                      type="button"
+                    {formFields.length === 0 && <WorkButton
+                      spot={spot}
+                      name="freeform-reply"
+                      icon={<Icon name="send" />}
                       className="noggin-notif-reply-send"
                       aria-label={`Send reply to ${displayName}`}
                       title="Send reply (Enter · Shift+Enter for a new line)"
-                      disabled={!replyDraft.trim() || !canSend}
+                      disabled={!replyDraft.trim() || !canReply || !onAction}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleReplySubmit();
                       }}
-                    >
-                      <Icon name={busyKey === 'freeform-reply' ? 'loading' : 'send'} className={busyKey === 'freeform-reply' ? 'codicon-modifier-spin' : undefined} />
-                    </button>}
+                    />}
                   </div>
                 )}
                 {isRefused && takesAnswer && <RefusedReplyNotice>{openChatButton}</RefusedReplyNotice>}

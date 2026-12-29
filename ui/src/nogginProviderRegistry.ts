@@ -11,6 +11,8 @@
 // The reader interface is intentionally narrow so consumers that
 // don't mutate stay decoupled from the wider mutable surface.
 
+import type { WorkOptions } from './work.js';
+
 /**
  * @public
  * One picker entry in a provider's `+` menu. `onSelect` is invoked
@@ -49,9 +51,9 @@ export interface NogginProviderPicker {
     validate?(value: string): string | null;
   };
   /** Fire the picker. `value` is present when `input` is set and the
-   *  user submitted the form; otherwise undefined. Sync or async;
-   *  the dialog closes optimistically when it resolves. */
-  onSelect(value?: string): void | Promise<void>;
+   *  user submitted the form; otherwise undefined. Throw to say it
+   *  failed. */
+  onSelect(value?: string, opts?: WorkOptions): void | Promise<void>;
 }
 
 /**

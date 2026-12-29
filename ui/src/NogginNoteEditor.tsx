@@ -8,6 +8,7 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightSpecialC
 import { markdown } from '@codemirror/lang-markdown';
 import { renderMarkdown } from './markdown';
 import { Icon } from './Icon';
+import { WorkButton } from './WorkIndicator';
 import { cn } from './cn';
 
 /**
@@ -22,6 +23,8 @@ export interface NogginNoteEditorClassNames {
   /** The footer row with hint + buttons. */
   actions?: string;
 }
+
+const NO_WORK = { spot: '' };
 
 export interface NogginNoteEditorProps {
   /** Initial markdown text. Defaults to empty. */
@@ -39,6 +42,8 @@ export interface NogginNoteEditorProps {
   submitLabel?: string;
   /** Codicon on the submit button. Default 'add'. */
   submitIcon?: string;
+  /** The spot and name of the work that submitting starts, for the submit button to show how it goes. */
+  submitWork?: { readonly spot: string; readonly name?: string };
   /** Let the user submit empty text (e.g. to clear what's saved). Default false. */
   allowEmpty?: boolean;
   /** Auto-focus the editor on mount. Default true. */
@@ -58,6 +63,7 @@ export function NogginNoteEditor({
   hideActions = false,
   submitLabel = 'Add note',
   submitIcon = 'add',
+  submitWork = NO_WORK,
   allowEmpty = false,
   autoFocus = true,
   showPreview = true,
@@ -190,9 +196,15 @@ export function NogginNoteEditor({
                 Cancel
               </button>
             )}
-            <button type="button" className="primary" onClick={submit} disabled={isEmpty && !allowEmpty}>
-              <Icon name={submitIcon} /> {submitLabel}
-            </button>
+            <WorkButton
+              {...submitWork}
+              className="primary"
+              onClick={submit}
+              disabled={isEmpty && !allowEmpty}
+              icon={<Icon name={submitIcon} />}
+            >
+              {' '}{submitLabel}
+            </WorkButton>
           </div>
         </div>
       )}

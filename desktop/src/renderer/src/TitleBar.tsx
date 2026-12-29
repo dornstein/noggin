@@ -23,15 +23,19 @@
 import {
   DropdownActionsMenu,
   Icon,
+  WorkButton,
   displayLocationLabel,
+  startWork,
   type NogginProviderTypeReader,
   type TreeContextMenuEntry,
+  type WorkOptions,
 } from '@noggin/ui';
 import { useEffect, useState } from 'react';
 
-import type { HelpBridge } from '../../preload/index';
 import type { DetailsLocation } from './appMenuEntries';
-import { useUpdaterState, type UpdaterStatus } from './updater';
+import type { UpdaterStatus } from './desktop-requests';
+import { getDesktopClient } from './rpc-client';
+import { useUpdaterStatus } from './updater';
 
 // True when running under `electron-vite dev`. Aligns with
 // `app.isPackaged === false` in the main process; used to swap the
@@ -39,16 +43,27 @@ import { useUpdaterState, type UpdaterStatus } from './updater';
 // why the updater state machine never transitions.
 const IS_DEV = import.meta.env.DEV;
 
-declare global {
-  interface Window {
-    help?: HelpBridge;
-  }
-}
-
 const REPO_URL = 'https://github.com/dornstein/noggin';
 const DOCS_URL = `${REPO_URL}#readme`;
 
 const MAX_RECENT_SUBMENU = 8;
+
+const MENU_SPOT = 'app-menu';
+const UPDATE_SPOT = 'app-update';
+
+type StartWork = (name: string, doing: string, run: (opts: WorkOptions) => Promise<void>) => void;
+
+const startOn = (spot: string): StartWork => (name, doing, run) => {
+  void startWork({ spot, name, doing }, (signal) => run({ signal }));
+};
+const fromMenu = startOn(MENU_SPOT);
+const fromUpdates = startOn(UPDATE_SPOT);
+
+const checkForUpdates = (start: StartWork) => start(
+  'check',
+  'Checking for updates',
+  (opts) => getDesktopClient().request('update.check', undefined, opts),
+);
 
 export interface TitleBarProps {
   /** Provider catalog; feeds icons on each URI in the Recent submenu. */
@@ -72,23 +87,17 @@ export interface TitleBarProps {
 }
 
 export function TitleBar(props: TitleBarProps) {
-  const updater = useUpdaterState();
+  const updaterStatus = useUpdaterStatus();
 
   return (
     <div className="titlebar" role="banner">
       <div className="titlebar-left">
-        <AppMenu updater={updater} {...props} />
+        <AppMenu {...props} />
         <span className="titlebar-title">noggin</span>
       </div>
 
       <div className="titlebar-right">
-        {IS_DEV ? <DevBadge /> : (
-          <UpdateIndicator
-            status={updater.status}
-            onCheck={updater.checkNow}
-            onRestart={updater.restartNow}
-          />
-        )}
+        {IS_DEV ? <DevBadge /> : <UpdateIndicator status={updaterStatus} />}
       </div>
     </div>
   );
@@ -96,12 +105,7 @@ export function TitleBar(props: TitleBarProps) {
 
 // ── Hamburger menu ───────────────────────────────────────────────────
 
-interface AppMenuProps extends TitleBarProps {
-  updater: ReturnType<typeof useUpdaterState>;
-}
-
 function AppMenu({
-  updater,
   providers,
   recents,
   onBrowseNoggins,
@@ -111,9 +115,10 @@ function AppMenu({
   onDetailsLocationChange,
   onShortcuts,
   onProviders,
-}: AppMenuProps) {
-  const openUrl = (url: string) => window.help?.openUrl(url);
-  const showAbout = () => window.help?.showAbout();
+}: TitleBarProps) {
+  const openUrl = (name: string, doing: string, url: string) => (
+    fromMenu(name, doing, (opts) => getDesktopClient().request('attachment.open', { target: url }, opts))
+  );
 
   const recentUris = recents.slice(0, MAX_RECENT_SUBMENU);
 
@@ -180,14 +185,14 @@ function AppMenu({
         label: 'Help',
         icon: 'question',
         entries: [
-          { kind: 'item', key: 'docs', label: 'Documentation', icon: 'book', onClick: () => { openUrl(DOCS_URL); } },
-          { kind: 'item', key: 'repo', label: 'GitHub Repository', icon: 'github', onClick: () => { openUrl(REPO_URL); } },
-          { kind: 'item', key: 'feedback', label: 'Send feedback\u2026', icon: 'feedback', onClick: () => window.help?.sendFeedback() },
+          { kind: 'item', key: 'docs', label: 'Documentation', icon: 'book', onClick: () => openUrl('docs', 'Opening the documentation', DOCS_URL) },
+          { kind: 'item', key: 'repo', label: 'GitHub Repository', icon: 'github', onClick: () => openUrl('repo', 'Opening GitHub', REPO_URL) },
+          { kind: 'item', key: 'feedback', label: 'Send feedback\u2026', icon: 'feedback', onClick: () => fromMenu('feedback', 'Opening feedback', (opts) => getDesktopClient().request('feedback.send', undefined, opts)) },
         ],
       },
       { kind: 'separator', key: 'sep-app' },
-      { kind: 'item', key: 'check-updates', label: 'Check for Updates\u2026', icon: 'cloud-download', onClick: updater.checkNow },
-      { kind: 'item', key: 'about', label: 'About noggin', icon: 'info', onClick: showAbout },
+      { kind: 'item', key: 'check-updates', label: 'Check for Updates\u2026', icon: 'cloud-download', onClick: () => checkForUpdates(fromMenu) },
+      { kind: 'item', key: 'about', label: 'About noggin', icon: 'info', onClick: () => fromMenu('about', 'Opening About', (opts) => getDesktopClient().request('about.show', undefined, opts)) },
     );
     return entries;
   };
@@ -198,14 +203,13 @@ function AppMenu({
       align="start"
       className="titlebar-menu"
       trigger={(
-        <button
-          type="button"
+        <WorkButton
+          spot={MENU_SPOT}
+          icon={<Icon name="menu" />}
           className="titlebar-icon-btn"
           title="Menu"
           aria-label="Menu"
-        >
-          <Icon name="menu" />
-        </button>
+        />
       )}
     />
   );
@@ -231,13 +235,7 @@ function DevBadge() {
 
 // ── Update indicator ─────────────────────────────────────────────────
 
-interface IndicatorProps {
-  status: UpdaterStatus;
-  onCheck: () => void;
-  onRestart: () => void;
-}
-
-function UpdateIndicator({ status, onCheck, onRestart }: IndicatorProps) {
+function UpdateIndicator({ status }: { status: UpdaterStatus }) {
   // Show a transient "Up to date" chip for a few seconds after an
   // explicit check comes back clean, then fade back to the passive
   // check button. Avoids the pill living permanently in the strip.
@@ -251,14 +249,8 @@ function UpdateIndicator({ status, onCheck, onRestart }: IndicatorProps) {
 
   switch (status.kind) {
     case 'idle':
-      return <PassiveCheckButton onClick={onCheck} />;
     case 'checking':
-      return (
-        <StatusPill tone="neutral" title="Checking for updates…">
-          <Icon name="sync" className="titlebar-spin" />
-          <span>Checking…</span>
-        </StatusPill>
-      );
+      return <CheckButton />;
     case 'up-to-date':
       return showUpToDate ? (
         <StatusPill tone="success" title={`noggin ${status.currentVersion} is the latest version`}>
@@ -266,7 +258,7 @@ function UpdateIndicator({ status, onCheck, onRestart }: IndicatorProps) {
           <span>Up to date</span>
         </StatusPill>
       ) : (
-        <PassiveCheckButton onClick={onCheck} />
+        <CheckButton />
       );
     case 'available':
       return (
@@ -301,49 +293,50 @@ function UpdateIndicator({ status, onCheck, onRestart }: IndicatorProps) {
     }
     case 'downloaded':
       return (
-        <button
-          type="button"
+        <WorkButton
+          spot={UPDATE_SPOT}
+          icon={<Icon name="debug-restart" />}
           className="titlebar-pill titlebar-pill--accent titlebar-pill--action"
-          onClick={onRestart}
+          onClick={() => fromUpdates('restart', 'Restarting to install', (opts) => (
+            getDesktopClient().request('update.install', undefined, opts)
+          ))}
           title={`noggin ${status.version} is ready — click to restart and install`}
         >
-          <Icon name="debug-restart" />
           <span>Restart to install</span>
-        </button>
+        </WorkButton>
       );
     case 'error':
       return (
-        <button
-          type="button"
+        <WorkButton
+          spot={UPDATE_SPOT}
+          icon={<Icon name="warning" />}
           className="titlebar-pill titlebar-pill--danger titlebar-pill--action"
-          onClick={onCheck}
+          onClick={() => checkForUpdates(fromUpdates)}
           title={`Update check failed: ${status.message}\nClick to retry.`}
         >
-          <Icon name="warning" />
           <span>Update failed</span>
-        </button>
+        </WorkButton>
       );
   }
 }
 
 // ── Small building blocks ─────────────────────────────────────────────
 
-function PassiveCheckButton({ onClick }: { onClick: () => void }) {
+function CheckButton() {
   return (
-    <button
-      type="button"
+    <WorkButton
+      spot={UPDATE_SPOT}
+      icon={<Icon name="cloud-download" />}
       className="titlebar-icon-btn"
-      onClick={onClick}
+      onClick={() => checkForUpdates(fromUpdates)}
       title="Check for updates"
       aria-label="Check for updates"
-    >
-      <Icon name="cloud-download" />
-    </button>
+    />
   );
 }
 
 interface PillProps {
-  tone: 'neutral' | 'accent' | 'success' | 'danger';
+  tone: 'accent' | 'success';
   title?: string;
   children: React.ReactNode;
 }

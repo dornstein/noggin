@@ -5,7 +5,7 @@
 // `fileProvider` symbol is exposed for callers that want to register
 // or unregister it programmatically.
 
-import type { Noggin, NogginProvider, NogginStore } from '../noggin-api.mjs';
+import type { CancelOptions, Noggin, NogginProvider, NogginStore } from '../noggin-api.mjs';
 
 /**
  * @public
@@ -29,7 +29,7 @@ export function openFileNoggin(
 ): Promise<NogginStore>;
 
 /** @public Options for {@link createFileNoggin}. */
-export interface CreateFileNogginOptions {
+export interface CreateFileNogginOptions extends CancelOptions {
   /** Title for the new noggin. Overrides the one from `from`. */
   title?: string;
   /** Copy everything in this noggin, whatever its provider. */

@@ -127,15 +127,15 @@ not started, and `setPaused` pauses or resumes it, keeping its status.
 ```tsx
 import { createNogginActions } from '@noggin/ui';
 
-const actions = createNogginActions(noggin, {
-  // Optional middleware: wraps every dispatch. Hosts use it for
-  // toasts on error, busy indicators, etc.
-  middleware: async (fn) => {
-    try { return await fn(); }
-    catch (err) { showToast(uiErrorMessage(err)); throw err; }
-  },
-});
+const actions = createNogginActions(noggin);
 ```
+
+A slow or failed edit shows on the item, in place of its state symbol,
+in every view: see [Waiting and failing](#waiting-and-failing). So an
+action's promise resolves once the edit is saved, perhaps after the
+user picks **Try again**. It never rejects, and never settles if the
+user cancels the edit or dismisses its error, so don't wait on one to
+clear a busy flag.
 
 Hosts that need pre-flight confirmation (e.g. "confirm before
 delete") decorate the returned object:
@@ -162,6 +162,55 @@ read for current sibling state. It also carries
 `copiedReference` (`get()` / `set(key)`), the item last picked with
 **Copy reference**; the tree and details menus share it, so decorators
 must keep it (spreading `base` does).
+
+## Waiting and failing
+
+Anything the user starts that can take time or fail shows its progress
+and its error in one spot: the button they clicked, the button a menu
+opened from, or the item. While it waits, a ring takes the icon's
+place, and clicking it offers **Cancel**. If it fails, an error icon
+does, and clicking it gives the reason, **Try again**, and **Dismiss**.
+
+The components do this for their own work. Handlers you pass that do
+slow work get `{ signal }` as their last argument, return a promise,
+and throw to fail:
+
+```tsx
+<NogginDetails
+  item={item}
+  actions={actions}
+  onOpenAttachment={(attachment, { signal }) => openInMyApp(attachment.target, { signal })}
+/>
+```
+
+For your own buttons, name a spot, start the work on it, and draw it
+with `WorkButton`, which takes the usual button props:
+
+```tsx
+import { WorkButton, startWork } from '@noggin/ui';
+
+<WorkButton
+  spot="export"
+  icon={<ExportIcon />}
+  onClick={() => void startWork(
+    { spot: 'export', doing: 'Exporting' },
+    (signal) => exportNoggin({ signal }),
+  )}
+>
+  Export
+</WorkButton>
+```
+
+`doing` starts the button's tooltip and the popup's title
+("Exporting…", "Exporting failed"). If canceling can come too late to
+stop another app, wrap your UI in `<MayFinishProvider who="…">` and the
+popup says so.
+
+For something your app keeps up to date by itself, call
+`setBackgroundWait({ from, what, waitingMs, ageMs })` while it's waiting
+on an answer, and `setBackgroundWait(null)` once it has one. The title
+row shows turning arrows once that's slow, then a warning that says
+what may be out of date.
 
 ## `NogginTree`
 

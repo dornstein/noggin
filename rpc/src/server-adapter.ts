@@ -1,14 +1,14 @@
 // createNogginRpcServer — Phase 2 server adapter.
 //
-// Wires every `RpcProtocol` method to in-process engine + provider +
-// `HostServices` calls. One call to `createNogginRpcServer({...})`
-// gives you a full noggin-rpc server endpoint over any `Transport`.
+// Wires every `RpcProtocol` method to in-process engine + provider
+// calls. One call to `createNogginRpcServer({...})` gives you a full
+// noggin-rpc server endpoint over any `Transport`.
 //
 // Architecture:
 //   transport ──┐
 //               ├─ RpcServer  ───  this adapter  ───┬─ Noggin (per session)
 //   client ─────┘                                   ├─ providers registry
-//                                                   └─ HostServices
+//                                                   └─ the app's own requests
 //
 // Per-connection state lives in a `SessionManager`:
 //   sessionId  →  { noggin, subscriptions: Map<subId, dispose> }
@@ -17,20 +17,16 @@
 // every active subscription. Idempotent dispose.
 
 import type {
+  CancelOptions,
   NogginStore,
   NogginProviderRegistry,
   NogginDocument,
   ChangeEvent,
   HistoryEntry,
-  InstructionsResult,
-  SetSkillResult,
-  DeleteSkillResult,
-  TitleResult,
   NogginError,
-  ArchiveCollaboratorResult,
-  SetCollaboratorAppearanceResult,
 } from '@noggin/engine';
 import {
+  createQueue,
   isLink,
   openNoggin as engineOpenNoggin,
   verbs as engineVerbs,
@@ -66,23 +62,8 @@ import type {
   SettingsValuesRequest,
   SettingsValuesResponse,
   SubscriptionId,
-  VerbAddRequest,
   VerbCopyRequest,
-  VerbDeleteRequest,
-  VerbRestoreRequest,
-  VerbDoneRequest,
-  VerbEditRequest,
-  VerbLinkRequest,
-  VerbMoveRequest,
-  VerbNoteRequest,
   VerbRequest,
-  VerbSetTitleRequest,
-  VerbSetInstructionsRequest,
-  VerbSetSkillRequest,
-  VerbDeleteSkillRequest,
-  VerbArchiveCollaboratorRequest,
-  VerbSetCollaboratorAppearanceRequest,
-  VerbViewResponse,
 } from './protocol.ts';
 import {
   reconcileStaleItemNotifications,
@@ -92,8 +73,9 @@ import {
   type SettingsStore,
 } from '@noggin/settings';
 
-import type { HostServices } from './host-services.ts';
-import { RpcServer, type RpcServerOptions } from './server.ts';
+import type { AppRequestHandlers, AppRequestTypes, AppUpdateTypes } from './app-channel.ts';
+import { APP_PREFIX } from './app-channel.ts';
+import { RpcServer, type RpcHandler, type RpcRequestContext, type RpcServerOptions } from './server.ts';
 import { NogginRpcError } from './errors.ts';
 import type { Transport } from './transport.ts';
 
@@ -103,15 +85,16 @@ import type { Transport } from './transport.ts';
  * surface is just `{ scheme, open(location, opts) }` — enough to back
  * `noggin.open`. The richer methods `create` / `pickToOpen` /
  * `listInstances` / `describe` are UX flows the host wires per
- * provider; pass them here at server-construction time.
+ * provider; pass them here at server-construction time. The two that
+ * wait for the user stop when their request's signal is aborted.
  */
 export interface ProviderFlows {
   /** Drive the provider's "Save As…" flow. Resolves to the canonical
    *  location of the newly-created noggin, or null on cancel. */
-  create?: (scheme: string, hints?: Record<string, unknown>) => Promise<string | null>;
+  create?: (scheme: string, hints?: Record<string, unknown>, context?: RpcRequestContext) => Promise<string | null>;
   /** Drive the provider's "Open…" flow. Resolves to a canonical
    *  location, or null on cancel. */
-  pickToOpen?: (scheme: string, hints?: Record<string, unknown>) => Promise<string | null>;
+  pickToOpen?: (scheme: string, hints?: Record<string, unknown>, context?: RpcRequestContext) => Promise<string | null>;
   /** Discoverable instances (recents, catalog, …) keyed by scheme. */
   listInstances?: (scheme: string) => Promise<Array<{ location: string; label?: string; modifiedAt?: string }>>;
   /** Friendly display info per scheme. */
@@ -119,7 +102,7 @@ export interface ProviderFlows {
 }
 
 /** @public Options for {@link createNogginRpcServer}. */
-export interface CreateNogginRpcServerOptions {
+export interface CreateNogginRpcServerOptions<Requests extends AppRequestTypes<Requests> = {}> {
   /** The wire-level transport. The adapter constructs the `RpcServer`
    *  internally; callers don't need to touch it directly. */
   transport: Transport;
@@ -130,9 +113,6 @@ export interface CreateNogginRpcServerOptions {
    *  describe). Without these the corresponding `provider.*` RPC
    *  methods reject with `code: 'not-implemented'`. */
   providerFlows?: ProviderFlows;
-  /** `HostServices` implementation. Without it `host.*` RPC methods
-   *  reject with `code: 'not-implemented'`. */
-  hostServices?: HostServices;
   /** Machine-wide settings store (usually `openFileSettingsStore()` from
    *  `@noggin/settings/file`). Without it `settings.*` RPC methods reject
    *  with `code: 'not-implemented'`. The caller owns its lifetime. */
@@ -140,6 +120,10 @@ export interface CreateNogginRpcServerOptions {
   /** Optional notification store used to auto-clear stale item-linked
    *  notifications when items are closed, archived, or deleted. */
   notifications?: Pick<NotificationStore, 'list' | 'dismiss'>;
+  /** Answers to the app's own requests: everything its UI can ask its
+   *  backend for that isn't about noggins or settings. The UI makes them
+   *  with {@link createAppClient}. */
+  requests?: AppRequestHandlers<Requests>;
   /** Forwarded to the underlying `RpcServer`. */
   serverOptions?: RpcServerOptions;
 }
@@ -150,9 +134,12 @@ export interface CreateNogginRpcServerOptions {
  * `dispose()` so callers can tear down the server when the transport
  * goes away.
  */
-export interface NogginRpcServer {
+export interface NogginRpcServer<Updates extends AppUpdateTypes<Updates> = {}> {
   /** True until `dispose()` or the transport disconnects. */
   readonly connected: boolean;
+  /** Tell the app's UI about something it didn't ask for. Does nothing
+   *  once disconnected. */
+  sendUpdate<Name extends keyof Updates & string>(name: Name, data: Updates[Name]): void;
   /** Tear down every open session, every subscription, and the
    *  underlying RpcServer / transport. Idempotent. */
   dispose(): Promise<void>;
@@ -165,7 +152,7 @@ interface SessionEntry {
   /** Session-lifetime subscription reconciling stale item notifications. */
   readonly notificationSub?: { dispose: () => void };
   /** Serializes verb calls on this session so `activeClientOpId` correlates accurately. */
-  verbQueue: Promise<unknown>;
+  verbQueue: ReturnType<typeof createQueue>;
   /** Correlation id of the verb currently executing on this session, if any. */
   activeClientOpId?: number;
 }
@@ -183,13 +170,16 @@ interface SessionEntry {
  * import { createNogginRpcServer } from '@noggin/rpc';
  *
  * const { a, b } = createMemoryTransportPair();
- * createNogginRpcServer({ transport: a, hostServices });
+ * createNogginRpcServer({ transport: a });
  * // Client side: `b` is now an RpcClient-compatible transport speaking
  * // the noggin-rpc protocol.
  * ```
  */
-export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): NogginRpcServer {
-  const { transport, providerRegistry, providerFlows, hostServices, settings, notifications, serverOptions } = opts;
+export function createNogginRpcServer<
+  Requests extends AppRequestTypes<Requests> = {},
+  Updates extends AppUpdateTypes<Updates> = {},
+>(opts: CreateNogginRpcServerOptions<Requests>): NogginRpcServer<Updates> {
+  const { transport, providerRegistry, providerFlows, settings, notifications, requests, serverOptions } = opts;
 
   const registry = providerRegistry ?? defaultProviderRegistry;
 
@@ -244,7 +234,7 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     const notificationSub = notifications
       ? noggin.onDidChange((changes: ChangeEvent) => reconcileNotificationsFor(noggin, changes))
       : undefined;
-    sessions.set(sessionId, { noggin, subscriptions: new Map(), notificationSub, verbQueue: Promise.resolve() });
+    sessions.set(sessionId, { noggin, subscriptions: new Map(), notificationSub, verbQueue: createQueue() });
     reconcileNotificationsFor(noggin);
     return {
       sessionId,
@@ -329,96 +319,29 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
   });
 
   // ── verb.* ────────────────────────────────────────────────────────
-  // Generic verb table. All single-noggin verbs share the same
-  // request shape and return a CurrentTreeView (except delete).
-  const singleNogginVerbs = ['add', 'move', 'done', 'edit', 'note', 'link'] as const;
-  type VerbName = (typeof singleNogginVerbs)[number];
-  type AnyVerbRequest =
-    | VerbAddRequest | VerbMoveRequest | VerbDoneRequest
-    | VerbEditRequest | VerbNoteRequest | VerbLinkRequest;
-  function runSessionVerb<R>(entry: SessionEntry, clientOpId: number | undefined, fn: () => Promise<R>): Promise<R> {
-    const run = entry.verbQueue.then(async () => {
-      entry.activeClientOpId = clientOpId;
-      try {
-        return await fn();
-      } finally {
-        entry.activeClientOpId = undefined;
-      }
-    });
-    entry.verbQueue = run.catch(() => {});
-    return run;
-  }
-
-  for (const v of singleNogginVerbs) {
-    server.on<AnyVerbRequest, VerbViewResponse>(`verb.${v}`, async ({ sessionId, opts, clientOpId }: VerbRequest<unknown>) => {
+  // Every verb that changes one noggin has the same request shape.
+  // `show` isn't here: clients answer it from their own copy.
+  for (const verb of Object.keys(engineVerbs) as Array<keyof typeof engineVerbs>) {
+    if (verb === 'show' || verb === 'copy') continue;
+    const run = engineVerbs[verb] as (noggin: NogginStore, opts: unknown, ctx: CancelOptions) => Promise<unknown>;
+    server.on<VerbRequest<unknown>>(`verb.${verb}`, ({ sessionId, opts, clientOpId }, { signal }) => {
       const entry = requireSession(sessions, sessionId);
-      // Engine signatures vary slightly (some take optional opts, some
-      // don't); cast through 'unknown' because the protocol type already
-      // pinned the shape.
-      const verb = engineVerbs[v as VerbName] as unknown as
-        (n: NogginStore, o: unknown) => Promise<VerbViewResponse>;
-      return runSessionVerb(entry, clientOpId, () => verb(entry.noggin, opts));
+      return entry.verbQueue.run(async () => {
+        entry.activeClientOpId = clientOpId;
+        try {
+          return await run(entry.noggin, opts, { signal });
+        } finally {
+          entry.activeClientOpId = undefined;
+        }
+      }, signal);
     });
   }
 
-  server.on<VerbDeleteRequest>('verb.delete', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.delete(entry.noggin, opts));
-  });
-
-  server.on<VerbRestoreRequest>('verb.restore', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.restore(entry.noggin, opts));
-  });
-
-  server.on<VerbSetTitleRequest, TitleResult>('verb.setTitle', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.setTitle(entry.noggin, opts));
-  });
-
-  server.on<VerbSetInstructionsRequest, InstructionsResult>('verb.setInstructions', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.setInstructions(entry.noggin, opts));
-  });
-
-  server.on<VerbSetSkillRequest, SetSkillResult>('verb.setSkill', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.setSkill(entry.noggin, opts));
-  });
-
-  server.on<VerbDeleteSkillRequest, DeleteSkillResult>('verb.deleteSkill', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.deleteSkill(entry.noggin, opts));
-  });
-
-  server.on<VerbArchiveCollaboratorRequest, ArchiveCollaboratorResult>('verb.archiveCollaborator', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.archiveCollaborator(entry.noggin, opts));
-  });
-
-  server.on<VerbSetCollaboratorAppearanceRequest, SetCollaboratorAppearanceResult>('verb.setCollaboratorAppearance', async ({ sessionId, opts, clientOpId }) => {
-    const entry = requireSession(sessions, sessionId);
-    return runSessionVerb(entry, clientOpId, () => engineVerbs.setCollaboratorAppearance(entry.noggin, opts));
-  });
-
-  server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }) => {
+  server.on<VerbCopyRequest>('verb.copy', async ({ sourceSessionId, destSessionId, opts }, { signal }) => {
     const source = requireSession(sessions, sourceSessionId);
     const dest = requireSession(sessions, destSessionId);
-    return engineVerbs.copy(source.noggin, dest.noggin, opts);
+    return engineVerbs.copy(source.noggin, dest.noggin, opts, { signal });
   });
-
-  // ── host.* ────────────────────────────────────────────────────────
-  for (const m of [
-    'pickFile', 'pickNewFile', 'showInputBox', 'showQuickPick',
-    'showConfirm', 'showError', 'openExternal',
-  ] as const) {
-    server.on(`host.${m}`, async (params) => {
-      if (!hostServices) throw notImplemented(`host.${m}`);
-      // The host method names are 1:1 with the protocol method tails.
-      const fn = (hostServices as unknown as Record<string, (p: unknown) => Promise<unknown>>)[m];
-      return fn.call(hostServices, params);
-    });
-  }
 
   // ── provider.* ────────────────────────────────────────────────────
   server.on<unknown, ProviderListResponse>('provider.list', () => {
@@ -435,15 +358,15 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return { scheme, ...extra };
   });
 
-  server.on<ProviderCreateRequest, ProviderCreateResponse>('provider.create', async ({ scheme, hints }) => {
+  server.on<ProviderCreateRequest, ProviderCreateResponse>('provider.create', async ({ scheme, hints }, context) => {
     if (!providerFlows?.create) throw notImplemented('provider.create');
-    const location = await providerFlows.create(scheme, hints);
+    const location = await providerFlows.create(scheme, hints, context);
     return { location };
   });
 
-  server.on<ProviderOpenRequest, ProviderOpenResponse>('provider.open', async ({ scheme, hints }) => {
+  server.on<ProviderOpenRequest, ProviderOpenResponse>('provider.open', async ({ scheme, hints }, context) => {
     if (!providerFlows?.pickToOpen) throw notImplemented('provider.open');
-    const location = await providerFlows.pickToOpen(scheme, hints);
+    const location = await providerFlows.pickToOpen(scheme, hints, context);
     return { location };
   });
 
@@ -459,9 +382,9 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     return { values: settingsSnapshot(settings, noggin) };
   });
 
-  server.on<SettingsSetRequest, SettingsSetResponse>('settings.set', async ({ id, value, noggin }) => {
+  server.on<SettingsSetRequest, SettingsSetResponse>('settings.set', async ({ id, value, noggin }, { signal }) => {
     if (!settings) throw notImplemented('settings.set');
-    await settings.set(id as SettingId, value as never, noggin);
+    await settings.set(id as SettingId, value as never, noggin, { signal });
     return { id };
   });
 
@@ -469,6 +392,11 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
     if (!server.connected) return;
     try { server.notify('settings.changed', change); } catch { /* swallow */ }
   });
+
+  // ── app.* ─────────────────────────────────────────────────────────
+  for (const [name, handler] of Object.entries(requests ?? {})) {
+    server.on(APP_PREFIX + name, handler as RpcHandler);
+  }
 
   // ── Teardown ──────────────────────────────────────────────────────
   const disconnectSub = server.onDisconnect(async () => {
@@ -493,6 +421,10 @@ export function createNogginRpcServer(opts: CreateNogginRpcServerOptions): Noggi
 
   return {
     get connected() { return !disposed && server.connected; },
+    sendUpdate(name, data) {
+      if (!server.connected) return;
+      try { server.notify(APP_PREFIX + name, data); } catch { /* server is dying */ }
+    },
     dispose,
   };
 }
@@ -574,6 +506,6 @@ function notFound(kind: 'session' | 'subscription', id: string): NogginRpcError 
 function notImplemented(method: string): NogginRpcError {
   return new NogginRpcError(
     'not-implemented',
-    `${method} is not implemented by this server (no providerFlows, hostServices, or settings supplied)`,
+    `${method} is not implemented by this server (no providerFlows or settings supplied)`,
   );
 }

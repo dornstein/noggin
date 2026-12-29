@@ -10,6 +10,9 @@
 //                                    YAML file at the chosen path
 //   - describe(scheme)           → static labels per scheme
 //
+// Electron can't close an open or save dialog from code, so a request
+// canceled while one is up stops once the user closes it.
+//
 // `listInstances` isn't wired here — desktop's "recents" list lives
 // in the renderer (`recents.ts` in localStorage), and Phase 4 keeps
 // that arrangement. A future phase can move recents into a
@@ -45,7 +48,7 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
       return DESCRIPTIONS[scheme] ?? {};
     },
 
-    async pickToOpen(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
+    async pickToOpen(scheme, hints, context): Promise<string | null> {
       if (scheme !== 'file://') return null;
       const defaultPath = typeof hints?.defaultPath === 'string' && hints.defaultPath
         ? hints.defaultPath
@@ -59,19 +62,20 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
           { name: 'All files', extensions: ['*'] },
         ],
       });
+      context?.signal.throwIfAborted();
       if (result.canceled || result.filePaths.length === 0) return null;
       // Return a canonical `file://` location, not the raw OS path: the
       // engine's `noggin.open` resolves providers by URL scheme.
       return pathToFileURL(result.filePaths[0]).href;
     },
 
-    async create(scheme: string, hints?: Record<string, unknown>): Promise<string | null> {
+    async create(scheme, hints, context): Promise<string | null> {
       if (scheme !== 'file://') return null;
       const title = (typeof hints?.title === 'string' && hints.title.trim()) || undefined;
 
       // Recreate a missing file in place without showing a save dialog.
       if (typeof hints?.exactUri === 'string' && /^file:\/\//i.test(hints.exactUri)) {
-        return createFileNoggin(fileURLToPath(hints.exactUri), { title });
+        return createFileNoggin(fileURLToPath(hints.exactUri), { title, signal: context?.signal });
       }
 
       const defaultFilename = typeof hints?.defaultFilename === 'string' && hints.defaultFilename
@@ -89,17 +93,18 @@ export function createElectronProviderFlows(window: BrowserWindow): ProviderFlow
         defaultPath,
         filters: [{ name: 'Noggin (YAML)', extensions: ['yaml'] }],
       });
+      context?.signal.throwIfAborted();
       if (result.canceled || !result.filePath) return null;
 
       if (copyFromUri) {
         const src = await openNoggin(copyFromUri, { watch: false });
         try {
-          return await createFileNoggin(result.filePath, { from: src, replace: true });
+          return await createFileNoggin(result.filePath, { from: src, replace: true, signal: context?.signal });
         } finally {
           await src.dispose();
         }
       }
-      return createFileNoggin(result.filePath, { title });
+      return createFileNoggin(result.filePath, { title, signal: context?.signal });
     },
   };
 }

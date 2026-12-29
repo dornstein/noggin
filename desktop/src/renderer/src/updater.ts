@@ -1,50 +1,28 @@
-// Renderer-side subscription to the main-process electron-updater
-// state machine. Preload exposes `window.updater`; this hook drives
-// the title-bar update indicator (see TitleBar.tsx).
+// The state of app updates, for the title bar (see TitleBar.tsx). Main
+// checks, downloads and installs them.
 
 import { useEffect, useState } from 'react';
 
-import type { UpdaterBridge } from '../../preload/index';
-import type { UpdaterStatus } from '@shared/updater';
+import type { UpdaterStatus } from './desktop-requests';
+import { getDesktopClient } from './rpc-client';
 
-declare global {
-  interface Window {
-    updater?: UpdaterBridge;
-  }
-}
-
-export type { UpdaterStatus } from '@shared/updater';
-
-export interface UpdaterState {
-  status: UpdaterStatus;
-  checkNow: () => void;
-  restartNow: () => void;
-}
-
-const NOOP: UpdaterState = {
-  status: { kind: 'idle' },
-  checkNow: () => { /* no bridge in this host */ },
-  restartNow: () => { /* no bridge in this host */ },
-};
-
-export function useUpdaterState(): UpdaterState {
+export function useUpdaterStatus(): UpdaterStatus {
   const [status, setStatus] = useState<UpdaterStatus>({ kind: 'idle' });
 
   useEffect(() => {
-    const u = window.updater;
-    if (!u) return;
-    let cancelled = false;
-    u.getStatus().then((s) => { if (!cancelled) setStatus(s); }).catch(() => {});
-    const unsub = u.onStatus(setStatus);
-    return () => { cancelled = true; unsub(); };
+    // Without main (?mock in a plain browser) there are no updates.
+    if (!window.nogginRpcIpc) return;
+    const desktop = getDesktopClient();
+    let current = true;
+    const updates = desktop.onUpdate('update', (next) => {
+      current = false;
+      setStatus(next);
+    });
+    desktop.request('update.status', undefined)
+      .then((s) => { if (current) setStatus(s); })
+      .catch(() => { /* the next update says where things are */ });
+    return () => { current = false; updates.dispose(); };
   }, []);
 
-  const u = window.updater;
-  if (!u) return NOOP;
-
-  return {
-    status,
-    checkNow: () => u.checkNow(),
-    restartNow: () => u.restartNow(),
-  };
+  return status;
 }

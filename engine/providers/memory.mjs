@@ -124,7 +124,7 @@ class MemoryNoggin {
    * Execute an atomic read-plan-apply transaction. Serialized through
    * the tail-promise so concurrent callers never interleave.
    */
-  transact(plan) {
+  transact(plan, { signal } = {}) {
     if (this._disposed) {
       return Promise.reject(new NogginError('memory: noggin disposed', { code: 'disposed', exitCode: 2 }));
     }
@@ -132,6 +132,7 @@ class MemoryNoggin {
       return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
     }
     const run = async () => {
+      signal?.throwIfAborted();
       const done = runTransactionPlan(this._doc, plan);
       this._doc = done.after;
       if (done.changes.length > 0) this._fireChange(done.changes);

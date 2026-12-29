@@ -40,7 +40,7 @@ function asUser(noggin: PlaygroundNoggin): PlaygroundNoggin {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (typeof prop === 'string' && USER_VERBS.has(prop) && typeof value === 'function') {
-        return (opts: object) => value.call(target, { by: 'user', ...opts });
+        return (opts: object, ...rest: unknown[]) => value.call(target, { by: 'user', ...opts }, ...rest);
       }
       return value;
     },
@@ -69,16 +69,7 @@ function PlaygroundTreeApp({ noggin }: { noggin: PlaygroundNoggin }) {
     [noggin, nodes, selectedId],
   );
 
-  const actions = useMemo(() => createNogginActions(asUser(noggin), {
-    middleware: async (fn) => {
-      try { return await fn(); }
-      catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('[playground] action failed', err);
-        throw err;
-      }
-    },
-  }), [noggin]);
+  const actions = useMemo(() => createNogginActions(asUser(noggin)), [noggin]);
 
   const onSelect = useCallback((id: string) => {
     setSelectedId(id);

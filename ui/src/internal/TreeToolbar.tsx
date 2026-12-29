@@ -7,6 +7,7 @@ import * as Toolbar from '@radix-ui/react-toolbar';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
+import { BackgroundIndicator } from '../WorkIndicator';
 import { cn } from '../cn';
 import {
   NogginCollaborators,
@@ -1674,7 +1675,10 @@ export function TreeToolbar({
           </div>
           <div className="noggin-studio-center">
             <header className="noggin-view-header" data-view={activeView.value}>
-              <span ref={viewTitleRef} className="noggin-view-header-name">{activeView.label}</span>
+              <div className="noggin-view-header-row">
+                <span ref={viewTitleRef} className="noggin-view-header-name">{activeView.label}</span>
+                <BackgroundIndicator />
+              </div>
               <p className="noggin-view-header-desc">{activeView.description}</p>
             </header>
             {searchOpen && (

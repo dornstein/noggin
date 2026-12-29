@@ -15,16 +15,11 @@ function isNestedChatLink(link) {
   return typeof link === 'string' && /[?&]chat=[^&#]+/i.test(link);
 }
 
-function assertToolSuccess(result, fallbackMessage) {
-  if (typeof result !== 'string' && result?.resultType && result.resultType !== 'success') {
-    throw new Error(String(result.error || result.textResultForLlm || fallbackMessage));
-  }
-}
-
 /**
  * @param {object} deps
  * @param {() => import('../settings/src/notifications.ts').NotificationStore} deps.getStore
- * @param {() => Promise<object>} deps.getSession  The SDK session: `send`, and `rpc.tools.execute` for the Host's tools.
+ * @param {Pick<ReturnType<typeof import('./copilot-bridge/bridge.mjs').createCopilotBridge>, 'send'>} deps.copilot
+ * @param {Pick<ReturnType<typeof import('./vscode-bridge/bridge.mjs').createVsCodeBridge>, 'sendMessage'>} deps.vscode
  * @param {() => { collaboratorId?: string | null, sessionLink?: string }} deps.getSelf  This chat.
  * @param {(uri: string) => Promise<import('../engine/noggin-api.mjs').Noggin>} deps.openNoggin
  * @param {(collaboratorId: string) => string | null} [deps.findChatLink]
@@ -35,7 +30,8 @@ function assertToolSuccess(result, fallbackMessage) {
  */
 export function createNotificationActions({
   getStore,
-  getSession,
+  copilot,
+  vscode,
   getSelf,
   openNoggin,
   archiveChat,
@@ -56,7 +52,7 @@ export function createNotificationActions({
     }
   }
 
-  async function act({ id, seq, action, replyText, answer: rawAnswer, answering, allowRecentlyDismissed = false }) {
+  async function act({ id, seq, action, replyText, answer: rawAnswer, answering, allowRecentlyDismissed = false }, { signal } = {}) {
     const store = getStore();
     let notification = store.get(id);
     if (notification) {
@@ -65,9 +61,7 @@ export function createNotificationActions({
       notification = recent.get(id) ?? null;
     }
     if (!notification) {
-      const err = new Error(`Unknown notification '${id}'`);
-      err.status = 404;
-      throw err;
+      throw new Error(`Unknown notification '${id}'`);
     }
 
     const expectedSeq = typeof seq === 'number' && Number.isInteger(seq) && seq >= 0 ? seq : notification.seq;
@@ -94,7 +88,6 @@ export function createNotificationActions({
       }
     };
 
-    const s = await getSession();
     const self = getSelf();
     const targetLink = notification.sessionLink ?? findChatLink(notification.collaboratorId);
     const isSelfSession = Boolean(
@@ -105,21 +98,15 @@ export function createNotificationActions({
     if (action === 'reply') {
       const text = answer ? answerMessageText(answer) : '';
       if (!text) {
-        const err = new Error('replyText or answer is required for reply action');
-        err.status = 400;
-        throw err;
+        throw new Error('replyText or answer is required for reply action');
       }
-      const canReachPeer = targetLink && typeof s?.rpc?.tools?.execute === 'function';
-      if (!isSelfSession && !canReachPeer) {
-        const err = new Error('Could not reach the originating session to deliver this reply.');
-        err.status = 409;
-        throw err;
+      if (!isSelfSession && !targetLink) {
+        throw new Error('Could not reach the originating session to deliver this reply.');
       }
       // TEMPORARY (vscode#351856): see refused-replies.mjs. The card says this already,
       // unless the other chat was tied to an account just now.
       if (!isSelfSession && isReplyRefused(targetLink)) {
         const err = new Error('A bug in VS Code keeps this answer from getting there. Answer in the chat that asked.');
-        err.status = 409;
         err.code = 'reply-refused';
         throw err;
       }
@@ -144,13 +131,9 @@ export function createNotificationActions({
       sending.add(running.id);
       try {
         if (isSelfSession) {
-          await s.send({ prompt: message, displayPrompt: message });
+          await copilot.send({ prompt: message, displayPrompt: message }, { signal });
         } else {
-          const res = await s.rpc.tools.execute({
-            name: 'send_message',
-            arguments: { session: targetLink, message, delivery: 'queue' },
-          });
-          assertToolSuccess(res, 'Could not deliver reply to the originating session.');
+          await vscode.sendMessage(targetLink, message, { signal });
         }
       } catch (error) {
         // The connection can break after the message got through.
@@ -164,25 +147,12 @@ export function createNotificationActions({
     }
 
     const closeTargetItem = async () => {
-      if (!notification.itemKey) return false;
+      if (!notification.itemKey) return;
       const noggin = await openNoggin(notification.nogginUri);
       if (!noggin || noggin.readOnly) {
-        const err = new Error('This noggin is read-only and cannot be modified.');
-        err.status = 400;
-        throw err;
+        throw new Error('This noggin is read-only and cannot be modified.');
       }
-      try {
-        await verbs.done(noggin, { key: notification.itemKey, by: 'user' });
-      } catch (error) {
-        if (error?.code === 'open-descendants' || error?.code === 'open-prerequisites') {
-          const err = new Error(error.message || 'Item has open subitems or prerequisites.');
-          err.status = 409;
-          err.code = error.code;
-          throw err;
-        }
-        throw error;
-      }
-      return true;
+      await verbs.done(noggin, { key: notification.itemKey, by: 'user' });
     };
 
     const archiveTarget = async () => {
@@ -194,7 +164,7 @@ export function createNotificationActions({
         chat: targetLink,
         collaboratorId: notification.collaboratorId,
         nogginUri: notification.nogginUri,
-      });
+      }, { signal });
     };
 
     const postArchiveRetryCard = async (reason) => {
@@ -217,9 +187,7 @@ export function createNotificationActions({
 
     if (action === 'close_item') {
       if (!notification.itemKey) {
-        const err = new Error('This notification is not linked to a noggin item.');
-        err.status = 400;
-        throw err;
+        throw new Error('This notification is not linked to a noggin item.');
       }
       await closeTargetItem();
       await takeDown();
@@ -241,9 +209,7 @@ export function createNotificationActions({
             warning: `Item closed. ${reason}`,
           };
         }
-        const err = new Error(reason);
-        err.status = 409;
-        throw err;
+        throw new Error(reason);
       }
       await takeDown();
       return { ok: true, id, action, dismissed: true };
@@ -268,9 +234,7 @@ export function createNotificationActions({
       };
     }
 
-    const err = new Error(`Unknown notification action '${action}'`);
-    err.status = 400;
-    throw err;
+    throw new Error(`Unknown notification action '${action}'`);
   }
 
   return { act, remember };

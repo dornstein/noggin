@@ -15,6 +15,7 @@ import '@noggin/engine/providers/file';    // side-effect: register file://
 import '@noggin/engine/providers/memory';  // side-effect: register memory:// on the shared engine module
 
 import { isLink, providers, type Item, type NogginStore } from '@noggin/engine';
+import { openDatabase } from '../../engine/providers/sqlite.mjs';
 import { RpcClient } from '../src/client.ts';
 import { createMemoryTransportPair } from '../src/transports/memory.ts';
 import { createNogginRpcServer } from '../src/server-adapter.ts';
@@ -289,6 +290,40 @@ describe('RemoteNoggin — rollback on error', () => {
     // Items are unchanged.
     expect(h.remote.items.map((i) => (i as Item).title)).toEqual(before);
     await h.dispose();
+  });
+});
+
+describe('RemoteNoggin — canceling', () => {
+  const titles = (noggin: RemoteNoggin) => noggin.items.map((i) => (i as Item).title);
+
+  it('undoes the edit at once, even behind a slow one, which still lands', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noggin-cancel-'));
+    const file = path.join(dir, '.noggin.yaml');
+    const h = await makeHarness({ location: pathToFileURL(file).href });
+    await h.remote.add({ title: 'first' });
+    const other = openDatabase(path.join(`${file}.saving`, 'lock.db'));
+    other.exec('BEGIN IMMEDIATE; PRAGMA user_version = 1');
+
+    const cancelSaving = new AbortController();
+    const cancelWaiting = new AbortController();
+    const saving = h.remote.add({ title: 'saving' }, { signal: cancelSaving.signal });
+    const slow = h.remote.add({ title: 'slow' });
+    const waiting = h.remote.add({ title: 'waiting' }, { signal: cancelWaiting.signal });
+    await vi.waitFor(() => expect(titles(h.remote)).toEqual(['first', 'saving', 'slow', 'waiting']));
+
+    cancelWaiting.abort();
+    await expect(waiting).rejects.toMatchObject({ code: 'rpc.canceled' });
+    expect(titles(h.remote)).toEqual(['first', 'saving', 'slow']);
+    cancelSaving.abort();
+    await expect(saving).rejects.toMatchObject({ code: 'rpc.canceled' });
+    expect(titles(h.remote)).toEqual(['first', 'slow']);
+
+    other.exec('ROLLBACK');
+    other.close();
+    await slow;
+    expect(titles(h.remote)).toEqual(['first', 'slow']);
+    await h.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 

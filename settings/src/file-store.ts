@@ -85,19 +85,20 @@ export function openFileSettingsStore(opts: FileSettingsStoreOptions = {}): File
 
   const store = createDocumentSettingsStore({
     load,
-    update(change) {
+    update(change, { signal } = {}) {
       const deadline = performance.now() + SAVE_TIMEOUT_MS;
       const saving = tail.then(async () => {
         try {
           const saved = await saveFile(file, (bytes) => {
             const value = change(parse(bytes, file) ?? emptySettingsDocument());
             return { next: serializeSettingsDocument(value), value };
-          }, { deadline, hadContents, missingIsNew: true });
+          }, { deadline, hadContents, missingIsNew: true, signal });
           reader = null;
           stamp = saved.stamp;
           hadContents = true;
           return saved.value;
         } catch (error) {
+          if (signal?.aborted && error === signal.reason) throw error;
           throw settingsProblem(error, file, 'NOT saved. ');
         }
       });

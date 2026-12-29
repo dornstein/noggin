@@ -22,11 +22,6 @@ export default defineConfig({
         formats: ['es'],
       },
     },
-    resolve: {
-      alias: {
-        '@shared': resolve(__dirname, 'src/shared'),
-      },
-    },
   },
 
   preload: {
@@ -35,11 +30,6 @@ export default defineConfig({
       lib: {
         entry: 'src/preload/index.ts',
         formats: ['cjs'],
-      },
-    },
-    resolve: {
-      alias: {
-        '@shared': resolve(__dirname, 'src/shared'),
       },
     },
   },
@@ -68,11 +58,6 @@ export default defineConfig({
     },
     optimizeDeps: {
       exclude: ['electron'],
-    },
-    resolve: {
-      alias: {
-        '@shared': resolve(__dirname, 'src/shared'),
-      },
     },
   },
 });

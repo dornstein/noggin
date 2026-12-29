@@ -30,8 +30,8 @@ if (args.has('--help') || args.has('-h')) {
     'Usage: node scripts/verify-ship.mjs [--ct] [--no-sync] [--concurrency N]',
     '',
     'Runs sync-skill.mjs followed by every fast package check in a bounded worker pool:',
-    '  engine, settings, rpc, cli, mcp, bundle smoke tests, ui (+ copilot),',
-    '  desktop, and docs site build (API drift audit).',
+    '  the architecture map, engine, settings, rpc, cli, mcp, bundle smoke tests,',
+    '  ui (+ copilot), desktop, and docs site build (API drift audit).',
     '',
     'Options:',
     '  --ct             Also run ui Playwright component tests (npm run test:ct)',
@@ -110,6 +110,10 @@ if (!args.has('--no-sync')) {
 const NPM = 'npm';
 
 const checks = [
+  {
+    name: 'boundaries',
+    steps: [{ cmd: process.execPath, cmdArgs: [path.join(ROOT, 'scripts', 'check-boundaries.mjs')] }],
+  },
   {
     name: 'engine',
     steps: [{ cmd: NPM, cmdArgs: ['test'], cwd: path.join(ROOT, 'engine') }],

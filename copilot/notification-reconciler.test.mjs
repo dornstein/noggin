@@ -104,7 +104,7 @@ describe('createNotificationReconciler', () => {
     await store.post({ kind: 'running', nogginUri: NOGGIN_URI, itemKey: 'i-1', collaboratorId: 'agent:copilot/far', sessionLink: 'agent-host-session://ahp/s?chat=far', isNestedSession: true, run: { origin: 'item' } });
     const reconciler = createNotificationReconciler({
       getStore: () => store,
-      probeHostSessionById: async () => [{ hostChatId: 'far', harness: 'copilot', isArchived: false, busy: false }],
+      lookUpSession: async () => [{ hostChatId: 'far', harness: 'copilot', isArchived: false, busy: false }],
       now: () => clock,
     });
     await reconciler.reconcileWithHostChats([]);
@@ -177,7 +177,7 @@ describe('createNotificationReconciler', () => {
       },
     ]);
 
-    const probeHostSessionById = vi.fn(async (hsId) => {
+    const lookUpSession = vi.fn(async (hsId) => {
       if (hsId === 'sess-gone') return [];
       if (hsId === 'sess-fresh') return [];
       if (hsId === 'sess-err') return null; // transient RPC failure
@@ -189,7 +189,7 @@ describe('createNotificationReconciler', () => {
 
     const reconciler = createNotificationReconciler({
       getStore: () => store,
-      probeHostSessionById,
+      lookUpSession,
       graceMs: 30_000,
       probeTtlMs: 45_000,
       now: () => clock,
@@ -201,12 +201,12 @@ describe('createNotificationReconciler', () => {
     const res1 = await reconciler.reconcileWithHostChats([]);
     expect(res1.dismissedIds).toEqual(['ntf-deleted-old', 'ntf-other-ws-archived']);
     expect(store.list().map((n) => n.id)).toEqual(['ntf-cli', 'ntf-deleted-fresh', 'ntf-probe-error']);
-    expect(probeHostSessionById).toHaveBeenCalledTimes(4);
+    expect(lookUpSession).toHaveBeenCalledTimes(4);
 
     // Within TTL -> no re-probe
     clock += 10_000;
     await reconciler.reconcileWithHostChats([]);
-    expect(probeHostSessionById).toHaveBeenCalledTimes(4);
+    expect(lookUpSession).toHaveBeenCalledTimes(4);
 
     // After TTL & grace window -> fresh missing session is now cleared, CLI & error still preserved
     clock += 45_000;
@@ -229,7 +229,7 @@ describe('createNotificationReconciler', () => {
 
     const reconciler = createNotificationReconciler({
       getStore: () => store,
-      probeHostSessionById: async () => {
+      lookUpSession: async () => {
         // Simulate a concurrent replacement landing while the probe is in flight.
         await store.post({
           nogginUri: NOGGIN_URI,

@@ -55,13 +55,14 @@ import {
 } from './internal/collaboratorFilter';
 import type { NogginActions, NogginItemKey, QuickAddOptions } from './actions';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './internal/ItemCard';
-import { QuickAddPill, PhantomChildInput, commitQuickAdd } from './internal/QuickAddPill';
+import { QuickAddPill, PhantomChildInput } from './internal/QuickAddPill';
 import { buildItemCommands } from './internal/itemCommands';
 import { resolveEffectiveSkillMode } from './internal/skillMenu';
-import { startItemSession } from './internal/startingSessions';
 import { useSkillExecution } from './NogginSkillsProvider';
 import { findById, isLinkEntry, itemFor, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
+import { quickAddSpot, type WorkOptions } from './work.js';
+import { ItemStateIcon } from './internal/ItemStateIcon';
 import { StateGlyph, stateLabelOf, stateOf, underlyingStateOf, type ItemState, type LiveItemState } from './internal/StateGlyph';
 import { changeState } from './internal/StateButtons';
 import { useMarkDoneGate } from './internal/CloseItemDialog';
@@ -90,11 +91,10 @@ import {
 import { useCollaboratorPresence } from './collaboratorPresence';
 import { useTimeline } from './internal/timelineView';
 import {
-  formatUnresolvedDropMessage,
   isExternalAttachmentDrag,
-  resolveAndNormalizeDrop,
   setInternalTreeDragActive,
 } from './internal/attachments';
+import { attachDropped } from './internal/nogginWork';
 import type { Attachment, Noggin } from '@noggin/engine';
 
 /**
@@ -172,13 +172,11 @@ export interface NogginTreeHandlers {
    */
   onRowDragStart?: (node: NogginNode, event: DragEvent) => void;
   /** Optional host handler for opening an attachment clicked in Markdown view. */
-  onOpenAttachment?: (attachment: Attachment) => void;
+  onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   /** Optional host helper resolving a dropped File to an OS path (sync or async). */
   resolveDroppedFile?: (file: File) => string | null | Promise<string | null>;
   /** Optional host helper normalizing a dropped file/URL attachment target before saving. */
-  normalizeAttachmentTarget?: (rawTarget: string) => string | Promise<string>;
-  /** Optional host callback when a dropped file's path could not be resolved. */
-  onAttachmentDropError?: (message: string) => void;
+  normalizeAttachmentTarget?: (rawTarget: string, opts: WorkOptions) => string | Promise<string>;
   /** Another way to attach a file in this app, for the message about a drop it couldn't resolve: "… paste into + Add, or `hint`." */
   attachmentDropHint?: string;
   /** Optional skills available for this noggin (`item` and `both` skills surface in item context menus). */
@@ -598,10 +596,6 @@ export function NogginTree(props: NogginTreeProps) {
   }, [rootEl]);
 
   const isReadOnly = Boolean(props.actions.readOnly || props.actions.noggin.readOnly);
-  const handleQuickAdd = useCallback(
-    (opts: QuickAddOptions) => commitQuickAdd(props.actions, opts),
-    [props.actions],
-  );
   const quickAddSelection = useMemo(() => {
     const node = props.selectedId ? findById(props.nodes, props.selectedId) : null;
     return node ? { itemKey: node.linkTo ?? node.key, rowKey: node.key } : null;
@@ -617,7 +611,8 @@ export function NogginTree(props: NogginTreeProps) {
 
   const quickAddControl = isReadOnly ? null : (
     <QuickAddPill
-      onQuickAdd={handleQuickAdd}
+      onQuickAdd={props.actions.quickAdd}
+      spot={quickAddSpot(props.actions.noggin)}
       readOnly={isReadOnly}
       scopeRef={rootElRef}
       selection={quickAddSelection}
@@ -625,9 +620,7 @@ export function NogginTree(props: NogginTreeProps) {
       onRunSkill={onRunSkill && ((skill, key) => withNewItem(key, (target) => {
         onRunSkill(skill, target, resolveEffectiveSkillMode(runIn, { canRunInNestedSession, canRunInCurrentSession }));
       }))}
-      onStartNewSession={onStartNewSession && ((key) => withNewItem(key, (target) => {
-        void startItemSession(target, onStartNewSession);
-      }))}
+      onStartNewSession={onStartNewSession && ((key) => withNewItem(key, onStartNewSession))}
     />
   );
 
@@ -1262,7 +1255,7 @@ function InteractiveTree(props: NogginTreeProps & {
   }, []);
 
   const onCommitPhantomChild = useCallback(
-    (opts: QuickAddOptions) => commitQuickAdd(props.actions, opts),
+    (opts: QuickAddOptions) => props.actions.quickAdd(opts),
     [props.actions],
   );
 
@@ -2911,6 +2904,7 @@ function orchestrate(
     addAttachments: (k, a) => inner.addAttachments(k, a),
     removeAttachment: (k, t) => inner.removeAttachment(k, t),
     appendNote: (k, t) => inner.appendNote(k, t),
+    quickAdd: (o) => inner.quickAdd(o),
     delete: async (k, w) => {
       const r = await inner.delete(k, w);
       const id = idOf(r.fallbackFocusKey);
@@ -3097,9 +3091,15 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       )}
       {blockers.map((b) => (
         <span key={b.key} className="noggin-flow-blocker" title={`Waiting on ${b.title || '(untitled)'}`}>
-          <span className={cn('noggin-state', b.state, b.archived && 'is-archived')} aria-hidden="true">
-            <StateGlyph state={b.state} archived={b.archived} size={12} />
-          </span>
+          <ItemStateIcon
+            item={b}
+            state={b.state}
+            archived={b.archived}
+            size={12}
+            passive
+            className={cn('noggin-state', b.state, b.archived && 'is-archived')}
+            aria-hidden="true"
+          />
           <span className="noggin-flow-blocker-title">{b.title || '(untitled)'}</span>
         </span>
       ))}
@@ -3168,17 +3168,7 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
         e.preventDefault();
         e.stopPropagation();
         ctx.setExternalDropRowId(null);
-        const dt = e.dataTransfer;
-        const targetKey = d.linkTo ?? d.key;
-        void resolveAndNormalizeDrop(dt, {
-          resolveDroppedFile: p.resolveDroppedFile,
-          normalizeAttachmentTarget: p.normalizeAttachmentTarget,
-        }).then(({ targets, unresolvedFiles }) => {
-          if (targets.length > 0) void actions.addAttachments(targetKey, targets);
-          if (unresolvedFiles.length > 0) {
-            p.onAttachmentDropError?.(formatUnresolvedDropMessage(unresolvedFiles, p.attachmentDropHint));
-          }
-        });
+        void attachDropped(d.linkTo ?? d.key, e.dataTransfer, actions, p);
       }}
       onContextMenu={usingHostMenu
         ? (e) => { e.preventDefault(); openHostMenu(e.clientX, e.clientY, d); }
@@ -3193,14 +3183,16 @@ function Row({ np, ctx }: { np: NodeRendererProps<NogginNode>; ctx: RowContextVa
       <RowGuides node={node} indent={indent} />
       <div className="noggin-row-line">
         {hasKids && <Twisty open={node.isOpen} onToggle={() => node.toggle()} />}
-        <span
+        <ItemStateIcon
+          item={d}
+          state={displayState}
+          archived={isArchived}
+          tabIndex={-1}
           className={cn('done-icon', displayState, isArchived && 'is-archived')}
           role="img"
           aria-label={`State: ${stateLabel}`}
           title={stateLabel}
-        >
-          <StateGlyph state={displayState} archived={isArchived} />
-        </span>
+        />
         {show !== 'none' && (
           <span
             className={cn('row-label', `row-label-${show}`, p.classNames?.path)}

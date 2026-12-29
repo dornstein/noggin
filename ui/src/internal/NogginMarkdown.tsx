@@ -4,7 +4,9 @@ import * as Toolbar from '@radix-ui/react-toolbar';
 import type { Attachment, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import { Icon } from '../Icon';
+import { WorkIndicator } from '../WorkIndicator';
 import { cn } from '../cn';
+import { attachmentSpot, type WorkOptions } from '../work.js';
 import { renderMarkdown } from '../markdown';
 import { itemFor, projectTree } from '../treeOps';
 import { attachmentIconName, formatAttachmentDisplay, isHttpUrl } from './attachments';
@@ -19,7 +21,9 @@ import {
   waitingGatedKeysOf,
   type HiddenStateEntry,
 } from './collaboratorFilter';
-import { StateGlyph, STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
+import { ItemStateIcon } from './ItemStateIcon';
+import { useOpenAttachment } from './nogginWork';
+import { STATE_MARK, stateLabelOf, stateOf, underlyingStateOf } from './StateGlyph';
 import { MARKDOWN_MODE_OPTIONS, rowLabelText, toMarkdownMode, type MarkdownMode, type TreeRowLabel } from './TreeToolbar';
 import { getNogginViewStates } from './viewStateStore';
 
@@ -234,9 +238,10 @@ export function NogginMarkdown({
   selectedCollaborators?: ReadonlySet<string>;
   search?: string;
   onRowDragStart?: RowDragStartHandler;
-  onOpenAttachment?: (attachment: Attachment) => void;
+  onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   style?: CSSProperties;
 }) {
+  const openAttachment = useOpenAttachment(onOpenAttachment);
   const instanceId = useId();
   const stateKey = fileKey ?? location;
   const savedMarkdown = getNogginViewStates(noggin, stateKey).markdown;
@@ -402,9 +407,7 @@ export function NogginMarkdown({
         onClick={(event) => jumpTo(idFor(node.key), event)}
         {...externalItemDragProps(node, onRowDragStart, { clearBrowserData: true })}
       >
-        <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={label}>
-          <StateGlyph state={displayState} archived={isArchived} size={13} />
-        </span>
+        <ItemStateIcon passive item={node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={label} />
         <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
       </a>
     );
@@ -520,9 +523,7 @@ export function NogginMarkdown({
                             className="ctx-item"
                             onSelect={() => { contentsJump.current = idFor(node.key); }}
                           >
-                            <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} aria-hidden="true">
-                              <StateGlyph state={displayState} archived={isArchived} size={13} />
-                            </span>
+                            <ItemStateIcon passive item={node} state={displayState} archived={isArchived} size={13} className={cn('noggin-state', displayState, isArchived && 'is-archived')} aria-hidden="true" />
                             <span>{rowLabelText(node, show)} {node.title || '(untitled)'}</span>
                           </DropdownMenu.Item>
                         );
@@ -578,10 +579,9 @@ export function NogginMarkdown({
                     {...externalItemDragProps(node, onRowDragStart, { clearBrowserData: true })}
                   >
                     {label && <span className="noggin-markdown-path">{label}</span>}
-                    <span className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={stateLabel}>
+                    <ItemStateIcon item={node} state={displayState} archived={isArchived} size={depth === 0 ? 20 : 16} className={cn('noggin-state', displayState, isArchived && 'is-archived')} title={stateLabel}>
                       <span className="noggin-sr-only">{stateLabel}: </span>
-                      <StateGlyph state={displayState} archived={isArchived} size={depth === 0 ? 20 : 16} />
-                    </span>
+                    </ItemStateIcon>
                     {target && targetVisible ? (
                       <a href={`#${idFor(target.key)}`} onClick={(event) => jumpTo(idFor(target.key), event)}>
                         {node.title || '(untitled)'} <Icon name="link" />
@@ -629,9 +629,7 @@ export function NogginMarkdown({
                               const prereqLabel = stateLabelOf(prerequisite);
                               const prereqContent = (
                                 <>
-                                  <span className={cn('noggin-state', prereqState, prereqArchived && 'is-archived')} title={prereqLabel}>
-                                    <StateGlyph state={prereqState} archived={prereqArchived} size={12} />
-                                  </span>
+                                  <ItemStateIcon passive item={prerequisite} state={prereqState} archived={prereqArchived} size={12} className={cn('noggin-state', prereqState, prereqArchived && 'is-archived')} title={prereqLabel} />
                                   {prerequisite.path} {prerequisite.title || '(untitled)'}
                                 </>
                               );
@@ -663,23 +661,25 @@ export function NogginMarkdown({
                             {item.attachments.map((att) => {
                               const display = formatAttachmentDisplay(att);
                               const icon = attachmentIconName(att.target);
-                              const canClick = Boolean(onOpenAttachment) || isHttpUrl(att.target);
+                              const canClick = Boolean(openAttachment) || isHttpUrl(att.target);
                               return (
                                 <li key={att.target}>
                                   {canClick ? (
                                     <a
                                       href={isHttpUrl(att.target) ? att.target : '#'}
-                                      target={isHttpUrl(att.target) && !onOpenAttachment ? '_blank' : undefined}
-                                      rel={isHttpUrl(att.target) && !onOpenAttachment ? 'noopener noreferrer' : undefined}
+                                      target={isHttpUrl(att.target) && !openAttachment ? '_blank' : undefined}
+                                      rel={isHttpUrl(att.target) && !openAttachment ? 'noopener noreferrer' : undefined}
                                       title={display.tooltip}
                                       onClick={(event) => {
-                                        if (onOpenAttachment) {
+                                        if (openAttachment) {
                                           event.preventDefault();
-                                          onOpenAttachment(att);
+                                          openAttachment(att);
                                         }
                                       }}
                                     >
-                                      <Icon name={icon} />
+                                      <WorkIndicator spots={[attachmentSpot(att.target)]}>
+                                        <Icon name={icon} />
+                                      </WorkIndicator>
                                       {display.primary}
                                     </a>
                                   ) : (

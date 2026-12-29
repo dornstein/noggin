@@ -7,6 +7,7 @@ import { createMemoryNotificationStore } from '../settings/src/notifications.ts'
 import { createAskUserTool, joinWithAskUser, notificationFrom } from './ask-user.mjs';
 import { createNotificationActions } from './notification-actions.mjs';
 import { createQuestionWaiter } from './question-waiter.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const OPEN = 'file:///C:/work/.noggin.yaml';
 const COLOR = {
@@ -139,7 +140,7 @@ describe('noggin_notify with wait', () => {
     const send = vi.fn(async () => {});
     const actions = createNotificationActions({
       getStore: () => store,
-      getSession: async () => ({ send }),
+      ...bridgesOver({ send }),
       getSelf: () => ({ collaboratorId: me }),
       openNoggin: async () => noggin,
       archiveChat: async () => ({ archived: true }),

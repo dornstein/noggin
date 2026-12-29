@@ -257,6 +257,64 @@ describe('a process that stops while saving', () => {
   }));
 });
 
+describe('stopping a save', () => {
+  const reason = new Error('changed my mind');
+
+  for (const step of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    it(`at step ${step}: it's ${step >= 7 ? 'too late, and reported as saved' : 'as if it was never asked for'}`, () => withFile(async ({ file }) => {
+      const stopping = new AbortController();
+      const saving = saveFile(file, append('second'), {
+        signal: stopping.signal, onStep: (at) => { if (at === step) stopping.abort(reason); },
+      });
+      if (step >= 7) assert.equal((await saving).value, 'second');
+      else await assert.rejects(saving, reason);
+      const expected = step >= 7 ? ['first', 'second'] : ['first'];
+      assert.deepEqual(lines(file), expected);
+      await saveFile(file, append('third'));
+      assert.deepEqual(lines(file), [...expected, 'third']);
+    }));
+  }
+
+  it('while it waits for the lock, or its turn: it stops at once, and does not hold up the next', () => withFile(async ({ file, folder }) => {
+    const other = openDatabase(path.join(folder, 'lock.db'));
+    other.exec('BEGIN IMMEDIATE; PRAGMA user_version = 1');
+    const saves = ['has its turn', 'in line'].map((line) => {
+      const stopping = new AbortController();
+      return { stopping, saving: saveFile(file, append(line), { signal: stopping.signal, deadline: within(5000) }) };
+    });
+    const next = saveFile(file, append('next'));
+    await sleep(50);
+    const asked = performance.now();
+    for (const { stopping, saving } of saves.reverse()) {
+      stopping.abort(reason);
+      await assert.rejects(saving, reason);
+    }
+    assert.ok(performance.now() - asked < 1000);
+    other.exec('ROLLBACK');
+    other.close();
+    await next;
+    assert.deepEqual(lines(file), ['first', 'next']);
+  }));
+
+  it('after a rename that failed: it says what really happened', () => withFile(async ({ file }) => {
+    for (const worked of onWindows ? [true, false] : [true]) {
+      const stopping = new AbortController();
+      const line = worked ? 'worked after all' : 'failed';
+      await withReplaced('renameSync', (rename) => {
+        if (worked) rename();
+        stopping.abort(reason);
+        const code = onWindows ? 'EPERM' : 'ENOENT';
+        throw Object.assign(new Error(code), { code });
+      }, async () => {
+        const saving = saveFile(file, append(line), { signal: stopping.signal });
+        if (worked) assert.equal((await saving).value, line);
+        else await assert.rejects(saving, reason);
+      });
+    }
+    assert.deepEqual(lines(file), ['first', 'worked after all']);
+  }));
+});
+
 describe('someone else changing the file while it is being saved', () => {
   const HAPPENS = {
     'emptied, then written': async (file) => {

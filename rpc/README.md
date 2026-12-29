@@ -10,13 +10,13 @@ two halves:
   envelope types, error model, heartbeats. Knows nothing about
   noggin.
 - **Protocol.** The typed `RpcProtocol` interface listing every
-  noggin-rpc method (lifecycle, verbs, host services, providers) and
-  the two streaming-notification shapes.
-- **Server adapter.** `createNogginRpcServer({ transport, hostServices,
-  providerFlows })` wires every `RpcProtocol` method to the
-  `@noggin/engine` verbs, the provider registry, and an injected
-  `HostServices`. One call gives you a full noggin-rpc endpoint over
-  any `Transport`.
+  noggin-rpc method (lifecycle, verbs, providers, settings) and the
+  streaming-notification shapes.
+- **Server adapter.** `createNogginRpcServer({ transport, providerFlows,
+  requests })` wires every `RpcProtocol` method to the `@noggin/engine`
+  verbs and the provider registry, and an app's own requests to the
+  answers it passes in. One call gives you a full noggin-rpc endpoint
+  over any `Transport`.
 
 The full protocol spec is published at
 <https://dornstein.github.io/noggin/noggin-rpc.html>.
@@ -65,7 +65,7 @@ client.onNotification((method, params) => {
 ### A full noggin-rpc server
 
 `createNogginRpcServer` is the one-call adapter that maps every
-`RpcProtocol` method to real engine + provider + host calls:
+`RpcProtocol` method to real engine + provider calls:
 
 ```ts
 import { createNogginRpcServer } from '@noggin/rpc';
@@ -73,18 +73,18 @@ import { createElectronIpcMainTransport } from '@noggin/rpc/transports/electron-
 import { ipcMain } from 'electron';
 import '@noggin/engine/providers/file';   // side-effect: registers file://
 
-const hostServices: HostServices = { /* dialogs, input boxes, openExternal */ };
-
 const rpc = createNogginRpcServer({
   transport: createElectronIpcMainTransport(ipcMain, win.webContents),
-  hostServices,
   providerFlows: {
     create:     (scheme) => /* run Save As dialog, return location */,
     pickToOpen: (scheme) => /* run Open dialog, return location */,
   },
+  // What this app's own UI can ask for (see createAppClient).
+  requests: {
+    'about.show': () => showAbout(),
+  },
 });
 
-// All 28 protocol methods are now answered.
 // Tear down on window close:
 win.on('closed', () => rpc.dispose());
 ```
@@ -121,9 +121,9 @@ const client = new RpcClient(createElectronIpcRendererTransport(window.electronI
 // main
 import { createElectronIpcMainTransport } from '@noggin/rpc/transports/electron-ipc';
 import { ipcMain } from 'electron';
-mainWindow.webContents.on('did-finish-load', () => {
-  const server = new RpcServer(createElectronIpcMainTransport(ipcMain, mainWindow.webContents));
-});
+// Before the page loads: anything it sends before this is lost.
+const server = new RpcServer(createElectronIpcMainTransport(ipcMain, mainWindow.webContents));
+await mainWindow.loadFile('index.html');
 ```
 
 `electron` is **not** a dependency of this package — the transport
@@ -222,7 +222,7 @@ rpc/
     client.ts          RpcClient
     server.ts          RpcServer
     protocol.ts        the noggin-rpc method table (types only)
-    host-services.ts   HostServices interface (host.* contract)
+    app-channel.ts     an app's own requests and updates
     server-adapter.ts  createNogginRpcServer + session manager
     transports/
       memory.ts        createMemoryTransportPair
@@ -236,7 +236,6 @@ rpc/
     heartbeat.test.ts
     integration.test.ts
     protocol.test.ts
-    host-services-test.ts    scriptable HostServices for tests
     server-adapter.test.ts   integration tests against a real engine
 ```
 
@@ -247,9 +246,8 @@ This package is the deliverable for Phases 1 and 2 of the
 
 - **Phase 1** — transport-agnostic framework + the typed protocol
   surface.
-- **Phase 2** — `createNogginRpcServer` + `HostServices` interface,
-  mapping every `RpcProtocol` method to engine / provider / host
-  calls.
+- **Phase 2** — `createNogginRpcServer`, mapping every `RpcProtocol`
+  method to engine / provider calls.
 
 Phase 3 introduces the UI-side adapter: a `RemoteNoggin` that makes
 the remote engine look local enough for `@noggin/ui` components, plus

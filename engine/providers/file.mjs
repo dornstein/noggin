@@ -33,6 +33,7 @@ import {
   tryResolvePath,
   pathOf,
   runTransactionPlan,
+  createQueue,
   // tree helpers exposed via the noggin accessors below — re-implement here
   // (not exported by the engine) so the provider has them locally:
 } from '../noggin-api.mjs';
@@ -107,7 +108,7 @@ export async function openFileNoggin(filePath, opts) {
  * left alone, unless `replace` is set. `from` copies any open noggin,
  * whatever its provider.
  */
-export async function createFileNoggin(filePath, { title, from, replace = false } = {}) {
+export async function createFileNoggin(filePath, { title, from, replace = false, signal } = {}) {
   const resolved = resolveFilePath(filePath, filePath);
   if (!resolved) throw new NogginError('location required', { code: 'no-location', exitCode: 2 });
   const file = path.resolve(resolved);
@@ -122,8 +123,9 @@ export async function createFileNoggin(filePath, { title, from, replace = false 
   if (title !== undefined) doc.title = title;
   const contents = toYaml(normalizeDocument(doc));
   try {
-    await saveFile(file, (bytes) => ({ next: bytes === null || replace ? contents : null }), { anyContents: replace });
+    await saveFile(file, (bytes) => ({ next: bytes === null || replace ? contents : null }), { anyContents: replace, signal });
   } catch (e) {
+    signal?.throwIfAborted();
     throw fileProblem(e, file, { saving: true });
   }
   return uri;
@@ -280,7 +282,7 @@ class FileNoggin {
     /** The reader for a reload that's waiting for the file to settle. */
     this._reader = null;
     this._disposed = false;
-    this._tail = Promise.resolve();
+    this._queue = createQueue();
     this._watchOnInit = opts.watch === true;
     this._saveTimeoutMs = opts.lockTimeout || SAVE_TIMEOUT_MS;
     this._settleMs = opts.emptyFileWaitMs;
@@ -347,12 +349,12 @@ class FileNoggin {
   }
 
   // ── The single mutator ──────────────────────────────────────────────
-  transact(plan) {
+  transact(plan, { signal } = {}) {
     if (typeof plan !== 'function') {
       return Promise.reject(new NogginError('transact requires a plan function', { code: 'invalid-op', exitCode: 2 }));
     }
     const deadline = performance.now() + this._saveTimeoutMs;
-    return this._enqueue(async () => {
+    return this._queue.run(async () => {
       const prevHandleDoc = this._doc;
       const change = (bytes) => {
         let before;
@@ -364,7 +366,7 @@ class FileNoggin {
       let saved;
       try {
         saved = await saveFile(this.file, change, {
-          deadline, hadContents: hasContents(prevHandleDoc), settleMs: this._settleMs,
+          deadline, signal, hadContents: hasContents(prevHandleDoc), settleMs: this._settleMs,
         });
       } catch (e) {
         throw e instanceof SafeFileError ? fileProblem(e, this.file, { saving: true }) : e;
@@ -374,7 +376,7 @@ class FileNoggin {
       this._reader = null;
       this._show(done.after);
       return done;
-    });
+    }, signal);
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────
@@ -386,17 +388,10 @@ class FileNoggin {
     if (this._watcher) { try { this._watcher.close(); } catch { /* ignore */ } this._watcher = null; }
     this._changeListeners.clear();
     this._errorListeners.clear();
-    try { await this._tail; } catch { /* swallow */ }
+    await this._queue.idle();
   }
 
   // ── Internals ───────────────────────────────────────────────────────
-
-  _enqueue(task) {
-    const prev = this._tail;
-    const next = prev.then(() => task());
-    this._tail = next.catch(() => {});
-    return next;
-  }
 
   _fireChange(event) {
     for (const h of this._changeListeners) {
@@ -467,7 +462,7 @@ class FileNoggin {
   }
 
   _maybeReload() {
-    return this._enqueue(() => {
+    return this._queue.run(() => {
       if (this._disposed) return;
       this._reader ??= createReader(this.file, { hadContents: hasContents(this._doc), settleMs: this._settleMs });
       const stamp = stampOrProblem(this.file);

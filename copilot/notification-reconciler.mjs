@@ -21,12 +21,8 @@ import {
   setBlocked,
   settleRequests,
 } from '../settings/src/requests.ts';
-import {
-  collaboratorIdForHostChat,
-  extractHostChatId,
-  extractHostSessionId,
-  isStatusInputNeeded,
-} from './chat-title.mjs';
+import { collaboratorIdForHostChat } from './collaborator-sync.mjs';
+import { extractHostChatId, extractHostSessionId, isStatusInputNeeded } from './vscode-bridge/chats.mjs';
 
 const AGENT_HOST_LINK_RE = /^(?:agent-host-session:|ahp-session:)/i;
 const DEFAULT_MISSING_GRACE_MS = 30_000;
@@ -80,7 +76,7 @@ function indexHostChats(chats) {
 
 export function createNotificationReconciler({
   getStore,
-  probeHostSessionById,
+  lookUpSession,
   graceMs = DEFAULT_MISSING_GRACE_MS,
   probeTtlMs = DEFAULT_PROBE_TTL_MS,
   isSending = () => false,
@@ -143,7 +139,7 @@ export function createNotificationReconciler({
         continue;
       }
 
-      if (!isAgentHostSessionLink(n.sessionLink) || typeof probeHostSessionById !== 'function') {
+      if (!isAgentHostSessionLink(n.sessionLink) || typeof lookUpSession !== 'function') {
         continue;
       }
       const hsId = extractHostSessionId(n.sessionLink);
@@ -164,7 +160,7 @@ export function createNotificationReconciler({
       for (const [hsId] of entries) probedAt.set(hsId, nowMs);
       const probeResults = await Promise.all(
         entries.map(async ([hsId, list]) => {
-          const chats = await probeHostSessionById(hsId).catch(() => null);
+          const chats = await lookUpSession(hsId).catch(() => null);
           return { list, chats };
         }),
       );

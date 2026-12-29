@@ -11,8 +11,11 @@ import {
   type ReactElement,
 } from 'react';
 import { Icon } from '../Icon';
+import { WorkButton, WorkIndicator } from '../WorkIndicator';
 import { WorkspaceFolderIcon } from '../WorkspaceFolderIcon';
 import { cn } from '../cn';
+import { clearFailed, startWork, useIsWaiting, type WorkOptions } from '../work.js';
+import { OPEN_NOGGIN_SPOT } from './nogginWork';
 import type { NogginBrowserEntry } from '../NogginEmptyLauncher';
 import {
   displayLocationLabel,
@@ -29,16 +32,16 @@ export interface NogginOpenContentProps {
   readonly recentEntries: readonly NogginBrowserEntry[];
   /** Whether any noggins are already open in the stack (adjusts empty-list copy). */
   readonly hasAlreadyOpen?: boolean;
-  /** Reset trigger (e.g. dialog open state); resets error/input when becoming true. */
+  /** Reset trigger (e.g. dialog open state); starts over when becoming true. */
   readonly active?: boolean;
   /** Open with the inline URL input expanded and focused. */
   readonly initialUrlOpen?: boolean;
   /** Open a URI or URL; resolves when opened. */
-  readonly onOpenLocation: (locationOrUri: string) => void | Promise<void>;
+  readonly onOpenLocation: (locationOrUri: string, opts: WorkOptions) => void | Promise<void>;
   /** Called right after an open succeeds (e.g. to close the modal). */
   readonly onOpened?: () => void;
   /** Trigger native OS file picker (`provider.open('file://')`). Returns chosen canonical URI or null. */
-  readonly onBrowseOsFile?: () => Promise<string | null>;
+  readonly onBrowseOsFile?: (opts: WorkOptions) => Promise<string | null>;
 }
 
 function isHttpUri(value: string): boolean {
@@ -71,8 +74,7 @@ export function NogginOpenContent({
 }: NogginOpenContentProps): ReactElement {
   const [urlExpanded, setUrlExpanded] = useState(initialUrlOpen);
   const [urlInput, setUrlInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const waiting = useIsWaiting(OPEN_NOGGIN_SPOT);
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -80,8 +82,8 @@ export function NogginOpenContent({
     if (!active) return;
     setUrlExpanded(initialUrlOpen);
     setUrlInput('');
-    setBusy(false);
-    setError(null);
+    clearFailed(OPEN_NOGGIN_SPOT);
+    return () => clearFailed(OPEN_NOGGIN_SPOT);
   }, [active, initialUrlOpen]);
 
   useEffect(() => {
@@ -90,38 +92,20 @@ export function NogginOpenContent({
     return () => window.clearTimeout(t);
   }, [active, urlExpanded]);
 
-  const runOpen = async (rawTarget: string) => {
-    const trimmed = rawTarget.trim();
-    if (!trimmed || busy) return;
-    const target = isHttpUri(trimmed) ? rewriteGithubBlobUrl(trimmed).resolved : trimmed;
-    setBusy(true);
-    setError(null);
-    try {
-      await onOpenLocation(target);
-      onOpened?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+  /** `name` says which row or button it shows on. */
+  const open = (name: string, find: (opts: WorkOptions) => Promise<string | null>) => {
+    if (waiting) return;
+    clearFailed(OPEN_NOGGIN_SPOT);
+    void startWork({ spot: OPEN_NOGGIN_SPOT, name, doing: 'Opening the noggin' }, async (signal) => {
+      const location = await find({ signal });
+      if (location) await onOpenLocation(location, { signal });
+      return location;
+    }).then((location) => { if (location) onOpened?.(); });
   };
 
-  const handleBrowseOs = async () => {
-    if (!onBrowseOsFile || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const picked = await onBrowseOsFile();
-      if (picked) {
-        await onOpenLocation(picked);
-        onOpened?.();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const openEntry = (uri: string) => open(uri, async () => (
+    isHttpUri(uri) ? rewriteGithubBlobUrl(uri).resolved : uri
+  ));
 
   const urlProbe = useMemo(() => {
     const t = urlInput.trim();
@@ -129,6 +113,10 @@ export function NogginOpenContent({
     const normalized = /^https?:\/\//i.test(t) ? t : `https://${t}`;
     return rewriteGithubBlobUrl(normalized);
   }, [urlInput]);
+
+  const openUrl = () => {
+    if (urlProbe) open('url', async () => urlProbe.resolved);
+  };
 
   const renderEntryRow = (entry: NogginBrowserEntry) => {
     const isUrl = isHttpUri(entry.uri);
@@ -143,15 +131,18 @@ export function NogginOpenContent({
         role="button"
         tabIndex={0}
         title={full}
-        onClick={() => { void runOpen(entry.uri); }}
+        aria-disabled={waiting || undefined}
+        onClick={() => openEntry(entry.uri)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            void runOpen(entry.uri);
+            openEntry(entry.uri);
           }
         }}
       >
-        <Icon name={isUrl ? 'globe' : 'file'} className="noggin-browser-row-icon" />
+        <WorkIndicator spots={[OPEN_NOGGIN_SPOT]} name={entry.uri} size={14}>
+          <Icon name={isUrl ? 'globe' : 'file'} className="noggin-browser-row-icon" />
+        </WorkIndicator>
         <span className="noggin-browser-row-main">
           <span className="noggin-browser-row-title-row">
             <span className="noggin-browser-row-title">{title || rel || full}</span>
@@ -170,8 +161,6 @@ export function NogginOpenContent({
 
   return (
     <>
-      {error && <div className="noggin-browser-error noggin-browser-error--bar" role="alert">{error}</div>}
-
       <div className="noggin-browser-pane-content">
         {workspacePath && workspaceEntries.length > 0 && (
           <div className="noggin-browser-section">
@@ -214,7 +203,7 @@ export function NogginOpenContent({
             className="noggin-browser-url-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (urlProbe) void runOpen(urlProbe.resolved);
+              openUrl();
             }}
           >
             <div className="noggin-browser-url-row">
@@ -227,15 +216,20 @@ export function NogginOpenContent({
                 value={urlInput}
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(e) => setUrlInput(e.currentTarget.value)}
+                onChange={(e) => {
+                  setUrlInput(e.currentTarget.value);
+                  clearFailed(OPEN_NOGGIN_SPOT, 'url');
+                }}
               />
-              <button
-                type="submit"
+              <WorkButton
+                spot={OPEN_NOGGIN_SPOT}
+                name="url"
                 className="noggin-browser-btn primary"
-                disabled={!urlInput.trim() || busy}
+                disabled={!urlInput.trim()}
+                onClick={openUrl}
               >
-                {busy ? 'Opening…' : 'Open'}
-              </button>
+                Open
+              </WorkButton>
             </div>
           </form>
           {urlProbe?.rewritten && (
@@ -256,20 +250,21 @@ export function NogginOpenContent({
       <div className="noggin-browser-footer noggin-browser-footer--split">
         <div className="noggin-browser-footer-actions">
           {onBrowseOsFile && (
-            <button
-              type="button"
+            <WorkButton
+              spot={OPEN_NOGGIN_SPOT}
+              name="disk"
+              icon={<Icon name="folder-opened" />}
               className="noggin-browser-btn"
-              disabled={busy}
-              onClick={() => { void handleBrowseOs(); }}
+              onClick={() => open('disk', onBrowseOsFile)}
             >
-              <Icon name="folder-opened" /> From disk…
-            </button>
+              From disk…
+            </WorkButton>
           )}
           <button
             type="button"
             className={cn('noggin-browser-btn', urlExpanded && 'active-toggle')}
             aria-expanded={urlExpanded}
-            disabled={busy}
+            disabled={waiting}
             onClick={() => setUrlExpanded((v) => !v)}
           >
             <Icon name="globe" /> From URL…

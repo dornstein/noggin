@@ -9,7 +9,8 @@
 //
 // `set` updates the cache immediately, then writes through. If the server
 // can't take it (no settings store wired, an I/O failure) the promise
-// rejects but the value stays for this session.
+// rejects but the value stays for this session. Canceling puts back the
+// value it had before.
 
 import {
   SETTINGS,
@@ -95,13 +96,19 @@ export function createRemoteSettings(client: RpcClient): RemoteSettingsStore {
       const values = ensureScope(key ?? '', noggin);
       return effective(values, id) as SettingValue<typeof id>;
     },
-    async set(id, value, noggin) {
+    async set(id, value, noggin, opts) {
       const { def, key } = checkSettingAccess(id, noggin, normalize);
       checkSettingValue(def, value);
       const scope = key ?? '';
-      ensureScope(scope, noggin);
+      const values = ensureScope(scope, noggin);
+      const before = effective(values, id);
       write(scope, id, value);
-      await client.request('settings.set', noggin === undefined ? { id, value } : { id, value, noggin });
+      try {
+        await client.request('settings.set', noggin === undefined ? { id, value } : { id, value, noggin }, opts);
+      } catch (err) {
+        if (opts?.signal?.aborted && values.get(id) === value) write(scope, id, before);
+        throw err;
+      }
     },
     onDidChange(listener) {
       listeners.add(listener);

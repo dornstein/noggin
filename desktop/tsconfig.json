@@ -16,17 +16,12 @@
     "skipLibCheck": true,
     "noEmit": true,
     "useDefineForClassFields": true,
-    "baseUrl": ".",
-    "paths": {
-      "@shared/*": ["src/shared/*"]
-    },
     "types": ["node", "vite/client"]
   },
   "include": [
     "src/main/**/*",
     "src/preload/**/*",
-    "src/renderer/**/*",
-    "src/shared/**/*"
+    "src/renderer/**/*"
   ],
   "exclude": ["node_modules", "out", "release"]
 }

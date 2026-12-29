@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import {
   CollaboratorPresenceProvider,
   Icon,
-  NogginBanner,
   NogginDetails,
   NogginEmptyLauncher,
   NogginNewDialog,
@@ -15,29 +14,30 @@ import {
   NogginStackBar,
   NogginTree,
   Splitter,
+  WorkButton,
   createNogginActions,
   createNogginProviderRegistry,
   createNogginStackStore,
   detailsItemAt,
   findById,
   keyFromRowId,
+  openDropped,
+  quickAddSpot,
   rewriteGithubBlobUrl,
   slugifyNogginFilename,
   touchRecentUri,
-  uiErrorMessage,
   useNogginTheme,
   useSetting,
   type NogginBrowserEntry,
   type NogginPaneData,
   type NogginProviderType,
   type StackDropOpenPayload,
+  type WorkOptions,
 } from '@noggin/ui';
-import type { Attachment, NogginError } from '@noggin/engine';
-import { getRpcClient } from './rpc-client';
+import type { Attachment } from '@noggin/engine';
+import { getDesktopClient } from './rpc-client';
 import * as providerFlows from './provider-flows';
 import { isUri, pathToFileUri } from './uri';
-import { HostServicesReactImpl } from './HostServicesReactImpl';
-import { usePromptText } from './PromptModal';
 import { ProvidersModal } from './ProvidersModal';
 import { buildDesktopProviderTypes } from './providers';
 import { matchAccelerator } from './keymap';
@@ -45,14 +45,6 @@ import type { DetailsLocation } from './appMenuEntries';
 import { TitleBar } from './TitleBar';
 import { useMultiNogginPool, type DesktopPaneSession } from './noggin-pool';
 import { loadDesktopStack, readLegacyMruUris, saveDesktopStack } from './stack-persistence';
-
-import type { DndBridge } from '../../preload/index';
-
-declare global {
-  interface Window {
-    dnd?: DndBridge;
-  }
-}
 
 // This app can't act on a chat, and noggin in VS Code would undo a change to
 // only the chat's collaborator.
@@ -96,6 +88,16 @@ function normalizeUserLocationInput(raw: string): string {
   return pathToFileUri(trimmed);
 }
 
+const resolveDroppedFile = (file: File): string | null => (
+  window.dnd?.getPathForFile(file) || (file as { path?: string }).path || null
+);
+
+function droppedFileUri(file: File): string {
+  const path = resolveDroppedFile(file);
+  if (!path) throw new Error("What you dropped doesn't say where the file is. Use Open → From disk… instead.");
+  return pathToFileUri(path);
+}
+
 export interface AppProps {
   /** Initial location hint (e.g. ?mock → memory://demo or legacy MRU top). */
   initialLocation: string | null;
@@ -136,7 +138,6 @@ export function App({ initialLocation }: AppProps) {
     if (legacy.length > 0) setRecents(legacy.slice(0, 30));
   }, [setRecents]);
 
-  const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [providersOpen, setProvidersOpen] = useState(false);
   const [openDialogOpen, setOpenDialogOpen] = useState(false);
@@ -194,7 +195,6 @@ export function App({ initialLocation }: AppProps) {
       ...(opts?.insertAt !== undefined ? { insertAt: opts.insertAt } : {}),
     });
     recordRecent(uri);
-    setError(null);
   }, [stackStore, recordRecent]);
 
   const showOpenDialog = useCallback((opts?: { urlOpen?: boolean }) => {
@@ -206,17 +206,13 @@ export function App({ initialLocation }: AppProps) {
     setNewDialogOpen(true);
   }, []);
 
-  const prompter = usePromptText();
-
   const providerTypes: readonly NogginProviderType[] = useMemo(
     () => buildDesktopProviderTypes({
-      providerOpen: (scheme) => providerFlows.open(scheme),
-      providerCreate: (scheme) => providerFlows.create(scheme),
-      promptText: (opts) => prompter.prompt(opts),
-      openNoggin: openLocation,
-      showError: (m) => setError(m),
+      providerOpen: (scheme, opts) => providerFlows.open(scheme, undefined, opts),
+      providerCreate: (scheme, opts) => providerFlows.create(scheme, undefined, opts),
+      openNoggin: (location) => openLocation(location),
     }),
-    [prompter, openLocation],
+    [openLocation],
   );
 
   const providers = useMemo(
@@ -242,99 +238,60 @@ export function App({ initialLocation }: AppProps) {
   }, [mainSize.w, mainSize.h]);
 
   // ── Attachment host helpers (per-pane) ────────────────────────────
-  const resolveDroppedFile = useCallback((file: File): string | null => {
-    const p = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
-    return p || null;
-  }, []);
-
   const makeNormalizeAttachmentTarget = useCallback((paneUri: string) => {
-    return async (rawTarget: string): Promise<string> => {
-      if (window.dnd?.normalizeAttachmentTarget) {
-        return window.dnd.normalizeAttachmentTarget(rawTarget, paneUri);
-      }
-      return rawTarget.trim();
-    };
+    return async (rawTarget: string, opts: WorkOptions): Promise<string> => (
+      window.nogginRpcIpc
+        ? getDesktopClient().request('attachment.normalize', { target: rawTarget, noggin: paneUri }, opts)
+        : rawTarget.trim()
+    );
   }, []);
 
   const makeOnOpenAttachment = useCallback((paneUri: string) => {
-    return (att: Attachment) => {
-      void (async () => {
-        try {
-          const res = await getRpcClient().request<{ opened: boolean }>('host.openExternal', {
-            target: att.target,
-            nogginLocation: paneUri,
-          });
-          if (!res.opened) setError(`Could not open attachment: ${att.target}`);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      })();
-    };
+    return (att: Attachment, opts: WorkOptions) => (
+      getDesktopClient().request('attachment.open', { target: att.target, noggin: paneUri }, opts)
+    );
   }, []);
+
+  const onViewSource = useCallback((sourceUri: string, opts: WorkOptions) => (
+    getDesktopClient().request('attachment.open', { target: sourceUri }, opts)
+  ), []);
 
   // ── Missing-file & read-only copy flows ──────────────────────────
-  const onBrowseOsFile = useCallback(async (): Promise<string | null> => {
-    return providerFlows.open('file://');
-  }, []);
+  const onBrowseOsFile = useCallback(
+    (opts: WorkOptions) => providerFlows.open('file://', undefined, opts),
+    [],
+  );
 
-  const onCreateChooseFolder = useCallback(async ({ title, defaultFilename }: { title: string; defaultFilename: string }): Promise<string | null> => {
-    return providerFlows.create('file://', { title, defaultFilename });
-  }, []);
+  const onCreateChooseFolder = useCallback(
+    ({ title, defaultFilename }: { title: string; defaultFilename: string }, opts: WorkOptions) => (
+      providerFlows.create('file://', { title, defaultFilename }, opts)
+    ),
+    [],
+  );
 
-  const onLocateMissing = useCallback((missingUri: string) => {
-    void (async () => {
-      try {
-        const picked = await providerFlows.open('file://');
-        if (!picked) return;
-        stackStore.close(missingUri);
-        stackStore.dismissUndo();
-        await openLocation(picked);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    })();
-  }, [openLocation, stackStore]);
+  const onLocateMissing = useCallback(async (missingUri: string, opts: WorkOptions) => {
+    const picked = await onBrowseOsFile(opts);
+    if (!picked) return;
+    stackStore.close(missingUri);
+    stackStore.dismissUndo();
+    await openLocation(picked);
+  }, [onBrowseOsFile, openLocation, stackStore]);
 
-  const onRecreateMissing = useCallback((missingUri: string) => {
-    void (async () => {
-      try {
-        const recreated = await providerFlows.create('file://', { exactUri: missingUri });
-        if (recreated) pool.reloadUri(missingUri);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    })();
+  const onRecreateMissing = useCallback(async (missingUri: string, opts: WorkOptions) => {
+    const recreated = await providerFlows.create('file://', { exactUri: missingUri }, opts);
+    if (recreated) pool.reloadUri(missingUri);
   }, [pool]);
 
-  const onSaveLocalCopy = useCallback((sourceUri: string) => {
-    void (async () => {
-      try {
-        const session = pool.getSession(sourceUri);
-        const defaultFilename = slugifyNogginFilename(session?.title || 'copy');
-        const created = await providerFlows.create('file://', {
-          copyFromUri: sourceUri,
-          defaultFilename,
-        });
-        if (created) await openLocation(created);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    })();
+  const onSaveLocalCopy = useCallback(async (sourceUri: string, opts: WorkOptions) => {
+    const session = pool.getSession(sourceUri);
+    const defaultFilename = slugifyNogginFilename(session?.title || 'copy');
+    const created = await providerFlows.create('file://', { copyFromUri: sourceUri, defaultFilename }, opts);
+    if (created) await openLocation(created);
   }, [openLocation, pool]);
 
-  const onDropOpen = useCallback((payload: StackDropOpenPayload) => {
-    if (payload.uri) {
-      void openLocation(payload.uri, { insertAt: payload.insertAt });
-      return;
-    }
-    const file = payload.files[0];
-    if (!file) return;
-    const path = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
-    if (!path) {
-      setError("Could not determine the dropped file's path");
-      return;
-    }
-    void openLocation(pathToFileUri(path), { insertAt: payload.insertAt });
+  const onDropOpen = useCallback(async ({ uri, files, insertAt }: StackDropOpenPayload) => {
+    if (!uri && !files[0]) return;
+    await openLocation(uri || droppedFileUri(files[0]), { insertAt });
   }, [openLocation]);
 
   // Window-level file drop fallback (e.g., empty launcher or outside panes).
@@ -355,15 +312,13 @@ export function App({ initialLocation }: AppProps) {
       }
     };
     const onDragLeave = (e: DragEvent) => { if (e.relatedTarget === null) setDragging(false); };
-    const onDrop = async (e: DragEvent) => {
+    const onDrop = (e: DragEvent) => {
       setDragging(false);
       if (e.defaultPrevented || isOverAttachmentZone(e.target) || isOverStack(e.target)) return;
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      const path = window.dnd?.getPathForFile(file) || (file as { path?: string }).path || '';
-      if (!path) { setError("Could not determine the dropped file's path"); return; }
-      await openLocation(pathToFileUri(path));
+      void openDropped(async () => openLocation(droppedFileUri(file)));
     };
     window.addEventListener('dragenter', onDragEnter);
     window.addEventListener('dragover', onDragOver);
@@ -413,15 +368,10 @@ export function App({ initialLocation }: AppProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSelection, activeSession, activeSession?.tick]);
 
-  const activeDetailsActions = useMemo(() => {
-    if (!activeSession?.noggin) return null;
-    return createNogginActions(activeSession.noggin, {
-      middleware: async (fn) => {
-        try { return await fn(); }
-        catch (err) { setError(uiErrorMessage(err as NogginError)); throw err; }
-      },
-    });
-  }, [activeSession?.noggin]);
+  const activeDetailsActions = useMemo(
+    () => (activeSession?.noggin ? createNogginActions(activeSession.noggin) : null),
+    [activeSession?.noggin],
+  );
 
   const activeDetailsNormalize = useMemo(
     () => (activeSelection ? makeNormalizeAttachmentTarget(activeSelection.uri) : undefined),
@@ -504,16 +454,7 @@ export function App({ initialLocation }: AppProps) {
         onLocateMissing={onLocateMissing}
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
-        onViewSource={(sourceUri) => {
-          void getRpcClient().request<{ opened: boolean }>('host.openExternal', {
-            target: sourceUri,
-            nogginLocation: sourceUri,
-          }).then((res) => {
-            if (!res.opened) setError(`Could not open ${sourceUri}`);
-          }).catch((err) => {
-            setError(err instanceof Error ? err.message : String(err));
-          });
-        }}
+        onViewSource={onViewSource}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => {
           const session = pool.getSession(pane.uri);
@@ -527,7 +468,6 @@ export function App({ initialLocation }: AppProps) {
                 setSelectedByUri((prev) => ({ ...prev, [pane.uri]: id }));
                 if (id) setActiveSelection({ uri: pane.uri, id });
               }}
-              onError={setError}
               resolveDroppedFile={resolveDroppedFile}
               normalizeAttachmentTarget={makeNormalizeAttachmentTarget(pane.uri)}
               onOpenAttachment={makeOnOpenAttachment(pane.uri)}
@@ -550,7 +490,6 @@ export function App({ initialLocation }: AppProps) {
     <CollaboratorPresenceProvider
       presence={null}
       archiveDisabledReason={archiveDisabledReason}
-      onArchiveError={setError}
     >
     <div className="app">
       <TitleBar
@@ -566,12 +505,6 @@ export function App({ initialLocation }: AppProps) {
       />
       <div className="workspace">
         <main className="main" ref={mainRef}>
-          {error && (
-            <NogginBanner tone="error" onDismiss={() => setError(null)}>
-              {error}
-            </NogginBanner>
-          )}
-
           {detailsLocation === 'right' ? (
             <div className="main-row">
               <div className="main-col tree-col">
@@ -650,8 +583,6 @@ export function App({ initialLocation }: AppProps) {
         onCreateChooseFolder={onCreateChooseFolder}
       />
 
-      <HostServicesReactImpl />
-      {prompter.element}
       <ProvidersModal open={providersOpen} onClose={() => setProvidersOpen(false)} providers={providers} />
     </div>
     </CollaboratorPresenceProvider>
@@ -665,7 +596,6 @@ function DesktopPaneTree({
   session,
   selectedId,
   onSelect,
-  onError,
   resolveDroppedFile,
   normalizeAttachmentTarget,
   onOpenAttachment,
@@ -674,10 +604,9 @@ function DesktopPaneTree({
   session: DesktopPaneSession | undefined;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  onError: (msg: string | null) => void;
   resolveDroppedFile: (file: File) => string | null;
-  normalizeAttachmentTarget: (raw: string) => Promise<string>;
-  onOpenAttachment: (att: Attachment) => void;
+  normalizeAttachmentTarget: (raw: string, opts: WorkOptions) => Promise<string>;
+  onOpenAttachment: (att: Attachment, opts: WorkOptions) => Promise<void>;
 }) {
   const noggin = session?.noggin ?? null;
   const nodes = session?.nodes ?? [];
@@ -685,60 +614,29 @@ function DesktopPaneTree({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingIsNew, setRenamingIsNew] = useState(false);
 
-  const runVerb = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
-    if (!noggin) return null;
-    try { return await fn(); }
-    catch (err) {
-      onError(uiErrorMessage(err as NogginError));
-      return null;
-    }
-  }, [noggin, onError]);
-
-  const actions = useMemo(() => {
-    if (!noggin) return null;
-    return createNogginActions(noggin, {
-      middleware: async (fn) => {
-        try { return await fn(); }
-        catch (err) { onError(uiErrorMessage(err as NogginError)); throw err; }
-      },
-    });
-  }, [noggin, onError]);
+  const actions = useMemo(() => (noggin ? createNogginActions(noggin) : null), [noggin]);
 
   const onRequestRename = useCallback((id: string, opts?: { isNew?: boolean }) => {
     setRenamingId(id);
     setRenamingIsNew(opts?.isNew === true);
   }, []);
 
-  const onRenameEnd = useCallback(async ({ committed }: { committed: boolean }) => {
+  const onRenameEnd = useCallback(({ committed }: { committed: boolean }) => {
     const id = renamingId;
     const wasNew = renamingIsNew;
     setRenamingId(null);
     setRenamingIsNew(false);
-    if (!committed && wasNew && id && noggin) {
-      const key = keyFromRowId(id);
-      const live = noggin.findByKey(key);
-      if (live && 'title' in live && !live.title.trim()) {
-        const hasKids = noggin.childrenOf(live.key).length > 0;
-        await runVerb(() => noggin.delete({ key: live.key, recursive: hasKids }));
-      }
+    if (committed || !wasNew || !id || !noggin || !actions) return;
+    const live = noggin.findByKey(keyFromRowId(id));
+    if (live && 'title' in live && !live.title.trim()) {
+      void actions.delete(live.key, noggin.childrenOf(live.key).length > 0);
     }
-  }, [renamingId, renamingIsNew, noggin, runVerb]);
+  }, [renamingId, renamingIsNew, noggin, actions]);
 
-  const onAddFirstItem = useCallback(async (title?: string) => {
-    if (!noggin) return;
-    const trimmed = (title ?? '').trim();
-    if (trimmed) {
-      const result = await runVerb(() => noggin.add({ title: trimmed }));
-      if (result?.targetKey) onSelect(result.targetKey);
-    } else {
-      const result = await runVerb(() => noggin.add({ title: '' }));
-      if (result?.targetKey) {
-        onSelect(result.targetKey);
-        setRenamingId(result.targetKey);
-        setRenamingIsNew(true);
-      }
-    }
-  }, [noggin, onSelect, runVerb]);
+  const onAddFirstItem = useCallback(async (title: string) => {
+    const added = await actions?.quickAdd({ title });
+    if (added?.newKey) onSelect(added.newKey);
+  }, [actions, onSelect]);
 
   if (!noggin || !actions) {
     return (
@@ -754,7 +652,7 @@ function DesktopPaneTree({
     <div className="treepane">
       <NogginTree
         nodes={nodes}
-        emptyState={<EmptyTreeState onAdd={onAddFirstItem} readOnly={noggin.readOnly === true} />}
+        emptyState={<EmptyTreeState onAdd={onAddFirstItem} spot={quickAddSpot(noggin)} readOnly={noggin.readOnly === true} />}
         fileId={pane.uri}
         selectedId={selectedId}
         renamingId={renamingId}
@@ -765,13 +663,12 @@ function DesktopPaneTree({
         onOpenAttachment={onOpenAttachment}
         resolveDroppedFile={resolveDroppedFile}
         normalizeAttachmentTarget={normalizeAttachmentTarget}
-        onAttachmentDropError={onError}
       />
     </div>
   );
 }
 
-function EmptyTreeState({ onAdd, readOnly }: { onAdd: (title?: string) => void; readOnly?: boolean }) {
+function EmptyTreeState({ onAdd, spot, readOnly }: { onAdd: (title: string) => void; spot: string; readOnly?: boolean }) {
   const [value, setValue] = useState('');
   if (readOnly) {
     return (
@@ -804,14 +701,16 @@ function EmptyTreeState({ onAdd, readOnly }: { onAdd: (title?: string) => void; 
           placeholder="What's on your mind? Type and press Enter…"
           aria-label="First item title"
         />
-        <button
-          type="submit"
+        <WorkButton
+          spot={spot}
+          icon={<Icon name="add" />}
           className="empty-add-btn"
           disabled={!value.trim()}
+          onClick={submit}
           aria-label="Add item"
         >
-          <Icon name="add" /> Add
-        </button>
+          Add
+        </WorkButton>
       </form>
       <div className="empty-hint">
         After your first item, use keyboard gestures:{' '}

@@ -1,3 +1,5 @@
+// Reads what VS Code says about its sessions and the chats in them.
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,14 +86,6 @@ export function extractHostChatId(value, fallbackHostSessionId) {
     if (sessionId) return sessionId;
   }
   return cleanString(fallbackHostSessionId);
-}
-
-/** Canonical Collaborator ID for a Host Chat (`agent:<harness>/<hostChatId>`). */
-export function collaboratorIdForHostChat(hostChat) {
-  const id = cleanString(hostChat?.hostChatId);
-  if (!id) return null;
-  const harness = normalizeHarness(hostChat?.harness) ?? 'copilot';
-  return `agent:${harness}/${id}`;
 }
 
 function parseHostChatEntry(rawChat, owner) {
@@ -200,21 +194,17 @@ export function expandHostChats(hostSession) {
   }];
 }
 
-/** Read the owning Host Session's stable ID, live title, nested Host Chats, and workspace/git metadata. */
-export async function readHostSession(session) {
-  const result = await session.rpc.tools.execute({ name: 'get_current_session', arguments: {} });
-  if (typeof result !== 'string' && result.resultType !== 'success') {
-    throw new Error(result.error || result.textResultForLlm || 'Chat metadata lookup failed');
-  }
-  const metadata = JSON.parse(typeof result === 'string' ? result : result.textResultForLlm);
+/** Read `get_current_session`'s answer: the session, its live title, its chats, and where it works. */
+export function parseSession(text) {
+  const metadata = JSON.parse(text);
   if (!metadata || typeof metadata !== 'object' || typeof metadata.title !== 'string') {
     throw new Error('Chat metadata lookup returned no title');
   }
   return parseSessionMetadata(metadata);
 }
 
+/** VS Code saves a long answer to a file, and says where. */
 function readOffloadedToolText(text) {
-  if (typeof text !== 'string') return undefined;
   const match = text.match(/Saved to:\s*(.+?)(?:\r?\n|$)/i);
   const rawPath = match?.[1]?.trim();
   if (!rawPath) return undefined;
@@ -230,10 +220,8 @@ function readOffloadedToolText(text) {
   }
 }
 
-function parseSessionsResult(result) {
-  if (typeof result !== 'string' && result.resultType !== 'success') return [];
-  const rawText = typeof result === 'string' ? result : result.textResultForLlm;
-  if (typeof rawText !== 'string') return [];
+/** Read `list_sessions`'s answer. */
+export function parseSessions(rawText) {
   let text = rawText.trim();
   if (!text.startsWith('{') && !text.startsWith('[')) {
     const offloaded = readOffloadedToolText(rawText);
@@ -251,104 +239,18 @@ function parseSessionsResult(result) {
   return out;
 }
 
-/**
- * Read live Host Sessions via `list_sessions`.
- * Queries active (non-archived) sessions across all workspaces plus (unless
- * `opts.includeArchived === false`) archived sessions scoped to `opts.workspace`.
- */
-export async function readHostSessions(session, opts = {}) {
-  const workspace = cleanString(opts.workspace);
-  const includeArchived = opts.includeArchived !== false;
-  const calls = [
-    session.rpc.tools.execute({ name: 'list_sessions', arguments: {} })
-      .then(parseSessionsResult)
-      .catch(() => []),
-  ];
-  if (workspace && includeArchived) {
-    calls.push(
-      session.rpc.tools.execute({
-        name: 'list_sessions',
-        arguments: { workspace, includeArchived: true },
-      })
-        .then(parseSessionsResult)
-        .catch(() => []),
-    );
-  }
-  const batches = await Promise.all(calls);
-  // Put the workspace `includeArchived: true` batch first (when present) and
-  // merge `chats[]` across batches by `hostChatId` so archived nested chats
-  // inside an active Host Session are never dropped by the active-only batch.
-  const ordered = batches.length > 1 ? [...batches.slice(1), batches[0]] : batches;
+/** Make sessions listed more than once into one, with every chat either listing had. */
+export function mergeSessions(sessions) {
   const byId = new Map();
-  for (const batch of ordered) {
-    for (const info of batch) {
-      const existing = byId.get(info.id);
-      if (!existing) {
-        byId.set(info.id, info);
-      } else if (Array.isArray(info.chats) && info.chats.length > 0) {
-        const mergedChats = Array.isArray(existing.chats) ? [...existing.chats] : [];
-        const seenChatIds = new Set(mergedChats.map((c) => c.hostChatId));
-        for (const c of info.chats) {
-          if (!seenChatIds.has(c.hostChatId)) {
-            seenChatIds.add(c.hostChatId);
-            mergedChats.push(c);
-          }
-        }
-        byId.set(info.id, { ...existing, chats: mergedChats });
-      }
+  for (const session of sessions) {
+    const existing = byId.get(session.id);
+    if (!existing) {
+      byId.set(session.id, session);
+    } else if (session.chats?.length > 0) {
+      const chats = existing.chats ?? [];
+      const seen = new Set(chats.map((c) => c.hostChatId));
+      byId.set(session.id, { ...existing, chats: [...chats, ...session.chats.filter((c) => !seen.has(c.hostChatId))] });
     }
   }
   return [...byId.values()];
-}
-
-/**
- * Probe a single Host Session (active or archived) by its `hostSessionId`
- * via `list_sessions({ session })`.
- * Returns `null` if the RPC call itself failed or returned a non-success
- * result (so callers can distinguish transient errors from a genuinely deleted
- * session, which returns `[]`).
- */
-export async function probeHostSessionById(session, hostSessionId) {
-  const id = cleanString(hostSessionId);
-  if (!id || typeof session?.rpc?.tools?.execute !== 'function') return null;
-  try {
-    const res = await session.rpc.tools.execute({
-      name: 'list_sessions',
-      arguments: { session: `ahp-session:/${id}` },
-    });
-    if (typeof res !== 'string' && res?.resultType && res.resultType !== 'success') {
-      return null;
-    }
-    const sessions = parseSessionsResult(res);
-    const out = [];
-    for (const hs of sessions) {
-      for (const chat of expandHostChats(hs)) out.push(chat);
-    }
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Read live per-Host-Chat metadata across all Host Sessions returned by
- * `list_sessions`, flattening each multi-chat Host Session's `chats[]` into
- * individual Host Chat records keyed by `hostChatId`.
- */
-export async function readHostChats(session, opts = {}) {
-  const hostSessions = await readHostSessions(session, opts);
-  const byChatId = new Map();
-  for (const hs of hostSessions) {
-    for (const chat of expandHostChats(hs)) {
-      if (!byChatId.has(chat.hostChatId)) {
-        byChatId.set(chat.hostChatId, chat);
-      }
-    }
-  }
-  return [...byChatId.values()];
-}
-
-/** Read the host's current Host Session title, including manual renames outside the runtime. */
-export async function readHostChatTitle(session) {
-  return (await readHostSession(session)).title;
 }

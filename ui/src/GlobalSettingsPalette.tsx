@@ -8,10 +8,14 @@ import { useEffect, useId, useState, type ReactElement } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
 import { NogginSettings, type NogginSettingsProps } from './NogginSettings';
+import { WorkButton, WorkIndicator, useMayFinish } from './WorkIndicator';
 import { cn } from './cn';
 import { copyText } from './internal/clipboard';
+import { NEW_NOGGIN_SPOT, OPEN_NOGGIN_SPOT, renameNoggin, useViewSource } from './internal/nogginWork';
 import { useHoverExpandPalette } from './internal/useHoverExpandPalette';
 import { displayLocationLabel } from './nogginStackStore';
+import { SETTINGS_SPOT } from './settings';
+import { nogginSpot, startWork, type WorkOptions } from './work.js';
 
 /** @public Metadata for the currently open noggin surfaced in {@link GlobalSettingsPalette}'s Properties popover. */
 export interface OpenNogginProperties {
@@ -30,9 +34,9 @@ export interface GlobalSettingsPaletteProps {
   /** Currently open noggin, when one is open (enables Properties and Close noggin). */
   readonly openNoggin?: OpenNogginProperties | null;
   /** Rename the currently open noggin inline from the Properties popover. */
-  readonly onRenameNoggin?: (uri: string, nextTitle: string) => void | Promise<void>;
+  readonly onRenameNoggin?: (uri: string, nextTitle: string, opts: WorkOptions) => Promise<unknown>;
   /** Show the noggin's source, given its `sourceUri`. */
-  readonly onViewSource?: (sourceUri: string) => void | Promise<void>;
+  readonly onViewSource?: (sourceUri: string, opts: WorkOptions) => Promise<unknown>;
   /** Close the currently open noggin. */
   readonly onCloseNoggin?: (uri: string) => void;
   /** Open the New noggin dialog. */
@@ -40,7 +44,7 @@ export interface GlobalSettingsPaletteProps {
   /** Open the Open noggin dialog. */
   readonly onOpen?: () => void;
   /** Start sending feedback. Available with or without an open noggin. */
-  readonly onSendFeedback?: () => void;
+  readonly onSendFeedback?: (opts: WorkOptions) => Promise<unknown>;
   /** Disable opening Global Settings (e.g. before SettingsStore connects). */
   readonly disabled?: boolean;
   /** See {@link NogginSettingsProps}. */
@@ -70,9 +74,10 @@ export function GlobalSettingsPalette({
   });
   const titleInputId = useId();
   const [titleDraft, setTitleDraft] = useState('');
-  const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle');
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [titleSaved, setTitleSaved] = useState(false);
   const [copiedUri, setCopiedUri] = useState(false);
+  const mayFinish = useMayFinish();
+  const viewSource = useViewSource(onViewSource);
 
   const openUri = openNoggin?.uri ?? null;
   const savedTitle = (openNoggin?.title ?? '').trim();
@@ -92,24 +97,22 @@ export function GlobalSettingsPalette({
       return;
     }
     setTitleDraft(savedTitle);
-    setSaveState('idle');
-    setSaveError(null);
+    setTitleSaved(false);
   }, [openUri, savedTitle]);
 
   useEffect(() => {
     if (propertiesOpen) {
       setTitleDraft(savedTitle);
-      setSaveState('idle');
-      setSaveError(null);
+      setTitleSaved(false);
       setCopiedUri(false);
     }
   }, [propertiesOpen, savedTitle]);
 
   useEffect(() => {
-    if (saveState !== 'saved') return;
-    const t = window.setTimeout(() => setSaveState('idle'), 1800);
+    if (!titleSaved) return;
+    const t = window.setTimeout(() => setTitleSaved(false), 1800);
     return () => window.clearTimeout(t);
-  }, [saveState]);
+  }, [titleSaved]);
 
   useEffect(() => {
     if (!copiedUri) return;
@@ -117,19 +120,12 @@ export function GlobalSettingsPalette({
     return () => window.clearTimeout(t);
   }, [copiedUri]);
 
-  const commitTitle = async () => {
+  const commitTitle = () => {
     if (!canRename || !openUri || !onRenameNoggin) return;
     const next = titleDraft.trim();
     if (next === savedTitle) return;
-    setSaveState('idle');
-    setSaveError(null);
-    try {
-      await onRenameNoggin(openUri, next);
-      setSaveState('saved');
-    } catch (err) {
-      setSaveState('error');
-      setSaveError(err instanceof Error ? err.message : String(err));
-    }
+    setTitleSaved(false);
+    void renameNoggin(openUri, (opts) => onRenameNoggin(openUri, next, opts)).then(() => setTitleSaved(true));
   };
 
   const hasOpenActions = Boolean(openNoggin);
@@ -162,8 +158,13 @@ export function GlobalSettingsPalette({
                 aria-label="Noggin properties"
                 title={savedTitle ? `Properties — ${savedTitle}` : 'Noggin properties'}
               >
-                <span className="noggin-palette-icon" aria-hidden="true">
-                  <Icon name="info" />
+                <span className="noggin-palette-icon">
+                  <WorkIndicator
+                    spots={[nogginSpot(openNoggin.uri, 'title'), ...(sourceUri ? [nogginSpot(sourceUri, 'source')] : [])]}
+                    passive
+                  >
+                    <Icon name="info" />
+                  </WorkIndicator>
                 </span>
                 <span className="noggin-global-settings-island-text">
                   <span className="noggin-global-settings-island-text-inner">
@@ -203,7 +204,8 @@ export function GlobalSettingsPalette({
                 <div className="noggin-properties-field">
                   <div className="noggin-properties-label-row">
                     <label htmlFor={titleInputId} className="noggin-properties-label">Title</label>
-                    {saveState === 'saved' && (
+                    <WorkIndicator spots={[nogginSpot(openNoggin.uri, 'title')]} />
+                    {titleSaved && (
                       <span className="noggin-properties-status" role="status">
                         <Icon name="check" /> Saved
                       </span>
@@ -217,12 +219,12 @@ export function GlobalSettingsPalette({
                     placeholder={locationDisplay || 'Untitled noggin'}
                     disabled={!canRename}
                     onChange={(event) => setTitleDraft(event.currentTarget.value)}
-                    onBlur={() => { void commitTitle(); }}
+                    onBlur={commitTitle}
                     onKeyDown={(event) => {
                       event.stopPropagation();
                       if (event.key === 'Enter') {
                         event.preventDefault();
-                        void commitTitle();
+                        commitTitle();
                       } else if (event.key === 'Escape') {
                         event.preventDefault();
                         if (titleDraft !== savedTitle) {
@@ -233,9 +235,6 @@ export function GlobalSettingsPalette({
                       }
                     }}
                   />
-                  {saveState === 'error' && saveError && (
-                    <div className="noggin-properties-error" role="alert">{saveError}</div>
-                  )}
                 </div>
 
                 <div className="noggin-properties-field">
@@ -259,18 +258,20 @@ export function GlobalSettingsPalette({
                 </div>
 
                 {sourceUri && onViewSource && (
-                  <button
-                    type="button"
+                  <WorkButton
+                    spot={nogginSpot(sourceUri, 'source')}
                     className="noggin-dialog-btn noggin-properties-source-btn"
                     title="Open what this noggin is stored in"
+                    icon={<Icon name="go-to-file" />}
                     onClick={() => {
-                      setPropertiesOpen(false);
-                      collapseNow();
-                      void onViewSource(sourceUri);
+                      void viewSource(sourceUri).then(() => {
+                        setPropertiesOpen(false);
+                        collapseNow();
+                      });
                     }}
                   >
-                    <Icon name="go-to-file" /> View source
-                  </button>
+                    {' '}View source
+                  </WorkButton>
                 )}
               </Popover.Content>
             </Popover.Portal>
@@ -305,8 +306,10 @@ export function GlobalSettingsPalette({
         <span className="noggin-global-settings-island-sep" role="separator" aria-hidden="true" />
       )}
       {onNew && (
-        <button
-          type="button"
+        <WorkButton
+          spot={NEW_NOGGIN_SPOT}
+          icon={<Icon name="add" />}
+          iconClassName="noggin-palette-icon"
           className="noggin-global-settings-island-btn"
           aria-label="New noggin"
           title="Create a new noggin"
@@ -316,19 +319,18 @@ export function GlobalSettingsPalette({
             if (event.detail > 0) event.currentTarget.blur();
           }}
         >
-          <span className="noggin-palette-icon" aria-hidden="true">
-            <Icon name="add" />
-          </span>
           <span className="noggin-global-settings-island-text">
             <span className="noggin-global-settings-island-text-inner">
               <span className="noggin-palette-label">New noggin…</span>
             </span>
           </span>
-        </button>
+        </WorkButton>
       )}
       {onOpen && (
-        <button
-          type="button"
+        <WorkButton
+          spot={OPEN_NOGGIN_SPOT}
+          icon={<Icon name="folder-opened" />}
+          iconClassName="noggin-palette-icon"
           className="noggin-global-settings-island-btn"
           aria-label="Open noggin"
           title="Open a noggin (Ctrl+K)"
@@ -338,15 +340,12 @@ export function GlobalSettingsPalette({
             if (event.detail > 0) event.currentTarget.blur();
           }}
         >
-          <span className="noggin-palette-icon" aria-hidden="true">
-            <Icon name="folder-opened" />
-          </span>
           <span className="noggin-global-settings-island-text">
             <span className="noggin-global-settings-island-text-inner">
               <span className="noggin-palette-label">Open noggin…</span>
             </span>
           </span>
-        </button>
+        </WorkButton>
       )}
       {(hasFileActions || hasOpenActions) && (
         <span className="noggin-global-settings-island-sep" role="separator" aria-hidden="true" />
@@ -355,9 +354,11 @@ export function GlobalSettingsPalette({
         appSettings={appSettings}
         agentSettingsDescription={agentSettingsDescription}
         trigger={(
-          <button
-            type="button"
+          <WorkButton
+            spot={SETTINGS_SPOT}
             className="noggin-global-settings-island-btn"
+            icon={<Icon name="settings-gear" />}
+            iconClassName="noggin-palette-icon"
             aria-label="Global settings"
             title="Global settings"
             disabled={disabled}
@@ -366,38 +367,37 @@ export function GlobalSettingsPalette({
               if (event.detail > 0) event.currentTarget.blur();
             }}
           >
-            <span className="noggin-palette-icon" aria-hidden="true">
-              <Icon name="settings-gear" />
-            </span>
             <span className="noggin-global-settings-island-text">
               <span className="noggin-global-settings-island-text-inner">
                 <span className="noggin-palette-label">Global settings</span>
               </span>
             </span>
-          </button>
+          </WorkButton>
         )}
       />
       {onSendFeedback && (
-        <button
-          type="button"
+        <WorkButton
+          spot="feedback"
           className="noggin-global-settings-island-btn"
+          icon={<Icon name="feedback" />}
+          iconClassName="noggin-palette-icon"
           aria-label="Send feedback"
           title="Send feedback"
           onClick={(event) => {
             collapseNow();
-            onSendFeedback();
+            void startWork(
+              { spot: 'feedback', doing: 'Opening the feedback page', mayFinish },
+              (signal) => onSendFeedback({ signal }),
+            );
             if (event.detail > 0) event.currentTarget.blur();
           }}
         >
-          <span className="noggin-palette-icon" aria-hidden="true">
-            <Icon name="feedback" />
-          </span>
           <span className="noggin-global-settings-island-text">
             <span className="noggin-global-settings-island-text-inner">
               <span className="noggin-palette-label">Send feedback…</span>
             </span>
           </span>
-        </button>
+        </WorkButton>
       )}
     </div>
   );

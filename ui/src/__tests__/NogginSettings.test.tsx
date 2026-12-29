@@ -122,23 +122,24 @@ describe('<NogginSettings>', () => {
     expect(within(instructions).getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
-  it('shows failed saves without claiming success, and clears the error on a successful retry', async () => {
+  it('shows a failed save on its own setting, and tries it again', async () => {
     const { store } = setup();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Global settings' }));
-    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const save = vi.spyOn(store, 'set').mockRejectedValueOnce(new Error('Disk is read-only'));
     try {
       await user.click(screen.getByLabelText('Context for helper agents'));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: Disk is read-only');
+      const row = screen.getByLabelText('Context for helper agents').closest('label')!;
+      await user.click(await within(row).findByRole('button', { name: 'Saving settings failed' }));
       expect(screen.getByLabelText('Context for helper agents')).not.toBeChecked();
-      expect(log).toHaveBeenCalled();
-      await user.click(screen.getByLabelText('Context for helper agents'));
-      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      const details = screen.getByRole('dialog', { name: 'Saving settings failed' });
+      expect(details).toHaveTextContent('Disk is read-only');
+      await user.click(within(details).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.getByLabelText('Context for helper agents')).toBeChecked());
+      expect(screen.queryByRole('button', { name: 'Saving settings failed' })).not.toBeInTheDocument();
       expect(store.get('agent.subagentContext')).toBe(true);
     } finally {
       save.mockRestore();
-      log.mockRestore();
     }
   });
 
@@ -209,7 +210,7 @@ describe('<NogginInstructionsDialog>', () => {
 
     const fileBtn = screen.getByRole('button', { name: /C:\\repos\\noggin\\\.noggin\.yaml/i });
     await user.click(fileBtn);
-    expect(onViewSource).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml');
+    expect(onViewSource).toHaveBeenCalledWith('file:///C:/repos/noggin/.noggin.yaml', { signal: expect.any(AbortSignal) });
 
     const withoutSource = await openMemoryNoggin();
 

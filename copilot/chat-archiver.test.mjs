@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openStateDb } from '../settings/src/state-db.ts';
 import { createChatArchiver } from './chat-archiver.mjs';
+import { bridgesOver } from './test-bridges.mjs';
 
 const link = (session, chat) => `agent-host-session://ahp-session/${session}${chat ? `?chat=${chat}` : ''}`;
 // Noggins hear of each other's requests within 250 ms.
@@ -67,7 +68,7 @@ function noggin(session, chat, { start = true, ...overrides } = {}) {
       const store = openRequests();
       return () => store;
     })(),
-    getSession: async () => ({ rpc: { tools: { execute: ({ name, arguments: args }) => host.execute(self, name, args) } } }),
+    vscode: bridgesOver({ rpc: { tools: { execute: async ({ name, arguments: args }) => host.execute(self, name, args) } } }).vscode,
     onArchived,
     timing,
     ...overrides,
@@ -180,7 +181,7 @@ describe('createChatArchiver', () => {
 
   it('takes over from a noggin that went away partway through', async () => {
     const a = noggin('s1', 'a', { timing: { ...timing, graceMs: 60_000 } });
-    noggin('s2', undefined, { getSession: () => new Promise(() => {}) });
+    noggin('s2', undefined, { vscode: bridgesOver(new Promise(() => {})).vscode });
     await a.archive({ chat: a.self.link });
     await vi.waitFor(async () => expect((await pending())[0].claim?.by).toBe('s2/main'), { timeout: 5_000 });
 

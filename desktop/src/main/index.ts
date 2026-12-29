@@ -1,9 +1,11 @@
 // Electron main process — window shell + native application menu.
 //
-// The noggin engine, file provider, and HostServices run behind the
-// per-window noggin-rpc server (see engine.ts). This file owns only:
+// The noggin engine and file provider run behind the per-window
+// noggin-rpc server (see engine.ts). This file owns only:
 //   - the BrowserWindow + window lifecycle
 //   - the native application menu (built-in roles + Help links)
+//   - app updates
+//   - the answers to the window's own requests
 //
 // The menu carries no noggin-specific actions and never talks to the
 // renderer; app actions live in the renderer's own controls and
@@ -13,7 +15,6 @@ import {
   app,
   BrowserWindow,
   dialog,
-  ipcMain,
   Menu,
   nativeTheme,
   shell,
@@ -28,10 +29,10 @@ import path from 'node:path';
 import url from 'node:url';
 
 import { attachRpcServer, type AttachedRpcServer } from './engine.js';
-import { feedbackUrl } from '@noggin/rpc';
+import { openAttachment } from './open-attachment.js';
+import { feedbackUrl, type AppRequestHandlers } from '@noggin/rpc';
 import { normalizeAttachmentTarget } from '@noggin/engine/providers/file';
-import { UPDATER_IPC, type UpdaterStatus } from '@shared/updater.js';
-import { HELP_IPC } from '@shared/help.js';
+import type { DesktopRequests, UpdaterStatus } from '../renderer/src/desktop-requests.js';
 
 const __filename = url.fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -139,6 +140,13 @@ async function createWindow(): Promise<void> {
     },
   });
 
+  attachedRpc = attachRpcServer(mainWindow, windowRequests);
+  mainWindow.on('closed', () => {
+    void attachedRpc?.dispose();
+    attachedRpc = null;
+    mainWindow = null;
+  });
+
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
     await mainWindow.loadURL(devUrl);
@@ -146,15 +154,6 @@ async function createWindow(): Promise<void> {
   } else {
     await mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   }
-
-  // Phase 4: engine lives in main now. Stand up the noggin-rpc server
-  // bound to this window's webContents. One server per window.
-  attachedRpc = attachRpcServer(mainWindow);
-  mainWindow.on('closed', () => {
-    void attachedRpc?.dispose();
-    attachedRpc = null;
-    mainWindow = null;
-  });
 }
 
 // ── Application menu ──────────────────────────────────────────────────────
@@ -247,7 +246,7 @@ function installMenu(): void {
       submenu: [
         { label: 'Documentation', click: () => shell.openExternal(DOCS_URL) },
         { label: 'GitHub Repository', click: () => shell.openExternal(REPO_URL) },
-        { label: 'Send feedback\u2026', click: sendFeedback },
+        { label: 'Send feedback\u2026', click: () => { void sendFeedback(); } },
         { type: 'separator' },
         { label: 'Check for Updates\u2026', click: () => { void handleCheckForUpdates(); } },
         { label: `About ${app.name}`, click: () => { void handleAbout(); } },
@@ -263,9 +262,9 @@ function installMenu(): void {
 const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 
 /** Open GitHub's feedback page with the app details filled in. */
-function sendFeedback(): void {
+function sendFeedback(): Promise<void> {
   const os = `${OS_NAMES[process.platform] ?? process.platform} ${process.getSystemVersion()}`;
-  void shell.openExternal(feedbackUrl([`noggin ${app.getVersion()}`, 'Desktop app', os]));
+  return shell.openExternal(feedbackUrl([`noggin ${app.getVersion()}`, 'Desktop app', os]));
 }
 
 /**
@@ -325,7 +324,7 @@ async function handleCheckForUpdates(): Promise<void> {
 
   // Kick a check through the shared state machine so the title-bar
   // pill updates at the same time as this dialog.
-  void triggerCheck();
+  triggerCheck().catch(() => { /* the check below says what's wrong */ });
   try {
     const result = await autoUpdater.checkForUpdates();
     const latest = result?.updateInfo?.version;
@@ -360,7 +359,6 @@ async function handleCheckForUpdates(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   installMenu();
-  installIpcHandlers();
   installThemeFollow();
   await createWindow();
   scheduleUpdateCheck();
@@ -382,79 +380,75 @@ function installThemeFollow(): void {
   });
 }
 
-// ── Updater state machine + IPC ───────────────────────────────────────────
+// ── The window's own requests ─────────────────────────────────────────────
+
+const windowRequests: AppRequestHandlers<DesktopRequests> = {
+  'attachment.normalize': ({ target, noggin }) => normalizeAttachmentTarget(target, noggin),
+  'attachment.open': ({ target, noggin }) => openAttachment(target, noggin),
+
+  'update.status': () => updaterStatus,
+  'update.check': async () => {
+    try {
+      await triggerCheck();
+    } catch (err) {
+      // Shown on what the user clicked, so not as an update status as well.
+      setUpdaterStatus({ kind: 'idle' });
+      throw err;
+    }
+  },
+  'update.install': () => {
+    if (updaterStatus.kind !== 'downloaded') throw new Error('No update has been downloaded yet');
+    // isSilent=true so NSIS runs headless; isForceRunAfter=true so the
+    // new version launches once the swap completes.
+    autoUpdater.quitAndInstall(true, true);
+  },
+
+  // Answered once it's on screen, not when the user closes it.
+  'about.show': () => { void handleAbout(); },
+  'feedback.send': () => sendFeedback(),
+};
+
+// ── Updater state machine ─────────────────────────────────────────────────
 
 /**
  * Current updater state, shared between the modal dialog flow, the
- * Help menu handler, and the renderer's title-bar indicator. Renderer
- * subscribes via `UPDATER_IPC.status` and requests actions via
- * `UPDATER_IPC.checkNow` / `UPDATER_IPC.restartNow`.
+ * Help menu handler, and the window's title-bar indicator.
  */
 let updaterStatus: UpdaterStatus = { kind: 'idle' };
 
 function setUpdaterStatus(next: UpdaterStatus): void {
   updaterStatus = next;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(UPDATER_IPC.status, next);
-  }
-}
-
-function installIpcHandlers(): void {
-  ipcMain.handle(UPDATER_IPC.getStatus, () => updaterStatus);
-  ipcMain.on(UPDATER_IPC.checkNow, () => {
-    void triggerCheck();
-  });
-  ipcMain.on(UPDATER_IPC.restartNow, () => {
-    // isSilent=true so NSIS runs headless; isForceRunAfter=true so the
-    // new version launches once the swap completes.
-    if (updaterStatus.kind === 'downloaded') {
-      autoUpdater.quitAndInstall(true, true);
-    }
-  });
-
-  // Help — hamburger menu items in the custom title bar. All come
-  // from user clicks in the renderer; guarded by a narrow URL
-  // allowlist so a compromised renderer can't turn `openExternal`
-  // into an arbitrary-URL launcher.
-  const allowedHelpUrls = new Set([REPO_URL, DOCS_URL]);
-  ipcMain.on(HELP_IPC.openUrl, (_e, url: unknown) => {
-    if (typeof url === 'string' && allowedHelpUrls.has(url)) {
-      void shell.openExternal(url);
-    }
-  });
-  ipcMain.on(HELP_IPC.sendFeedback, sendFeedback);
-  ipcMain.on(HELP_IPC.showAbout, () => {
-    void handleAbout();
-  });
-  ipcMain.handle('dnd:normalize-attachment', (_e, rawTarget: unknown, nogginLocation: unknown) => {
-    if (typeof rawTarget !== 'string') return '';
-    return normalizeAttachmentTarget(rawTarget, typeof nogginLocation === 'string' ? nogginLocation : undefined);
-  });
+  attachedRpc?.server.sendUpdate('update', next);
 }
 
 // electron-updater reads the `publish:` block from electron-builder.yml
 // (baked into app-update.yml at package time) and checks the GitHub
 // Release matching the current version. Only meaningful in packaged
-// builds — dev runs have no app-update.yml. Failures are logged and
-// swallowed so an offline launch never blocks the UI.
+// builds — dev runs have no app-update.yml. A failure only sets the
+// status, so an offline launch never blocks the UI.
 function scheduleUpdateCheck(): void {
   if (!app.isPackaged) return;
-  installUpdaterHandlers();
-  void triggerCheck();
+  triggerCheck().catch(() => { /* the status says so */ });
 }
 
+let checking: Promise<void> | undefined;
+
+/** Checks for an update, or joins the check that's running. Rejects if it fails. */
 async function triggerCheck(): Promise<void> {
-  if (!app.isPackaged) return;
-  // Don't overlap checks; if we're already past 'checking' the user
-  // gets the current state, and if we're in the middle of a download
-  // there's no reason to re-check.
-  if (updaterStatus.kind === 'checking' || updaterStatus.kind === 'downloading') return;
+  // In the middle of a download there's no reason to re-check.
+  if (!app.isPackaged || updaterStatus.kind === 'downloading') return;
+  checking ??= checkNow().finally(() => { checking = undefined; });
+  await checking;
+}
+
+async function checkNow(): Promise<void> {
   installUpdaterHandlers();
   setUpdaterStatus({ kind: 'checking' });
   try {
     await autoUpdater.checkForUpdates();
   } catch (err) {
     setUpdaterStatus({ kind: 'error', message: String((err as Error)?.message ?? err) });
+    throw err;
   }
 }
 

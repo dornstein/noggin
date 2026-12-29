@@ -36,13 +36,19 @@ export interface SettingsDisposable {
   dispose(): void;
 }
 
+/** @public Options for {@link SettingsStore.set}. */
+export interface SetSettingOptions {
+  /** Aborted to stop the change from being saved. If it's too late for that, the change is saved as usual. */
+  readonly signal?: AbortSignal;
+}
+
 /** @public A place settings are read from and written to. */
 export interface SettingsStore {
   /** The current value. Per-noggin settings need `noggin` (its location);
    *  global settings must not have one. */
   get<K extends SettingId>(id: K, noggin?: string): SettingValue<K>;
   /** Change one value. Rejects with a {@link NogginSettingsError}. */
-  set<K extends SettingId>(id: K, value: SettingValue<K>, noggin?: string): Promise<void>;
+  set<K extends SettingId>(id: K, value: SettingValue<K>, noggin?: string, opts?: SetSettingOptions): Promise<void>;
   /** Fires for every effective value that changes. */
   onDidChange(listener: (change: SettingChange) => void): SettingsDisposable;
 }
@@ -92,7 +98,7 @@ export interface SettingsBackend {
   load(): SettingsDocument | null | undefined;
   /** Save what `change` makes of the stored document, and return it. May
    *  run `change` more than once. */
-  update(change: (doc: SettingsDocument) => SettingsDocument): SettingsDocument | Promise<SettingsDocument>;
+  update(change: (doc: SettingsDocument) => SettingsDocument, opts?: SetSettingOptions): SettingsDocument | Promise<SettingsDocument>;
   normalize?: (location: string) => string;
   onError?: (error: NogginSettingsError) => void;
 }
@@ -135,10 +141,10 @@ export function createDocumentSettingsStore(backend: SettingsBackend): DocumentS
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       return readSetting(doc, def, key) as SettingValue<typeof id>;
     },
-    async set(id, value, noggin) {
+    async set(id, value, noggin, opts) {
       const { def, key } = checkSettingAccess(id, noggin, backend.normalize);
       checkSettingValue(def, value);
-      const saved = backend.update((stored) => withSetting(stored, id, value, key));
+      const saved = backend.update((stored) => withSetting(stored, id, value, key), opts);
       replace(saved instanceof Promise ? await saved : saved);
     },
     onDidChange(listener) {

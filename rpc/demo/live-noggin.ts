@@ -57,7 +57,7 @@ function renderItems(items) {
 //
 // In Phase 2 this whole block becomes:
 //   import { createNogginRpcServer } from '@noggin/rpc-server';
-//   createNogginRpcServer({ transport, engine, providers, hostServices });
+//   createNogginRpcServer({ transport });
 //
 // For Phase 1 we hand-wire it so the demo runs with no extra deps.
 

@@ -9,9 +9,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { openNoggin, runTransactionPlan, verbs } from '../noggin-api.mjs';
-import { openFileNoggin } from '../providers/file.mjs';
+import { createFileNoggin, openFileNoggin } from '../providers/file.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
 import { localStorageProvider } from '../providers/localstorage.mjs';
+import { openDatabase } from '../providers/sqlite.mjs';
 import { makeBrowserStoragePair } from './provider-fixtures.mjs';
 import { withFolder } from './saving-helpers.mjs';
 
@@ -67,6 +68,19 @@ for (const [name, withNoggin] of Object.entries(PROVIDERS)) {
       }));
     }
 
+    it('saves nothing, and gives the reason, when it was stopped first', () => withNoggin(async (noggin, saved) => {
+      const reason = new Error('changed my mind');
+      const stopping = new AbortController();
+      let events = 0;
+      noggin.onDidChange(() => { events += 1; });
+      const stopped = noggin.add({ title: 'stopped', by }, { signal: stopping.signal });
+      stopping.abort(reason);
+      await assert.rejects(stopped, reason);
+      assert.deepEqual([titles(noggin), titles(await saved()), events], [[], [], 0]);
+      await noggin.add({ title: 'after', by }, { signal: new AbortController().signal });
+      assert.deepEqual(titles(await saved()), ['after']);
+    }));
+
     it('builds the reply from what was saved', () => withNoggin(async (noggin, saved) => {
       const { value, before, after } = await noggin.transact(() => ({
         ops: [addOp('new')],
@@ -78,6 +92,36 @@ for (const [name, withNoggin] of Object.entries(PROVIDERS)) {
     }));
   });
 }
+
+describe('stopping a change to a file noggin', () => {
+  const reason = new Error('changed my mind');
+
+  it('does not wait for the one before it, and lets the one after it through', () => withFolder(async (dir) => {
+    const file = path.join(dir, '.noggin.yaml');
+    const noggin = await openNoggin(pathToFileURL(file).href, { pollIntervalMs: 0, shared: false });
+    await verbs.add(noggin, { title: 'first', by });
+    const other = openDatabase(path.join(`${file}.saving`, 'lock.db'));
+    other.exec('BEGIN IMMEDIATE; PRAGMA user_version = 1');
+    const stopping = new AbortController();
+    const before = verbs.add(noggin, { title: 'before', by });
+    const stopped = verbs.add(noggin, { title: 'stopped', by }, { signal: stopping.signal });
+    const after = verbs.add(noggin, { title: 'after', by });
+    stopping.abort(reason);
+    await assert.rejects(stopped, reason);
+    assert.deepEqual(titles(noggin), ['first']);
+    other.exec('ROLLBACK');
+    other.close();
+    await Promise.all([before, after]);
+    assert.deepEqual(titles(noggin), ['first', 'before', 'after']);
+    await noggin.dispose();
+  }));
+
+  it('does not create a new one', () => withFolder(async (dir) => {
+    const file = path.join(dir, 'new.yaml');
+    await assert.rejects(createFileNoggin(file, { signal: AbortSignal.abort(reason) }), reason);
+    assert.equal(fs.existsSync(file), false);
+  }));
+});
 
 describe('running every plan twice', () => {
   /** Everything that can change a noggin, one after another. */
@@ -143,14 +187,14 @@ describe('running every plan twice', () => {
     let ranTwice = 0;
     const twice = await run((noggin) => {
       const { transact } = noggin;
-      noggin.transact = (plan) => transact.call(noggin, (doc) => {
+      noggin.transact = (plan, options) => transact.call(noggin, (doc) => {
         // The first run sees contents that turn out to be out of date.
         const earlier = structuredClone(doc);
         earlier.items.unshift({ key: 'k-0', parentKey: null, title: 'gone since', status: 'pending', createdAt: '2026-01-01T00:00:00.000Z', history: [] });
         runTransactionPlan(earlier, plan);
         ranTwice += 1;
         return plan(doc);
-      });
+      }, options);
     });
     assert.ok(ranTwice >= STEPS.length - 1);
     const doc = ({ items, title, instructions, skills, collaborators, deleted }) => ({ items, title, instructions, skills, collaborators, deleted });

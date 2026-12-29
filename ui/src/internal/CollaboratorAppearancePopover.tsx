@@ -13,6 +13,7 @@ import {
 } from '../activity';
 import { cn } from '../cn';
 import { Icon } from '../Icon';
+import { clearFailed, collaboratorSpot, startWork } from '../work.js';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 
 export interface CollaboratorAppearancePopoverProps {
@@ -58,17 +59,20 @@ export function CollaboratorAppearancePopover({
       : undefined;
   const canReset = Boolean(customIcon) || (by === 'user' ? color !== null : true);
 
-  const handleSelectColor = (slot: number | null) => {
-    void noggin.setCollaboratorAppearance({ id: by, color: slot }).catch(() => {});
+  const change = (
+    name: 'color' | 'icon' | 'reset',
+    doing: string,
+    changes: Omit<Parameters<Noggin['setCollaboratorAppearance']>[0], 'id'>,
+  ) => {
+    const spot = collaboratorSpot(by);
+    clearFailed(spot, name === 'reset' ? ['color', 'icon'] : 'reset');
+    void startWork({ spot, name, doing, edit: true }, (signal) => (
+      noggin.setCollaboratorAppearance({ id: by, ...changes }, { signal })
+    ));
   };
-
-  const handleSelectIcon = (icon: CollaboratorIcon) => {
-    void noggin.setCollaboratorAppearance({ id: by, icon }).catch(() => {});
-  };
-
-  const handleReset = () => {
-    void noggin.setCollaboratorAppearance({ id: by, color: 'default', icon: null }).catch(() => {});
-  };
+  const handleSelectColor = (slot: number | null) => change('color', 'Changing color', { color: slot });
+  const handleSelectIcon = (icon: CollaboratorIcon) => change('icon', 'Changing icon', { icon });
+  const handleReset = () => change('reset', 'Resetting icon and color', { color: 'default', icon: null });
 
   return (
     <Popover.Root

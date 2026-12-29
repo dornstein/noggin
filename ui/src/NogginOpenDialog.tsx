@@ -8,6 +8,7 @@ import { useMemo, type ReactElement } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Icon } from './Icon';
 import { NogginOpenContent } from './internal/NogginOpenContent';
+import type { WorkOptions } from './work.js';
 import type { NogginBrowserEntry } from './NogginEmptyLauncher';
 import { normalizeStackUri, normalizeWorkspacePath } from './nogginStackStore';
 
@@ -28,9 +29,9 @@ export interface NogginOpenDialogProps {
   /** Optional known metadata (title, counts) keyed by URI. */
   readonly metadataByUri?: Readonly<Record<string, Omit<NogginBrowserEntry, 'uri'>>>;
   /** Open a URI (or raw path/URL input; host resolves bare paths). */
-  readonly onOpenLocation: (locationOrUri: string) => void | Promise<void>;
+  readonly onOpenLocation: (locationOrUri: string, opts: WorkOptions) => void | Promise<void>;
   /** Trigger native OS file picker (`provider.open('file://')`). Returns chosen canonical URI or null. */
-  readonly onBrowseOsFile?: () => Promise<string | null>;
+  readonly onBrowseOsFile?: (opts: WorkOptions) => Promise<string | null>;
 }
 
 /** @public Open-noggin modal shared across hosts. */

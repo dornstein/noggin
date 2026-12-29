@@ -509,6 +509,10 @@ collaborators:
     color: 3
     icon: palette
     archived: true
+  - id: agent:copilot/4e51b4d9-0e16-4ad8-9625-228035d821ae
+    name: Open Noggin
+    color: 1
+    icon: bulb
 items:
   - key: i-20261205-000655-efa653
     parentKey: null

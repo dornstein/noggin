@@ -207,9 +207,12 @@ test('a noggin has the same cards however it is opened', async (t) => {
     const posted = await mcp.callTool('noggin_notify', { noggin, summary: `From ${noggin}`, replace: false });
     assert.equal(posted.isError, false, posted.text);
   }
+  // While the server saves when its agent was seen, `list` gives what was last read.
+  await state.cards.whenRead();
   assert.deepEqual(state.cards.list().map((card) => card.nogginUri), [uri, uri, uri]);
   const dismissed = await mcp.callTool('noggin_notify', { noggin: './work.yaml', dismiss: true });
   assert.match(dismissed.text, /^Dismissed 3 notifications/);
+  await state.cards.whenRead();
   assert.deepEqual(state.cards.list(), []);
 });
 

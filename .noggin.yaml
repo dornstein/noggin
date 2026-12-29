@@ -560,6 +560,14 @@ collaborators:
     color: 0
     icon: notebook
     archived: true
+  - id: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    name: Card animation mockup
+    color: 0
+    icon: sparkle
+  - id: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+    name: Commit workspace changes
+    color: 1
+    icon: layers
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -19460,6 +19468,83 @@ items:
         kind: status
         from: in_progress
         to: done
+  - key: i-20261229-220524-4a1404
+    parentKey: null
+    title: Animations that show what just changed
+    description: >-
+      David asked for beautiful, fast animations that also help you follow what's happening without
+      reading: chats getting to work and leaving, items arriving, finishing one freeing others.
+      After video mockups he chose Neuron as the favorite, with Living cell and Droplet as
+      alternatives, and dropped Thought and Impulse. On 2026-12-29 he said "build it all". You pick
+      one animation for everything in settings, or turn animations off.
+    status: in_progress
+    createdAt: '2026-12-29T22:05:24.635Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    history:
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: in_progress
+  - key: i-20261229-220524-7c62e6
+    parentKey: i-20261229-220524-4a1404
+    title: 'Choose the animation in settings: Off, Simple, Neuron, Living cell, or Droplet'
+    description: >-
+      One setting for all noggins, in the Display section, working in both the plugin panel and the
+      desktop app. Simple is the motion noggin has today. Off turns movement off completely.
+    status: in_progress
+    createdAt: '2026-12-29T22:05:24.635Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    history:
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: in_progress
+  - key: i-20261229-220524-2e9d09
+    parentKey: i-20261229-220524-4a1404
+    title: Draw Neuron, Living cell, and Droplet over the real list
+    description: >-
+      The three effects move from the mockup into the shared UI as self-contained pieces, played for
+      the moments noggin already animates: a chat starting, moving, or leaving, and items being
+      added or deleted. Falls back to Simple where the effects can't run or run slowly.
+    status: in_progress
+    createdAt: '2026-12-29T22:05:24.635Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    history:
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: in_progress
+  - key: i-20261229-220524-a1588d
+    parentKey: i-20261229-220524-4a1404
+    title: Animate the moments that have no animation yet
+    description: >-
+      Finishing one item frees others, done items tuck away into their filter button, one item
+      becomes several, and an item starts a chat. Came from the mockups David liked; each has to
+      work with every effect.
+    status: pending
+    createdAt: '2026-12-29T22:05:24.635Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    history:
+      - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

@@ -17,6 +17,12 @@ export {
   type SkillSettingScope,
 } from './definitions.ts';
 export { NogginSettingsError, type NogginSettingsErrorCode } from './errors.ts';
+export type {
+  CollaboratorChanges,
+  CollaboratorDetails,
+  CollaboratorReading,
+  CollaboratorStore,
+} from './collaborators.ts';
 export { nogginSettingsKey } from './normalize.ts';
 export {
   SETTINGS_FORMAT,

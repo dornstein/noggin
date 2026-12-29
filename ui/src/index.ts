@@ -170,9 +170,10 @@ export {
   presenceLevelForAge,
   presenceLevelOf,
   nextPresenceChangeMs,
-  effectiveLastSeenAt,
-  effectivePresenceOf,
-  effectiveNextPresenceChangeMs,
+  lastActiveAt,
+  newerTimestamp,
+  presenceOf,
+  presenceOfChangesInMs,
 } from './activity.js';
 export type {
   ActivityPhase,
@@ -200,7 +201,7 @@ export type {
   CollaboratorPresenceProviderProps,
   ConnectedSessionInfo,
 } from './collaboratorPresence';
-export type { SettingId, SettingValue, SettingsStore } from '@noggin/settings';
+export type { CollaboratorDetails, CollaboratorReading, SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +
 // provider-type registry. See ./NogginList.tsx for the visual

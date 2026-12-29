@@ -264,7 +264,8 @@ export function createCopilotBridge({ joinSession, createCanvas, CanvasError, gr
      * @returns {Promise<string>} The tool's answer.
      */
     callTool(name, args, { signal } = {}) {
-      const toolCallId = signal && randomUUID();
+      // Copilot's own prefix for calls the agent didn't make: hooks.mjs doesn't count those as the agent working.
+      const toolCallId = signal && `direct-${randomUUID()}`;
       let isOver = false;
       return cancelable(async () => {
         const { tools } = (await joined).rpc;

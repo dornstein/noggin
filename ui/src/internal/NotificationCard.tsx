@@ -26,8 +26,9 @@ import {
   collaboratorDisplayName,
   collaboratorIcon,
   collaboratorOf,
-  effectiveNextPresenceChangeMs,
-  effectivePresenceOf,
+  lastActiveAt,
+  presenceOf,
+  presenceOfChangesInMs,
 } from '../activity';
 import { cn } from '../cn';
 import { useCollaboratorLiveActivity } from '../collaboratorPresence';
@@ -126,16 +127,16 @@ function CardOwner({ noggin, by, name, icon, color, controls }: {
   color: number | null;
   controls?: NotificationOwnerControls;
 }) {
-  const lastSeenAt = noggin?.collaborators?.find((c) => c.id === by)?.lastSeenAt;
   const live = useCollaboratorLiveActivity(by);
-  const presence = effectivePresenceOf(lastSeenAt, live);
+  const presence = presenceOf(noggin, by, live);
+  const lastActive = lastActiveAt(noggin, by, live);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const wait = effectiveNextPresenceChangeMs(lastSeenAt, live);
+    const wait = presenceOfChangesInMs(noggin, by, live);
     if (wait === null) return;
     const id = window.setTimeout(refresh, wait);
     return () => window.clearTimeout(id);
-  }, [lastSeenAt, live, presence]);
+  }, [noggin, by, lastActive, live, presence]);
   const look = { by, name, icon, color, presence };
   return (
     <CollaboratorHoverCard

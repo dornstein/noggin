@@ -2,12 +2,13 @@
 //
 // Presence is defined once via `PRESENCE_THRESHOLDS` (active ≤ 5 s,
 // recent ≤ 30 s, idle ≤ 10 min, inactive > 10 min) and drives both
-// collaborator chips (from persisted `lastSeenAt` timestamps) and live
-// tree-row indicators (`ActivityTracker`, which steps through the same
-// tiers and clears once a row becomes `inactive`).
+// collaborator chips (from `lastActiveAt`) and live tree-row indicators
+// (`ActivityTracker`, which steps through the same tiers and clears once a
+// row becomes `inactive`).
 
 import { useEffect, useState } from 'react';
-import { isLink, type ChangeEvent, type CollaboratorAttentionKind, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
+import { isLink, type ChangeEvent, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
+import { nogginSettingsKey, type CollaboratorReading } from '@noggin/settings';
 import type { NogginNode } from './types';
 
 /** Formal collaborator presence tiers, ordered from most to least recent. */
@@ -51,20 +52,20 @@ function parseTimestampMs(ts: string | number | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Classify a `lastSeenAt` timestamp (ISO string or epoch ms) into its {@link PresenceLevel}. */
-export function presenceLevelOf(lastSeenAt: string | number | undefined, now = Date.now()): PresenceLevel {
-  const seenMs = parseTimestampMs(lastSeenAt);
+/** Classify when someone was last active (ISO string or epoch ms) into its {@link PresenceLevel}. */
+export function presenceLevelOf(lastActive: string | number | undefined, now = Date.now()): PresenceLevel {
+  const seenMs = parseTimestampMs(lastActive);
   if (seenMs === null) return 'inactive';
   return presenceLevelForAge(now - seenMs);
 }
 
 /**
- * Milliseconds until `lastSeenAt` crosses into the next presence tier, or
+ * Milliseconds until `lastActive` crosses into the next presence tier, or
  * `null` when it is already `inactive` (or unparseable). Used to schedule
  * exact tier transitions without polling.
  */
-export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, now = Date.now()): number | null {
-  const seenMs = parseTimestampMs(lastSeenAt);
+export function nextPresenceChangeMs(lastActive: string | number | undefined, now = Date.now()): number | null {
+  const seenMs = parseTimestampMs(lastActive);
   if (seenMs === null) return null;
   const age = Math.max(0, now - seenMs);
   for (const tier of PRESENCE_THRESHOLDS) {
@@ -77,60 +78,127 @@ export function nextPresenceChangeMs(lastSeenAt: string | number | undefined, no
 }
 
 /**
- * In-memory live collaborator activity overlay (e.g., an active chat turn or
- * tool call that didn't touch a noggin). Shared across every collaborator
- * surface in the UI without writing non-noggin touches to disk.
+ * What the app showing the noggin knows about a collaborator, besides what
+ * the noggin says. None of it is in the noggin.
  */
 export interface LiveCollaboratorActivity {
   /** True while the collaborator is actively executing (pins presence to `'active'`). */
   readonly busy?: boolean;
-  /** ISO timestamp of the collaborator's latest live activity touch. */
+  /** ISO timestamp of the collaborator's latest activity, in this noggin or not. */
   readonly lastActivityAt?: string;
+  /** The item it read last, in any noggin. */
+  readonly reading?: CollaboratorReading;
+  /**
+   * Where its session last worked, for when {@link ConnectedSessionInfo} doesn't
+   * say. Given only for sessions of this app.
+   */
+  readonly workspace?: string;
+  readonly worktree?: boolean;
+  readonly branch?: string;
 }
 
 /** Collaborator ID -> in-memory live activity state. */
 export type LiveCollaboratorPresenceMap = ReadonlyMap<string, LiveCollaboratorActivity>;
 
-/** Return whichever ISO timestamp (`persistedAt` or `live?.lastActivityAt`) is newer. */
-export function effectiveLastSeenAt(
-  persistedAt: string | undefined,
-  live?: LiveCollaboratorActivity,
-): string | undefined {
-  const liveAt = live?.lastActivityAt;
-  if (!liveAt) return persistedAt;
-  if (!persistedAt) return liveAt;
-  const pMs = parseTimestampMs(persistedAt);
-  const lMs = parseTimestampMs(liveAt);
-  if (lMs === null) return persistedAt;
-  if (pMs === null) return liveAt;
-  return lMs > pMs ? liveAt : persistedAt;
+interface LastChanges {
+  /** The latest change of any item, including ones since deleted. */
+  at: string;
+  /** The latest changed item that still exists. */
+  item?: { key: string; at: string };
 }
 
-/** Classify collaborator presence combining persisted `lastSeenAt` with live in-memory activity. */
-export function effectivePresenceOf(
-  persistedAt: string | undefined,
+const lastChangesByItems = new WeakMap<object, ReadonlyMap<string, LastChanges>>();
+
+/** Each collaborator's latest changes, from what the noggin's items say. */
+function lastChangesIn(noggin: Noggin): ReadonlyMap<string, LastChanges> {
+  // A noggin replaces `items` whenever it changes.
+  const known = lastChangesByItems.get(noggin.items);
+  if (known) return known;
+  const byCollaborator = new Map<string, LastChanges>();
+  const record = (by: string | undefined, at: string | undefined, key: string | null) => {
+    if (!by || !at || parseTimestampMs(at) === null) return;
+    const last = byCollaborator.get(by);
+    if (!last) {
+      byCollaborator.set(by, { at, ...(key ? { item: { key, at } } : {}) });
+      return;
+    }
+    if (isNewer(at, last.at)) last.at = at;
+    if (key && (!last.item || isNewer(at, last.item.at))) last.item = { key, at };
+  };
+  const recordItem = (item: Item, isDeleted: boolean) => {
+    const key = isDeleted ? null : item.key;
+    record(item.lastChangedBy, item.lastChangedAt, key);
+    for (const entry of item.history ?? []) record(entry.by, entry.timestamp, key);
+  };
+  for (const entry of noggin.items) {
+    if (!isLink(entry)) recordItem(entry as Item, false);
+  }
+  for (const item of noggin.deleted ?? []) recordItem(item, true);
+  lastChangesByItems.set(noggin.items, byCollaborator);
+  return byCollaborator;
+}
+
+function isNewer(at: string, than: string | undefined): boolean {
+  return (parseTimestampMs(at) ?? -Infinity) > (parseTimestampMs(than) ?? -Infinity);
+}
+
+/** The newer of two timestamps, either of which may be missing or unreadable. */
+export function newerTimestamp(a: string | undefined, b: string | undefined): string | undefined {
+  return b && isNewer(b, a) ? b : a;
+}
+
+/**
+ * When a collaborator was last active: its latest change in this noggin, or
+ * something newer the app knows of. The only answer to this in the UI.
+ */
+export function lastActiveAt(noggin: Noggin | null | undefined, by: string, live?: LiveCollaboratorActivity): string | undefined {
+  return newerTimestamp(noggin ? lastChangesIn(noggin).get(by)?.at : undefined, live?.lastActivityAt);
+}
+
+/** A collaborator's {@link PresenceLevel}, from {@link lastActiveAt} and whether it's busy. */
+export function presenceOf(
+  noggin: Noggin | null | undefined,
+  by: string,
   live?: LiveCollaboratorActivity,
   now = Date.now(),
 ): PresenceLevel {
   if (live?.busy) return 'active';
-  return presenceLevelOf(effectiveLastSeenAt(persistedAt, live), now);
+  return presenceLevelOf(lastActiveAt(noggin, by, live), now);
 }
 
-/** Milliseconds until effective presence changes tier, or `null` when pinned active or already inactive. */
-export function effectiveNextPresenceChangeMs(
-  persistedAt: string | undefined,
+/** Milliseconds until {@link presenceOf} changes, or `null` when it won't by itself. */
+export function presenceOfChangesInMs(
+  noggin: Noggin | null | undefined,
+  by: string,
   live?: LiveCollaboratorActivity,
   now = Date.now(),
 ): number | null {
   if (live?.busy) return null;
-  return nextPresenceChangeMs(effectiveLastSeenAt(persistedAt, live), now);
+  return nextPresenceChangeMs(lastActiveAt(noggin, by, live), now);
+}
+
+function isSameNoggin(a: string, b: string): boolean {
+  if (a === b) return true;
+  try {
+    return nogginSettingsKey(a) === nogginSettingsKey(b);
+  } catch {
+    return false;
+  }
+}
+
+/** The item a collaborator read last, if that was in this noggin and it still exists. */
+export function readingIn(noggin: Noggin, live: LiveCollaboratorActivity | undefined): { item: Item; at: string } | undefined {
+  const reading = live?.reading;
+  if (!reading || !isSameNoggin(reading.nogginUri, noggin.location)) return undefined;
+  const entry = noggin.findByKey(reading.key);
+  return entry && !isLink(entry) ? { item: entry as Item, at: reading.at } : undefined;
 }
 
 /** Active row tiers (a row clears once its touch becomes `inactive`). */
 export type ActivityPhase = Exclude<PresenceLevel, 'inactive'>;
 
 /** Whether a collaborator's attention came from a read or a mutation. */
-export type RowActivityKind = CollaboratorAttentionKind;
+export type RowActivityKind = 'read' | 'write';
 
 /** One collaborator's attention cursor: phase, identity, color, icon, action kind, and target item key. */
 export interface RowActivity {
@@ -379,57 +447,6 @@ export function collaboratorColor(_by: string | undefined, color: number | null)
   return `var(--noggin-agent-${(color % AGENT_COLOR_COUNT) + 1}-fg)`;
 }
 
-/** Format the standard multi-line tooltip for a collaborator avatar or chip. */
-export function collaboratorTooltip(
-  noggin: Noggin | null | undefined,
-  by: string,
-  presence: PresenceLevel,
-  fallbackAt?: string,
-): string {
-  const persisted = Array.isArray(noggin?.collaborators)
-    ? noggin.collaborators.find((c) => c.id === by)
-    : undefined;
-  const lastAt = effectiveLastSeenAt(persisted?.lastSeenAt, fallbackAt ? { lastActivityAt: fallbackAt } : undefined);
-  const header = persisted?.name
-    ? `${persisted.name} (${by})`
-    : by;
-  const lines = [header];
-  if (lastAt) {
-    lines.push(`${PRESENCE_LABEL[presence]} · last active ${formatRelativeTs(lastAt)} (${formatFullTs(lastAt)})`);
-  } else {
-    lines.push(PRESENCE_LABEL[presence]);
-  }
-  if (persisted?.firstSeenAt) {
-    lines.push(`First seen: ${formatFullTs(persisted.firstSeenAt)}`);
-  }
-  return lines.join('\n');
-}
-
-function formatFullTs(ts: string): string {
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return ts;
-  }
-}
-
-function formatRelativeTs(ts: string): string {
-  try {
-    const d = new Date(ts);
-    const diff = Date.now() - d.getTime();
-    const m = Math.floor(diff / 60_000);
-    if (m < 1) return 'just now';
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    const days = Math.floor(h / 24);
-    if (days < 7) return `${days}d ago`;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return ts;
-  }
-}
-
 /** Human-friendly label for a collaborator `by` id. */
 export function collaboratorDisplayName(by: string): string {
   if (by === 'user') return 'you';
@@ -584,12 +601,12 @@ export interface ProjectItemActivityOptions {
 }
 
 /**
- * Derive each collaborator's single current attention cursor (the last item it
- * touched) from persisted `noggin.collaborators` (`attention`) and item
- * history/stamps, along with the delay in ms until the earliest cursor changes.
+ * Derive each collaborator's single current attention cursor from the item it
+ * last changed and the one it's reading, whichever is newer, along with the
+ * delay in ms until the earliest cursor changes.
  *
  * - For `currentUser` (default `'user'`): writes only move attention (reads ignored).
- * - For all other collaborators: both mutations and targeted `show(key)` reads move attention.
+ * - For all other collaborators: both mutations and reads of an item move attention.
  * - Collaborators who are `inactive` (> 10 min, as shown in the toolbar) or archived are omitted.
  */
 export function projectItemActivity(
@@ -600,27 +617,7 @@ export function projectItemActivity(
   if (!noggin) return { activity: EMPTY, nextChangeMs: null };
   const currentUser = opts.currentUser ?? 'user';
 
-  // Scan live items for each collaborator's latest write so legacy noggins
-  // (without `collaborator.attention`) and `currentUser` after a CLI read
-  // still resolve cleanly to their latest written item.
-  const latestWriteBy = new Map<string, { key: string; at: string; ms: number }>();
-  const recordWrite = (by: string | undefined, key: string, at: string | undefined) => {
-    if (!by || !at) return;
-    const ms = parseTimestampMs(at);
-    if (ms === null) return;
-    const prev = latestWriteBy.get(by);
-    if (!prev || ms > prev.ms) latestWriteBy.set(by, { key, at, ms });
-  };
-  for (const entry of noggin.items) {
-    if (isLink(entry)) continue;
-    const item = entry as Item;
-    recordWrite(item.lastChangedBy, item.key, item.lastChangedAt);
-    if (Array.isArray(item.history)) {
-      for (const h of item.history) {
-        recordWrite(h.by, item.key, h.timestamp);
-      }
-    }
-  }
+  const lastChanges = lastChangesIn(noggin);
 
   // Keep collaborator ordering stable (persisted order first, then any
   // unpersisted writers encountered in item stamps/history).
@@ -634,7 +631,7 @@ export function projectItemActivity(
       }
     }
   }
-  for (const id of latestWriteBy.keys()) {
+  for (const id of lastChanges.keys()) {
     if (!seenIds.has(id)) {
       seenIds.add(id);
       orderedIds.push(id);
@@ -649,36 +646,16 @@ export function projectItemActivity(
       ? noggin.collaborators.find((c) => c.id === id)
       : undefined;
     if (persisted?.archived) continue;
-    const attn = persisted?.attention;
-    const fallbackWrite = latestWriteBy.get(id);
+    const live = opts.livePresence?.get(id);
+    const written = lastChanges.get(id)?.item;
+    const read = id === currentUser ? undefined : readingIn(noggin, live);
 
     let chosen: { key: string; kind: RowActivityKind; at: string } | undefined;
-    if (id === currentUser) {
-      if (attn && attn.kind === 'write') {
-        const attnMs = parseTimestampMs(attn.at);
-        if (fallbackWrite && (attnMs === null || fallbackWrite.ms > attnMs)) {
-          chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
-        } else {
-          chosen = { key: attn.key, kind: 'write', at: attn.at };
-        }
-      } else if (fallbackWrite) {
-        chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
-      }
-    } else if (attn) {
-      const attnMs = parseTimestampMs(attn.at);
-      if (fallbackWrite && (attnMs === null || fallbackWrite.ms > attnMs)) {
-        chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
-      } else {
-        chosen = { key: attn.key, kind: attn.kind, at: attn.at };
-      }
-    } else if (fallbackWrite) {
-      chosen = { key: fallbackWrite.key, kind: 'write', at: fallbackWrite.at };
-    }
-
+    if (read && isNewer(read.at, written?.at)) chosen = { key: read.item.key, kind: 'read', at: read.at };
+    else if (written) chosen = { ...written, kind: 'write' };
     if (!chosen) continue;
-    const live = opts.livePresence?.get(id);
-    const seenAt = effectiveLastSeenAt(persisted?.lastSeenAt, { lastActivityAt: chosen.at });
-    const presence = effectivePresenceOf(seenAt, live, now);
+
+    const presence = presenceOf(noggin, id, live, now);
     if (presence === 'inactive') continue;
     const touched = presenceLevelOf(chosen.at, now);
 
@@ -696,7 +673,7 @@ export function projectItemActivity(
 
     for (const wait of [
       nextPresenceChangeMs(chosen.at, now),
-      effectiveNextPresenceChangeMs(seenAt, live, now),
+      presenceOfChangesInMs(noggin, id, live, now),
     ]) {
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
@@ -856,9 +833,8 @@ function sameActivity(a: ItemActivity, b: ItemActivity): boolean {
 
 /**
  * Each collaborator's current attention cursor in `noggin`, which `NogginTree`
- * uses to place collaborator icons. Derived from persisted
- * `collaborators[].attention` and item stamps via {@link PRESENCE_THRESHOLDS},
- * stepping down on a single timer without polling.
+ * uses to place collaborator icons. Steps down through
+ * {@link PRESENCE_THRESHOLDS} on a single timer without polling.
  */
 export function useAgentActivity(
   noggin: Noggin | null,

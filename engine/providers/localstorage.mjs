@@ -172,6 +172,7 @@ class LocalStorageNoggin {
   get instructions() { return this._doc.instructions ?? ''; }
   get skills() { return this._doc.skills ?? []; }
   get collaborators() { return this._doc.collaborators ?? []; }
+  get deleted() { return this._doc.deleted ?? []; }
 
   findByKey(k) { return k ? findByKey(this._doc.items, k) : null; }
   childrenOf(k) { return childrenOf({ items: this._doc.items }, k ?? null); }
@@ -287,7 +288,7 @@ class LocalStorageNoggin {
     if (!text.trim()) {
       return { schemaVersion: SCHEMA_VERSION, items: [] };
     }
-    return fromYaml(text);
+    return normalizeDocument(fromYaml(text));
   }
 
   _save(doc) {

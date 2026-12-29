@@ -27,7 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import '../engine/providers/http.mjs'; // side-effect: registers http:// and https:// (read-only)
 import { verbs } from '../engine/noggin-api.mjs';
 import { findSkill, resolveSkills } from '../engine/skills.mjs';
-import { TOOLS, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
+import { TOOLS, activityOf, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
 import { releaseQuestions } from '../settings/src/questions.ts';
@@ -51,6 +51,7 @@ import { createNotificationActions } from './notification-actions.mjs';
 import { createRefusedReplies } from './refused-replies.mjs'; // vscode#351856
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
+import { createOwnDetails, createOwnFolder } from './own-details.mjs';
 import { createQuestionWaiter } from './question-waiter.mjs';
 import {
   SKILL_COMMAND_DESCRIPTION,
@@ -96,6 +97,8 @@ let isAgentHost = false;
 let currentHostChatTitle;
 let currentHostChatOpenLink;
 let hostKnown = false;
+/** Nothing here answers for VS Code, so this is a command-line chat. */
+let isWithoutHost = false;
 let hostRefresh;
 let hostLookupError;
 let lastBroadcastSessionJson = '';
@@ -108,12 +111,9 @@ let loggedTitle = null;
 const peerLastBusyAt = new Map();
 let runningPollTimer;
 
+const ownFolder = createOwnFolder();
 const hostChatMeta = {
-  workingDirectory: null,
-  projectName: null,
   projectPath: null,
-  isWorktree: false,
-  branch: null,
   busy: false,
   hasHookActivity: false,
   lastActivityAt: null,
@@ -141,9 +141,23 @@ function activeCollaboratorId(fallbackHarnessConversationId) {
   return fallback && fallback !== 'unknown' ? `agent:copilot/${fallback}` : null;
 }
 
+/** The app that runs this chat, once that's known. */
+function hostName() {
+  if (isAgentHost) return 'vscode';
+  return hostKnown || isWithoutHost ? 'copilot-cli' : undefined;
+}
+
+const ownDetails = createOwnDetails({
+  getStore: () => stateDb().collaborators,
+  getChat: () => {
+    const { path: workspace, isWorktree: worktree, branch } = ownFolder.get();
+    return { id: activeCollaboratorId(), host: hostName(), workspace, worktree, branch };
+  },
+});
+
 function buildSessionSnapshot(fallbackHarnessConversationId) {
   const collaboratorId = activeCollaboratorId(fallbackHarnessConversationId);
-  const wsPath = lastWorkspacePath ?? hostChatMeta.workingDirectory ?? null;
+  const folder = ownFolder.get();
   const sessions = hostChats.filter((chat) => !chat.isArchived).map((chat) => {
     const cid = collaboratorIdForHostChat(chat);
     const isSelf = Boolean(cid && cid === collaboratorId);
@@ -169,16 +183,30 @@ function buildSessionSnapshot(fallbackHarnessConversationId) {
   return {
     collaboratorId,
     title: currentHostChatTitle ?? null,
-    workspacePath: wsPath,
-    projectPath: hostChatMeta.projectPath,
-    projectName: hostChatMeta.projectName,
-    isWorktree: hostChatMeta.isWorktree,
+    workspacePath: folder.path ?? null,
+    projectPath: folder.projectPath ?? null,
+    projectName: folder.projectName ?? null,
+    isWorktree: Boolean(folder.isWorktree),
     ...(isAgentHost && hostChatId ? { isMain: isMainHostChat } : {}),
-    branch: hostChatMeta.branch,
+    branch: folder.branch ?? null,
     busy: hostChatMeta.busy,
     lastActivityAt: hostChatMeta.lastActivityAt,
     ...(sessions.length > 0 ? { sessions } : {}),
+    host: hostName(),
+    saved: savedDetails(),
   };
+}
+
+let hearsDetails = false;
+function savedDetails() {
+  const { collaborators } = stateDb();
+  if (!hearsDetails) {
+    hearsDetails = true;
+    collaborators.onDidChange(() => {
+      if (instances.size > 0) broadcastSession();
+    });
+  }
+  return collaborators.list();
 }
 
 function broadcastSession(force = false) {
@@ -273,13 +301,8 @@ function readOwnHostSession() {
       skillRunner.setHostCreateSessionAvailable(true);
       broadcastCapabilities();
     }
-    if (hostSession.workingDirectory) hostChatMeta.workingDirectory = hostSession.workingDirectory;
-    if (hostSession.project) hostChatMeta.projectName = hostSession.project;
     if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
-    if (hostSession.workingDirectory || hostSession.projectPath) {
-      hostChatMeta.isWorktree = Boolean(hostSession.isWorktree);
-    }
-    if (hostSession.branch) hostChatMeta.branch = hostSession.branch;
+    ownFolder.hostSays(hostSession);
     return hostSession;
   })().finally(() => { hostSessionRead = undefined; });
   return hostSessionRead;
@@ -398,6 +421,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       } catch (error) {
         vscodeWait.failed(error);
         if (hostReadiness.failed()) {
+          isWithoutHost = error?.code === 'unavailable';
           const message = `noggin: couldn't refresh Host Chat metadata: ${error?.message ?? error}`;
           if (message !== hostLookupError) logWarning(message);
           hostLookupError = message;
@@ -406,6 +430,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       }
       await requestTracker.identified();
       broadcastSession();
+      ownDetails.folderMayHaveChanged();
       return describeOwnChat(convId);
     })().finally(() => { hostRefresh = undefined; });
   }
@@ -434,7 +459,7 @@ const agentTodos = createAgentTodoFeed(copilot.readTodos);
 
 async function workspaceRoot() {
   const { cwd, branch } = await copilot.readWorkspace();
-  if (branch && !hostChatMeta.branch) hostChatMeta.branch = branch;
+  ownFolder.chatStartedIn(cwd, branch);
   return cwd;
 }
 
@@ -701,15 +726,12 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
       const changing = changesNoggin(tool.name, input);
       try {
         const root = await workspaceRoot();
-        const snap = buildSessionSnapshot(convId);
         const byMeta = {
-          ...(snap.workspacePath ? { workspace: snap.workspacePath } : {}),
-          ...(snap.workspacePath ? { worktree: Boolean(snap.isWorktree) } : {}),
-          ...(snap.branch ? { branch: snap.branch } : {}),
           ...(currentHostChatOpenLink ? { sessionLink: currentHostChatOpenLink } : {}),
           ...(isAgentHost && hostChatId ? { isNestedSession: !isMainHostChat } : {}),
         };
         let data;
+        let noggin;
         let before;
         let after;
         const notifStore = notificationsStore();
@@ -720,7 +742,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
           data = await tool.handler(input, undefined, by, settingsStore(), byName, { notifications: notifStore, declareRunning: declareOwnRunning, onPosted: requestTracker.posted }, byMeta);
         } else {
           input.noggin = resolveLocation(input.noggin, root);
-          const noggin = await openNogginByLocation(input.noggin, { watch: true });
+          noggin = await openNogginByLocation(input.noggin, { watch: true });
           const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
           const beforeStates = trackLifecycle
             ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }]))
@@ -762,6 +784,7 @@ const tools = TOOL_DECLARATIONS.map((declaration) => {
             }).catch(() => {});
           }
         }
+        ownDetails.used(activityOf(tool, input, noggin));
         const text = toolResultText(tool, data, input);
         if (!changing) return text;
         nogginHooks.noteNogginChanged();
@@ -863,7 +886,7 @@ function settingsStore() {
 }
 
 // What every chat and app on this machine shares (~/.noggin/state.db): cards,
-// what each chat has open, and chats waiting to be archived.
+// what each chat has open and is doing, and chats waiting to be archived.
 let machineState;
 function stateDb() {
   machineState ??= openStateDb({ onError: (error) => logWarning(`noggin: ${error.message}`) });
@@ -1333,9 +1356,12 @@ copilot.on('session.title_changed', (ev) => {
 copilot.on('session.context_changed', (ev) => {
   const nextRoot = typeof ev?.data?.cwd === 'string' && ev.data.cwd.trim() ? ev.data.cwd.trim() : null;
   const nextBranch = typeof ev?.data?.branch === 'string' && ev.data.branch.trim() ? ev.data.branch.trim() : null;
-  if (nextBranch) hostChatMeta.branch = nextBranch;
+  ownFolder.chatIsIn(nextRoot, nextBranch);
   if (nextRoot === lastWorkspacePath) {
-    if (nextBranch) broadcastSession();
+    if (nextBranch) {
+      broadcastSession();
+      ownDetails.folderMayHaveChanged();
+    }
     return;
   }
   lastWorkspacePath = nextRoot;

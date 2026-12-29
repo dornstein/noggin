@@ -103,14 +103,8 @@ function schemaWithNoggin({ properties = {}, required = [] } = {}) {
 // `path`) would otherwise be dropped silently and the verb would run on its
 // default target. Nothing guarantees a host enforces the schemas'
 // `additionalProperties: false`, so check here too.
-function attributionOf(by, byName, byMeta) {
-  return {
-    by,
-    ...(byName ? { byName } : {}),
-    ...(byMeta?.workspace ? { byWorkspace: byMeta.workspace } : {}),
-    ...(typeof byMeta?.worktree === 'boolean' ? { byWorktree: byMeta.worktree } : {}),
-    ...(byMeta?.branch ? { byBranch: byMeta.branch } : {}),
-  };
+function attributionOf(by, byName) {
+  return { by, ...(byName ? { byName } : {}) };
 }
 
 function rejectUnknownArguments(tool) {
@@ -362,7 +356,7 @@ export const TOOLS = [
         },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.show(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.show(noggin, {
       key: input.key,
       includeChildren: input.noChildren === true ? false : undefined,
       withSiblings: input.withSiblings === true || input.withAll === true,
@@ -372,7 +366,7 @@ export const TOOLS = [
       withHistory: input.withHistory === true,
       ...(input.includeStates !== undefined ? { includeStates: input.includeStates } : {}),
       ...(input.excludeStates !== undefined ? { excludeStates: input.excludeStates } : {}),
-      ...attributionOf(by, byName, byMeta),
+      ...attributionOf(by, byName),
     }, ctx),
     format: (data, input) => formatTree(data, {
       descriptions: input.withDescriptions === true,
@@ -399,9 +393,9 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const placement = placementFrom(input, { required: false });
-      const attr = attributionOf(by, byName, byMeta);
+      const attr = attributionOf(by, byName);
       if (input.items !== undefined) {
         for (const k of KNOWN_ADD_NODE_KEYS) {
           if (input[k] !== undefined) {
@@ -439,11 +433,11 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...CLOSE_FLAGS },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.done(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.done(noggin, {
       key: input.key,
       force: input.force === true,
       closeAll: input.closeAll === true,
-      ...attributionOf(by, byName, byMeta),
+      ...attributionOf(by, byName),
     }, ctx),
     format: changedItem,
   },
@@ -491,7 +485,7 @@ export const TOOLS = [
         ...CLOSE_FLAGS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const hasStatus = input.status !== undefined;
       const hasPaused = typeof input.paused === 'boolean';
       const hasArchived = typeof input.archived === 'boolean';
@@ -517,7 +511,7 @@ export const TOOLS = [
         removeAttachments: input.removeAttachments,
         force: input.force === true,
         closeAll: input.closeAll === true,
-        ...attributionOf(by, byName, byMeta),
+        ...attributionOf(by, byName),
       }, ctx);
     },
     format: changedItem,
@@ -532,10 +526,10 @@ export const TOOLS = [
         text: { type: 'string', description: 'note body (free-form)' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const text = String(input.text ?? '');
       if (!text.trim()) throw new Error('text is required');
-      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.note(noggin, { key: input.key, text, ...attributionOf(by, byName) }, ctx);
     },
     format: changedItem,
   },
@@ -546,10 +540,10 @@ export const TOOLS = [
       required: ['key'],
       properties: { key: KEY_PROP, ...PLACEMENT_PROPS },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => verbs.move(noggin, {
+    handler: (input, noggin, by, _settings, byName, ctx) => verbs.move(noggin, {
       key: input.key,
       placement: placementFrom(input, { required: true }),
-      ...attributionOf(by, byName, byMeta),
+      ...attributionOf(by, byName),
     }, ctx),
     format: changedItem,
   },
@@ -563,10 +557,10 @@ export const TOOLS = [
         recursive: { type: 'boolean', description: 'also delete descendants' },
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.delete(noggin, { key: k, recursive: input.recursive === true, ...attributionOf(by, byName) }, ctx);
     },
     format: (data) => formatDeleteResult(data),
   },
@@ -580,10 +574,10 @@ export const TOOLS = [
         ...PLACEMENT_PROPS,
       },
     }),
-    handler: (input, noggin, by, _settings, byName, ctx, byMeta) => {
+    handler: (input, noggin, by, _settings, byName, ctx) => {
       const k = String(input.key ?? '').trim();
       if (!k) throw new Error('key is required');
-      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName, byMeta) }, ctx);
+      return verbs.link(noggin, { key: k, placement: placementFrom(input, { required: false }), ...attributionOf(by, byName) }, ctx);
     },
     format: changedItem,
   },
@@ -684,14 +678,14 @@ export const TOOLS = [
     // Two noggins, neither of them the standard `noggin` arg, so we
     // bypass the single-noggin dispatch path and open both ourselves.
     skipNoggin: true,
-    handler: async (input, _noggin, by, _settings, byName, _ctx, byMeta) => {
+    handler: async (input, _noggin, by, _settings, byName) => {
       const fromLoc = typeof input.from === 'string' ? input.from.trim() : '';
       const toLoc = typeof input.to === 'string' ? input.to.trim() : '';
       if (!fromLoc) throw new Error('`from` is required: the source noggin location');
       if (!toLoc) throw new Error('`to` is required: the destination noggin location');
       const source = await openNogginByLocation(fromLoc);
       const dest = await openNogginByLocation(toLoc);
-      return verbs.copy(source, dest, attributionOf(by, byName, byMeta));
+      return verbs.copy(source, dest, attributionOf(by, byName));
     },
     format: (data) => `Copied ${data.copied} item${data.copied === 1 ? '' : 's'}.`,
   },
@@ -859,6 +853,19 @@ function ancestorKeys(noggin, key) {
 }
 
 const verbOf = (name) => name.replace(/^noggin_/, '').replace(/_/g, '-');
+
+/**
+ * What a successful tool call says its agent is doing, to save with
+ * `StateDb.collaborators`. Showing the whole tree isn't reading an item.
+ */
+export function activityOf(tool, input, noggin) {
+  const seenAt = new Date().toISOString();
+  const entry = tool.name === 'noggin_show' && typeof input?.key === 'string' ? noggin?.findByKey(input.key.trim()) : null;
+  return {
+    seenAt,
+    ...(entry ? { reading: { nogginUri: noggin.location, key: entry.linkTo ?? entry.key, at: seenAt } } : {}),
+  };
+}
 
 /** The text an agent reads for a tool's successful result. */
 export function toolResultText(tool, data, input = {}) {

@@ -29,7 +29,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { TOOLS, openNogginByLocation, disposeCachedNoggins, toolResultText, toolErrorText } from './tools.mjs';
+import { TOOLS, openNogginByLocation, disposeCachedNoggins, activityOf, toolResultText, toolErrorText } from './tools.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -105,12 +105,13 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
     }
     try {
       let data;
+      let noggin;
       if (tool.skipNoggin) {
         data = await tool.handler(args, undefined, by, settings, undefined, { notifications });
       } else {
         const location = typeof args.noggin === 'string' ? args.noggin.trim() : '';
         if (!location) throw new Error('`noggin` parameter is required: pass the canonical location of the noggin to operate on (e.g. "~/.noggin.yaml")');
-        const noggin = await openNogginByLocation(location, { watch: true });
+        noggin = await openNogginByLocation(location, { watch: true });
         const trackLifecycle = ITEM_LIFECYCLE_TOOLS.has(tool.name);
         const beforeStates = trackLifecycle
           ? new Map(noggin.items.filter((it) => !it.linkTo).map((it) => [it.key, { status: it.status, archived: Boolean(it.archived) }]))
@@ -132,6 +133,8 @@ if (typeof process !== 'undefined' && Array.isArray(process.argv) && process.arg
           }).catch(() => {});
         }
       }
+      // Not awaited: it mustn't delay or fail the call.
+      void state.collaborators.save(by, activityOf(tool, args, noggin)).catch(() => {});
       return { content: [{ type: 'text', text: toolResultText(tool, data, args) }] };
     } catch (err) {
       return { isError: true, content: [{ type: 'text', text: toolErrorText(name, err) }] };

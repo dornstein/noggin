@@ -525,6 +525,88 @@ describe('what a chat has open', () => {
   });
 });
 
+describe('what a collaborator is doing', () => {
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28) + seconds * 1000).toISOString();
+  const reading = (key: string, seconds: number) => ({ nogginUri: NOGGIN, key, at: at(seconds) });
+  const only = (state: StateDb) => {
+    expect(state.collaborators.list()).toHaveLength(1);
+    return state.collaborators.list()[0];
+  };
+
+  it('can be saved in a database from before noggin kept it, without touching the rest', async () => {
+    const before = open();
+    await before.cards.post(card);
+    await before.chat('c').setNoggin(NOGGIN);
+    const raw = openRaw();
+    const rest = () => JSON.stringify([
+      raw.prepare("SELECT sql FROM sqlite_schema WHERE tbl_name <> 'collaborators'").all(),
+      raw.prepare('PRAGMA user_version').get(), raw.prepare('SELECT * FROM cards').all(), raw.prepare('SELECT * FROM chats').all(),
+    ]);
+    const was = rest();
+
+    const state = open();
+    let told = 0;
+    state.collaborators.onDidChange(() => { told += 1; });
+    expect(state.collaborators.list()).toEqual([]);
+    await before.collaborators.save('a', { seenAt: at(0) });
+    await vi.waitFor(() => expect(told).toBe(1));
+    expect(state.collaborators.list()).toEqual([{ id: 'a', seenAt: at(0) }]);
+    expect(rest()).toBe(was);
+    expect(state.errors).toEqual([]);
+  });
+
+  it('keeps what a save leaves out, and never goes back in time', async () => {
+    const state = open();
+    await state.collaborators.save('a', { host: 'vscode', workspace: '/w', branch: 'b' });
+    expect(state.collaborators.list()).toEqual([]);
+
+    await state.collaborators.save('a', { seenAt: at(1), host: 'vscode', workspace: '/w', worktree: true, branch: 'b' });
+    await state.collaborators.save('a', { seenAt: at(3), reading: reading('i-1', 3) });
+    await state.collaborators.save('a', { seenAt: at(2), reading: reading('i-2', 2) });
+    await state.collaborators.save('a', { branch: 'ignored without its folder' });
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(3), host: 'vscode', workspace: '/w', worktree: true, branch: 'b', reading: reading('i-1', 3) });
+  });
+
+  it('keeps the branch of the same folder when it is not given, and replaces all of it for another folder or host', async () => {
+    const state = open();
+    const folder = () => { const { host, workspace, worktree, branch } = only(state); return { host, workspace, worktree, branch }; };
+    await state.collaborators.save('a', { seenAt: at(0), host: 'vscode', workspace: '/w', worktree: true, branch: 'b' });
+    await state.collaborators.save('a', { host: 'vscode', workspace: '/w' });
+    expect(folder()).toEqual({ host: 'vscode', workspace: '/w', worktree: true, branch: 'b' });
+    await state.collaborators.save('a', { host: 'vscode', workspace: '/w', worktree: false, branch: 'c' });
+    expect(folder()).toEqual({ host: 'vscode', workspace: '/w', branch: 'c' });
+    await state.collaborators.save('a', { host: 'copilot-cli', workspace: '/w' });
+    expect(folder()).toEqual({ host: 'copilot-cli', workspace: '/w' });
+    await state.collaborators.save('a', { host: 'copilot-cli', workspace: '/w', branch: 'c' });
+    await state.collaborators.save('a', { host: 'copilot-cli', workspace: '/other' });
+    expect(folder()).toEqual({ host: 'copilot-cli', workspace: '/other' });
+  });
+
+  it('is only written when it differs, and keeps fields from a newer noggin', async () => {
+    const state = open();
+    await state.collaborators.save('a', { seenAt: at(0), host: 'vscode', workspace: '/w' });
+    const raw = openRaw();
+    raw.exec("UPDATE collaborators SET details = json_set(details, '$.somethingNew', 1)");
+    raw.exec('CREATE TRIGGER count AFTER UPDATE ON collaborators BEGIN INSERT INTO archive_requests VALUES (random(), 0); END');
+    await state.collaborators.save('a', { seenAt: at(0), host: 'vscode', workspace: '/w' });
+    expect(raw.prepare('SELECT count(*) AS n FROM archive_requests').get()).toEqual({ n: 0 });
+    // The second one asks for what's there now, but not for what will be when its turn comes.
+    await Promise.all(['/x', '/w'].map((workspace) => state.collaborators.save('a', { host: 'vscode', workspace })));
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(0), host: 'vscode', workspace: '/w', somethingNew: 1 });
+  });
+
+  it('loses nothing when processes save at once, in the same row or in others', async () => {
+    await open().collaborators.save('shared', { seenAt: at(0) });
+    const workers = ['folder', 'reading'].map((detail) => startWorker({ mode: 'save', name: detail, detail, count: 15 }));
+    for (const { ended } of workers) expect(await ended).toEqual({ code: 0, problems: '' });
+    const rows = new Map(open().collaborators.list().map((row) => [row.id, row]));
+    expect(rows.size).toBe(3);
+    expect(rows.get('shared')).toMatchObject({ seenAt: at(0), workspace: '/14', reading: { key: 'i-14' } });
+    expect(rows.get('folder')).toMatchObject({ workspace: '/14' });
+    expect(rows.get('reading')).toMatchObject({ reading: { key: 'i-14' } });
+  });
+});
+
 // CI runs the full size.
 const FULL = Boolean(process.env.NOGGIN_FULL_STRESS);
 const WORKERS = FULL ? 16 : 6;

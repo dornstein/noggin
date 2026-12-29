@@ -1,6 +1,6 @@
 ---
 title: Live chat details move out of the noggin
-status: proposed
+status: in_progress
 date: 2026-12-28
 ---
 
@@ -75,16 +75,16 @@ session-aware host shows them for every agent, such as a Claude Code chat.
 
 ## What's decided
 
-"Agreed" was settled in discussion. "Proposed" still needs a yes.
+David agreed to all of these on 28 December 2026.
 
-| # | Decision | Why | State |
-|---|---|---|---|
-| 1 | Chat details live in the database, and are seen only on that computer | They mean nothing elsewhere | Agreed |
-| 2 | Archived stays in the noggin | See below. This differs from the first proposal | Proposed |
-| 3 | Each chat saves only its own details | Nobody has to guess whose information is newer | Proposed |
-| 4 | "First seen" is dropped | Only a line on the card uses it | Proposed |
-| 5 | A host shows session details only for its own sessions. The desktop app has none, so it stops showing folder, branch, and what an agent is reading | A clear rule, whatever apps come later. See "Which app shows what" | Agreed |
-| 6 | It ships all at once, followed by one restart of everything | Every chat needs a restart anyway. See "Shipping it" | Proposed |
+| # | Decision | Why |
+|---|---|---|
+| 1 | Chat details live in the database, and are seen only on that computer | They mean nothing elsewhere |
+| 2 | Archived stays in the noggin | See below. This differs from the first proposal |
+| 3 | Each chat saves only its own details | Nobody has to guess whose information is newer |
+| 4 | "First seen" is dropped | Only a line on the card uses it |
+| 5 | A host shows session details only for its own sessions. The desktop app has none, so it stops showing folder, branch, and what an agent is reading | A clear rule, whatever apps come later. See "Which app shows what" |
+| 6 | It ships all at once, followed by one restart of everything | Every chat needs a restart anyway. See "Shipping it" |
 
 **Why archived stays.** I first proposed moving it. But it's tidying that helps
 everyone: on another computer, about 90 finished chats would all come back into
@@ -231,9 +231,6 @@ That's enough because nobody else depends on noggin yet. The alternative is an e
 release first, which only makes the old version accept such files. It would avoid the
 errors, but everything would have to be updated and restarted twice.
 
-This comes after the database itself, which is on the `users/davidorn/reliable-saving`
-branch and not on `main` yet.
-
 This doesn't clean up what's already published. The 73 folder paths and branches
 stay in the repository's git history.
 
@@ -268,7 +265,7 @@ stay in the repository's git history.
   new folder or branch (`session.context_changed`). That last one matters when the
   canvas is hidden. Folder and branch leave `byMeta`; the session link and nested flag
   stay.
-- `extension.mjs` and `canvas/http-transport.ts`: the message that carries VS Code's
+- `extension.mjs` and `canvas/panel-requests.ts`: the message that carries VS Code's
   chats to the canvas also carries the saved rows, and is sent again when they change.
 - The extension already knows whether it runs in VS Code (`isAgentHost`). That gives
   `host`.
@@ -356,18 +353,36 @@ In VS Code, with two chats, A and B, that have the same noggin open:
    details return after its next tool call.**
 10. Look at the file. **No folder, branch, or time in any collaborator.**
 
+**Results, 28 and 29 December 2026.** Every step passes:
+
+| Step | Result |
+| --- | --- |
+| 1 | Passed. The mark moved within seconds. |
+| 2 | Passed, with a delay. Both cards showed the branch only when A's turn ended, because that's when VS Code reports it. |
+| 3 | Passed. |
+| 4 | Passed. After the restart, another chat's canvas showed the right branch and last active. |
+| 5 | Passed. |
+| 6 | Failed at first: a chat never stopped looking active in its own canvas, because noggin's own checks with VS Code counted as the chat working. Version 0.24.0 has this too. Fixed, with a test; it now goes from active to idle in about 30 seconds. |
+| 7 | Passed. |
+| 8 | Passed. |
+| 9 | Passed. Noggin made a new database. Names, history, and last active were right without the old one, and a chat's folder and branch came back with its next tool call. |
+| 10 | Passed. |
+
+Step 9 also showed that `scripts/smoke-test-mcp.mjs` saved a row in the real database. It now
+uses a temporary `NOGGIN_HOME`.
+
 ### Final review checklist
 
-- [ ] The noggin's collaborator records hold only id, name, color, icon, and archived.
-- [ ] Nothing but `state-db.ts` touches the new table.
-- [ ] Only a chat's own extension or MCP server writes its row.
-- [ ] No tool call waits for or fails because of a save.
-- [ ] No view still uses the old fields, and all use the one last-active helper.
-- [ ] No host shows session details for a session that isn't its own.
-- [ ] A saved row never adds a collaborator or an archive button.
-- [ ] `node scripts/check-protections.mjs` and `node scripts/verify-ship.mjs --ct` pass.
-- [ ] Every step of "Trying it for real" was done, with results noted.
-- [ ] Nothing from "What I left out" crept in.
+- [x] The noggin's collaborator records hold only id, name, color, icon, and archived.
+- [x] Nothing but `state-db.ts` touches the new table.
+- [x] Only a chat's own extension or MCP server writes its row.
+- [x] No tool call waits for or fails because of a save.
+- [x] No view still uses the old fields, and all use the one last-active helper.
+- [x] No host shows session details for a session that isn't its own.
+- [x] A saved row never adds a collaborator or an archive button.
+- [x] `node scripts/check-protections.mjs` and `node scripts/verify-ship.mjs --ct` pass.
+- [x] Every step of "Trying it for real" was done, with results noted.
+- [x] Nothing from "What I left out" crept in.
 
 ## What's been checked so far
 

@@ -33,7 +33,7 @@ export async function addCollaborator(noggin, { id, name }) {
   let added = false;
   await noggin.transact((doc) => {
     added = !doc.collaborators?.some((c) => c.id === id);
-    return { ops: added ? [{ type: 'recordCollaborator', id, at: new Date().toISOString(), ...(name ? { name } : {}) }] : [] };
+    return { ops: added ? [{ type: 'recordCollaborator', id, ...(name ? { name } : {}) }] : [] };
   });
   return added;
 }
@@ -119,7 +119,7 @@ export function createCollaboratorSync({ lookUpSession, onArchived = () => {} })
       }
       const title = titles?.get(c.id);
       if (title && title !== c.name && !isArchived && !chat?.isArchived) {
-        ops.push({ type: 'recordCollaborator', id: c.id, at: new Date().toISOString(), name: title });
+        ops.push({ type: 'recordCollaborator', id: c.id, name: title });
       }
     }
     return ops;

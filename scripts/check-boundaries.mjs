@@ -22,7 +22,7 @@ const PARTS = [
   ['$safe-file-access', /^engine\/providers\/(safe-file|sqlite)\./],
   ['$noggin-storage', /^engine\/providers\//],
   ['$engine', /^engine\//],
-  ['$chat-state', /^settings\/src\/(notifications|questions|requests|state-db)\./],
+  ['$chat-state', /^settings\/src\/(collaborators|notifications|questions|requests|state-db)\./],
   ['$settings', /^settings\//],
   ['$shared-rpc', /^rpc\//],
   ['$shared-ui', /^ui\//],
@@ -63,9 +63,6 @@ const UI_REQUESTS = {
 const EXCEPTIONS = [
   // In the doc's known exceptions.
   { file: 'rpc/src/server-adapter.ts', uses: '$chat-state' },
-  // Not settled: David hasn't said whether these are exceptions or belong on the map.
-  { file: 'settings/src/notifications.ts', uses: '$settings', isUnsettled: true },
-  { file: 'settings/src/state-db.ts', uses: '$settings', isUnsettled: true },
 ];
 
 const problems = [];
@@ -165,8 +162,4 @@ if (problems.length > 0) {
   console.error(`${problems.join('\n')}\n\nSee ${DOC}. Only David can change the map or make an exception.`);
   process.exit(1);
 }
-const unsettled = EXCEPTIONS.filter((e) => e.isUnsettled);
 console.log(`${files.length} files keep to the map in ${DOC}.`);
-if (unsettled.length > 0) {
-  console.log(`Waiting for David to settle:\n${unsettled.map((e) => `  ${e.file} uses ${e.uses}`).join('\n')}`);
-}

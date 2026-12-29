@@ -3,6 +3,7 @@
 // own). ../canvas-server.mjs answers these.
 
 import type {
+  CollaboratorDetails,
   ConnectedSessionInfo,
   NogginBrowserEntry,
   NogginNotification,
@@ -15,6 +16,10 @@ export interface PanelSession extends ConnectedSessionInfo {
   readonly busy?: boolean;
   readonly lastActivityAt?: string | null;
   readonly sessions?: readonly PanelSession[];
+  /** The app this chat runs in. Absent until known. */
+  readonly host?: string;
+  /** What each chat and app on this machine saved about itself. Not only this app's. */
+  readonly saved?: readonly CollaboratorDetails[];
 }
 
 export interface AgentTodo {

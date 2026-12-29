@@ -1,6 +1,7 @@
 // What every noggin process on this machine shares besides settings: cards,
-// what each chat has open, and chats waiting to be archived. One SQLite file,
-// `~/.noggin/state.db`, or in `$NOGGIN_HOME`. The design is in
+// what each chat has open, chats waiting to be archived, and what each
+// collaborator is doing. One SQLite file, `~/.noggin/state.db`, or in
+// `$NOGGIN_HOME`. The design is in
 // docs/plans/2026-12-reliable-saving.md, under "The database"; the step
 // numbers here are the ones there.
 //
@@ -23,6 +24,11 @@ import {
   takeTurn,
   type SqliteDatabase,
 } from '../../engine/providers/sqlite.mjs';
+import {
+  applyCollaboratorChanges,
+  type CollaboratorDetails,
+  type CollaboratorStore,
+} from './collaborators.ts';
 import { isNogginUri } from './normalize.ts';
 import {
   applyDismissNotifications,
@@ -53,6 +59,12 @@ const LAYOUT = `
   CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
   PRAGMA user_version = ${LAYOUT_VERSION};
 `;
+
+/**
+ * Added after version 1 was in use. The first save makes it: with a new version
+ * number, noggins that don't know the table would refuse the whole database.
+ */
+const COLLABORATORS_LAYOUT = 'CREATE TABLE IF NOT EXISTS collaborators (id TEXT PRIMARY KEY, details TEXT NOT NULL) STRICT';
 
 const BUSY_TIMEOUT_MS = 30_000;
 const POLL_MS = 250;
@@ -141,6 +153,7 @@ export interface StateDb {
   readonly path: string;
   readonly cards: CardStore;
   readonly archiveRequests: ArchiveRequestStore;
+  readonly collaborators: CollaboratorStore;
   chat(conversation: string): ChatStore;
   dispose(): void;
 }
@@ -232,6 +245,26 @@ const archiveRequestsTable: Table<ArchiveRequest[]> = {
     .filter(isArchiveRequest),
   write: (db, before, after) => writeJsonRows(db, { table: 'archive_requests', column: 'request' }, before, after),
   visible: (requests) => requests,
+};
+
+function isCollaboratorDetails(raw: unknown): raw is CollaboratorDetails {
+  const r = raw as Partial<CollaboratorDetails> | null;
+  return typeof r?.id === 'string' && Number.isFinite(Date.parse(String(r.seenAt)));
+}
+
+const collaboratorsTable: Table<readonly CollaboratorDetails[]> = {
+  empty: [],
+  read(db) {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'collaborators'").get()) return [];
+    return db.prepare('SELECT id, details FROM collaborators ORDER BY rowid').all()
+      .map(({ id, details }) => ({ ...(parseJson(details) as object | null), id }))
+      .filter(isCollaboratorDetails);
+  },
+  write(db, before, after) {
+    db.exec(COLLABORATORS_LAYOUT);
+    writeJsonRows(db, { table: 'collaborators', column: 'details' }, before, after);
+  },
+  visible: (collaborators) => collaborators,
 };
 
 const NEW_CHAT: ChatRecord = { nogginUri: null, openedAt: null, hostChatId: null, hostSessionId: null, isMain: null };
@@ -595,6 +628,27 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
     onDidChange: (listener) => listen(requestsView, () => listener()),
   };
 
+  const collaboratorsView = viewOf(collaboratorsTable);
+  let savesUnderway = 0;
+  const collaborators: CollaboratorStore = {
+    list: () => [...read(collaboratorsView)],
+    async save(id, changes) {
+      if (changes.reading) requireNogginUri(changes.reading.nogginUri);
+      const apply = (rows: readonly CollaboratorDetails[]) => applyCollaboratorChanges(rows, id, changes);
+      if (savesUnderway === 0) {
+        const rows = read(collaboratorsView);
+        if (apply(rows) === rows) return;
+      }
+      savesUnderway += 1;
+      try {
+        await mutate(collaboratorsView, (rows) => ({ state: apply(rows), result: undefined }));
+      } finally {
+        savesUnderway -= 1;
+      }
+    },
+    onDidChange: (listener) => listen(collaboratorsView, () => listener()),
+  };
+
   function openChat(conversation: string): ChatStore {
     const view = viewOf(chatTable(conversation));
     const withNoggin = (chat: ChatRecord | null, uri: string): ChatRecord => {
@@ -638,6 +692,7 @@ export function openStateDb({ path: givenPath, onError = () => {}, busyTimeoutMs
     path: file,
     cards,
     archiveRequests,
+    collaborators,
     chat(conversation) {
       let chat = chats.get(conversation);
       if (!chat) {

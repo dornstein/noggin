@@ -53,6 +53,13 @@ items:
     status: 'pending'
     createdAt: '2024-01-01T00:00:01.000Z'
     notes: []
+deleted:
+  - key: k3
+    parentKey: null
+    title: gone
+    status: 'pending'
+    createdAt: '2024-01-01T00:00:01.000Z'
+    notes: []
 `;
 
 describe('http provider — open + read', () => {
@@ -69,6 +76,7 @@ describe('http provider — open + read', () => {
       // Path lookup works against the projected tree.
       const root = n.tryResolvePath('1');
       assert.equal(root?.title, 'hello');
+      assert.deepEqual(n.deleted.map((item) => item.title), ['gone']);
       await n.dispose();
     } finally {
       await srv.close();

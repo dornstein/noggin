@@ -50,7 +50,6 @@ import {
   useSetting,
   type ConnectedSessionInfo,
   type AppSettingId,
-  type LiveCollaboratorActivity,
   type NogginBrowserEntry,
   type NogginNode,
   type NogginNotification,
@@ -82,6 +81,7 @@ import { version } from '../../engine/package.json';
 import { AgentTodosPanel } from './AgentTodos';
 import { buildDraggedSymbol } from './dragSymbol';
 import { createHttpTransport } from './http-transport';
+import { liveActivityOf } from './live-activity';
 import type { AgentTodoSnapshot, PanelRequests, PanelSession, PanelUpdates, VsCodeWait } from './panel-requests';
 
 type PanelClient = AppClient<PanelRequests, PanelUpdates>;
@@ -781,31 +781,7 @@ function CanvasAppInner({
     };
   }, [sessionInfo, workspacePath]);
 
-  const livePresence = useMemo(() => {
-    const map = new Map<string, LiveCollaboratorActivity>();
-    if (Array.isArray(sessionInfo?.sessions)) {
-      for (const peer of sessionInfo.sessions) {
-        const pid = peer.collaboratorId?.trim();
-        if (!pid || (!peer.busy && !peer.lastActivityAt)) continue;
-        map.set(pid, {
-          ...(peer.busy ? { busy: true } : {}),
-          ...(peer.lastActivityAt ? { lastActivityAt: peer.lastActivityAt } : {}),
-        });
-      }
-    }
-    const cid = sessionInfo?.collaboratorId?.trim();
-    if (cid && (sessionInfo?.busy || sessionInfo?.lastActivityAt)) {
-      const prev = map.get(cid);
-      const latestAt = sessionInfo.lastActivityAt && (!prev?.lastActivityAt || sessionInfo.lastActivityAt > prev.lastActivityAt)
-        ? sessionInfo.lastActivityAt
-        : prev?.lastActivityAt;
-      map.set(cid, {
-        ...(sessionInfo.busy ? { busy: true } : {}),
-        ...(latestAt ? { lastActivityAt: latestAt } : {}),
-      });
-    }
-    return map;
-  }, [sessionInfo]);
+  const livePresence = useMemo(() => liveActivityOf(sessionInfo), [sessionInfo]);
 
   const liveSessionsById = useMemo(() => {
     const map = new Map<string, ConnectedSessionInfo>();

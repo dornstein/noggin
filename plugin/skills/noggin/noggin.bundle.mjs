@@ -443,22 +443,6 @@ function cleanCollaboratorName(value) {
   const cleaned = value.replace(/[\r\n]+/g, " ").trim();
   return cleaned || void 0;
 }
-function normalizeCollaboratorAttention(raw, collaboratorId) {
-  if (!raw || typeof raw !== "object") {
-    usage("invalid-document", "collaborator attention must be an object", { id: collaboratorId });
-  }
-  if (typeof raw.key !== "string" || !raw.key.trim()) {
-    usage("invalid-document", "collaborator attention key must be a non-empty string", { id: collaboratorId });
-  }
-  if (typeof raw.kind !== "string" || !ATTENTION_KINDS.has(raw.kind)) {
-    usage("invalid-document", "collaborator attention kind must be read or write", { id: collaboratorId, kind: raw.kind });
-  }
-  const at = raw.at instanceof Date ? raw.at.toISOString() : raw.at;
-  if (typeof at !== "string" || !at) {
-    usage("invalid-document", "collaborator attention at must be a non-empty string", { id: collaboratorId });
-  }
-  return { key: raw.key.trim(), kind: raw.kind, at };
-}
 function normalizeCollaborator(entry) {
   if (!entry || typeof entry !== "object") usage("invalid-document", "collaborator entry must be an object");
   if (typeof entry.id !== "string" || !entry.id.trim()) usage("invalid-document", "collaborator id must be a non-empty string");
@@ -468,41 +452,19 @@ function normalizeCollaborator(entry) {
   if (entry.icon !== void 0 && typeof entry.icon !== "string") {
     usage("invalid-document", "collaborator icon must be a string when present", { id: entry.id });
   }
-  const firstSeenAt = entry.firstSeenAt instanceof Date ? entry.firstSeenAt.toISOString() : entry.firstSeenAt;
-  const lastSeenAt = entry.lastSeenAt instanceof Date ? entry.lastSeenAt.toISOString() : entry.lastSeenAt;
-  if (typeof firstSeenAt !== "string" || !firstSeenAt) usage("invalid-document", "collaborator firstSeenAt must be a non-empty string", { id: entry.id });
-  if (typeof lastSeenAt !== "string" || !lastSeenAt) usage("invalid-document", "collaborator lastSeenAt must be a non-empty string", { id: entry.id });
   if (entry.name !== void 0 && typeof entry.name !== "string") {
     usage("invalid-document", "collaborator name must be a string when present", { id: entry.id });
-  }
-  if (entry.workspace !== void 0 && typeof entry.workspace !== "string") {
-    usage("invalid-document", "collaborator workspace must be a string when present", { id: entry.id });
-  }
-  if (entry.worktree !== void 0 && typeof entry.worktree !== "boolean") {
-    usage("invalid-document", "collaborator worktree must be a boolean when present", { id: entry.id });
-  }
-  if (entry.branch !== void 0 && typeof entry.branch !== "string") {
-    usage("invalid-document", "collaborator branch must be a string when present", { id: entry.id });
   }
   if (entry.archived !== void 0 && typeof entry.archived !== "boolean") {
     usage("invalid-document", "collaborator archived must be a boolean when present", { id: entry.id });
   }
   const name = cleanCollaboratorName(entry.name);
   const icon = typeof entry.icon === "string" && COLLABORATOR_ICON_SET.has(entry.icon) ? entry.icon : void 0;
-  const workspace = cleanCollaboratorName(entry.workspace);
-  const branch = cleanCollaboratorName(entry.branch);
-  const attention = entry.attention !== void 0 ? normalizeCollaboratorAttention(entry.attention, entry.id) : void 0;
   return {
     id: entry.id,
     ...name ? { name } : {},
     color: entry.color,
     ...icon ? { icon } : {},
-    firstSeenAt,
-    lastSeenAt,
-    ...workspace ? { workspace } : {},
-    ...entry.worktree === true ? { worktree: true } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {},
     ...entry.archived === true ? { archived: true } : {}
   };
 }
@@ -1552,21 +1514,9 @@ function applyOps(doc, ops) {
   validateDocument(doc);
   return doc;
 }
-function recordCollaboratorOp(by, at, meta, attention) {
-  const name = cleanCollaboratorName(typeof meta === "string" ? meta : meta?.byName);
-  const workspace = typeof meta === "object" && meta ? cleanCollaboratorName(meta.byWorkspace) : void 0;
-  const worktree = typeof meta === "object" && meta && typeof meta.byWorktree === "boolean" ? meta.byWorktree : void 0;
-  const branch = typeof meta === "object" && meta ? cleanCollaboratorName(meta.byBranch) : void 0;
-  return {
-    type: "recordCollaborator",
-    id: by,
-    at,
-    ...name ? { name } : {},
-    ...workspace ? { workspace } : {},
-    ...worktree !== void 0 ? { worktree } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {}
-  };
+function recordCollaboratorOp(by, opts) {
+  const name = cleanCollaboratorName(opts?.byName);
+  return { type: "recordCollaborator", id: by, ...name ? { name } : {} };
 }
 function applyOp(doc, op) {
   if (!op || typeof op !== "object") usage("invalid-op", "op must be an object");
@@ -1682,38 +1632,18 @@ function opDeleteSkill(doc, op) {
 function opRecordCollaborator(doc, op) {
   const id = typeof op.id === "string" ? op.id.trim() : "";
   if (!id) usage("invalid-op", "recordCollaborator op requires id");
-  const at = typeof op.at === "string" && op.at ? op.at : "";
-  if (!at) usage("invalid-op", "recordCollaborator op requires at");
   const name = cleanCollaboratorName(op.name);
-  const workspace = cleanCollaboratorName(op.workspace);
-  const worktree = typeof op.worktree === "boolean" ? op.worktree : void 0;
-  const branch = cleanCollaboratorName(op.branch);
-  const attention = op.attention !== void 0 ? normalizeCollaboratorAttention(op.attention, id) : void 0;
   if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
   const existing = doc.collaborators.find((c) => c.id === id);
   if (existing) {
-    existing.lastSeenAt = at;
     if (name) existing.name = name;
-    if (workspace) existing.workspace = workspace;
-    if (worktree !== void 0) {
-      if (worktree) existing.worktree = true;
-      else delete existing.worktree;
-    }
-    if (branch) existing.branch = branch;
-    if (attention) existing.attention = attention;
     if (existing.archived) delete existing.archived;
     return;
   }
   doc.collaborators.push({
     id,
     ...name ? { name } : {},
-    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators),
-    firstSeenAt: at,
-    lastSeenAt: at,
-    ...workspace ? { workspace } : {},
-    ...worktree === true ? { worktree: true } : {},
-    ...branch ? { branch } : {},
-    ...attention ? { attention } : {}
+    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators)
   });
 }
 function opArchiveCollaborator(doc, op) {
@@ -2290,7 +2220,7 @@ async function verbAdd(noggin, opts = {}, ctx) {
         ops.push({ type: "add", item, parentKey: entry.parentKey, position: "end" });
       }
     }
-    ops.push(recordCollaboratorOp(by, at, opts, { key: rootEntries[0].key, kind: "write", at }));
+    ops.push(recordCollaboratorOp(by, opts));
     const hasRefs = refToKey.size > 0;
     const rootKeys = rootEntries.map((r) => r.key);
     return {
@@ -2336,9 +2266,8 @@ async function verbMove(noggin, opts = {}, ctx) {
         }
       }
     ], by, at) : ops;
-    const attentionItem = isLinkEntry(target) ? itemOf(doc.items, target) : target;
     return {
-      ops: [...moveOps, recordCollaboratorOp(by, at, opts, { key: attentionItem.key, kind: "write", at })],
+      ops: [...moveOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
@@ -2361,7 +2290,7 @@ async function verbDone(noggin, opts = {}, ctx) {
     return {
       ops: [
         ...withStamps(buildCloseOps(doc, target, opts, "done", at, by), by, at),
-        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, opts)
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
@@ -2558,7 +2487,7 @@ async function verbEdit(noggin, opts = {}, ctx) {
     }
     const finalOps = ops.length > 0 ? withStamps(ops, by, at) : [];
     return {
-      ops: [...finalOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...finalOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
   });
@@ -2611,22 +2540,12 @@ async function verbShow(noggin, opts = {}, ctx) {
   return runTransaction(noggin, ctx, (doc) => {
     const resolvedEntry = hasKey ? resolveKey(doc, opts.key, "show") : null;
     const resolvedKey = resolvedEntry ? resolvedEntry.key : null;
-    const targetItemKey = resolvedEntry ? itemOf(doc.items, resolvedEntry).key : null;
     const ops = [];
     if (by) {
-      const at = nowIso(ctx);
-      const existing = Array.isArray(doc.collaborators) ? doc.collaborators.find((c) => c.id === by) : void 0;
-      const cleanedName = cleanCollaboratorName(opts.byName);
-      const cleanedWorkspace = cleanCollaboratorName(opts.byWorkspace);
-      const cleanedBranch = cleanCollaboratorName(opts.byBranch);
-      const hasWorktree = typeof opts.byWorktree === "boolean";
-      const nextAttention = targetItemKey ? { key: targetItemKey, kind: "read", at } : void 0;
-      const attentionChanged = Boolean(nextAttention) && (existing?.attention?.key !== nextAttention.key || existing?.attention?.kind !== nextAttention.kind);
-      const envChanged = Boolean(cleanedWorkspace) && existing?.workspace !== cleanedWorkspace || hasWorktree && Boolean(existing?.worktree) !== opts.byWorktree || Boolean(cleanedBranch) && existing?.branch !== cleanedBranch;
-      const lastSeenMs = existing ? Date.parse(existing.lastSeenAt) : NaN;
-      const nowMs = Date.parse(at);
-      const needsWrite = !existing || Boolean(existing.archived) || Boolean(cleanedName) && existing.name !== cleanedName || envChanged || attentionChanged || !Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= SHOW_PRESENCE_THROTTLE_MS;
-      if (needsWrite) ops.push(recordCollaboratorOp(by, at, opts, nextAttention));
+      const existing = doc.collaborators?.find((c) => c.id === by);
+      const name = cleanCollaboratorName(opts.byName);
+      const isUnchanged = existing && !existing.archived && (!name || existing.name === name);
+      if (!isUnchanged) ops.push(recordCollaboratorOp(by, opts));
     }
     return {
       ops,
@@ -2650,7 +2569,7 @@ async function verbNote(noggin, opts = {}, ctx) {
           key: target.key,
           entry: { timestamp: at, by, kind: "note", text }
         }], by, at),
-        recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })
+        recordCollaboratorOp(by, opts)
       ],
       result: (after) => buildView(after, findByKey(after.items, target.key), {})
     };
@@ -2837,9 +2756,8 @@ async function verbDelete(noggin, opts = {}, ctx) {
         { type: "history", key: e.key, entry: { timestamp: at, by, kind: "prerequisites", removed: dropped } }
       ], by, at));
     }
-    const attentionKey = isLinkEntry(target) && linked ? linked.key : targetKey;
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: attentionKey, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, opts)],
       result: (after) => {
         const parent = target.parentKey ? findByKey(after.items, target.parentKey) : null;
         return {
@@ -2912,7 +2830,7 @@ async function verbRestore(noggin, opts = {}, ctx) {
       });
     }
     return {
-      ops: [...ops, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...ops, recordCollaboratorOp(by, opts)],
       result: (after) => {
         const live = findByKey(after.items, target.key);
         return {
@@ -3001,10 +2919,8 @@ async function verbCopy(source, dest, opts = {}, ctx) {
     };
     return { type: "add", item, parentKey: newParentKey, position: "end" };
   });
-  const firstCopiedItem = ordered.find((it) => !isLinkEntry(it));
-  const copiedAttention = firstCopiedItem ? { key: mapping[firstCopiedItem.key], kind: "write", at } : void 0;
   return runTransaction(dest, ctx, () => ({
-    ops: [...ops, recordCollaboratorOp(by, at, opts, copiedAttention)],
+    ops: [...ops, recordCollaboratorOp(by, opts)],
     result: () => ({ copied: ordered.length, mapping })
   }));
 }
@@ -3026,7 +2942,7 @@ async function verbLink(noggin, opts = {}, ctx) {
       entry: { timestamp: at, by, kind: "linked", parentKey }
     }], by, at);
     return {
-      ops: [...ops, ...historyOps, recordCollaboratorOp(by, at, opts, { key: target.key, kind: "write", at })],
+      ops: [...ops, ...historyOps, recordCollaboratorOp(by, opts)],
       result: (after) => buildView(after, findByKey(after.items, link.key), {})
     };
   });
@@ -3287,16 +3203,7 @@ function collaboratorsEqual(a, b) {
     if ((al[i].name ?? "") !== (bl[i].name ?? "")) return false;
     if (al[i].color !== bl[i].color) return false;
     if ((al[i].icon ?? "") !== (bl[i].icon ?? "")) return false;
-    if (al[i].firstSeenAt !== bl[i].firstSeenAt) return false;
-    if (al[i].lastSeenAt !== bl[i].lastSeenAt) return false;
-    if ((al[i].workspace ?? "") !== (bl[i].workspace ?? "")) return false;
-    if (Boolean(al[i].worktree) !== Boolean(bl[i].worktree)) return false;
-    if ((al[i].branch ?? "") !== (bl[i].branch ?? "")) return false;
     if (Boolean(al[i].archived) !== Boolean(bl[i].archived)) return false;
-    const aa = al[i].attention;
-    const ba = bl[i].attention;
-    if (Boolean(aa) !== Boolean(ba)) return false;
-    if (aa && ba && (aa.key !== ba.key || aa.kind !== ba.kind || aa.at !== ba.at)) return false;
   }
   return true;
 }
@@ -3342,10 +3249,7 @@ function freezeDocument(doc) {
     Object.freeze(doc.skills);
   }
   if (Array.isArray(doc.collaborators)) {
-    for (const c of doc.collaborators) {
-      if (c.attention) Object.freeze(c.attention);
-      Object.freeze(c);
-    }
+    for (const c of doc.collaborators) Object.freeze(c);
     Object.freeze(doc.collaborators);
   }
   if (Array.isArray(doc.deleted)) {
@@ -3480,7 +3384,7 @@ function historyEqual(a, b) {
   }
   return true;
 }
-var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, COLLABORATOR_ICONS, COLLABORATOR_ICON_SET, EMPTY_COLLABORATORS, EMPTY_DELETED, ATTENTION_KINDS, RFC3339_DATE_TIME, EMPTY_SKILLS, KEY_PATTERN, BATCH_REF_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, ADD_ITEM_FIELDS, SHOW_PRESENCE_THROTTLE_MS, providers, sharedHandles;
+var SCHEMA_VERSION, RESPONSE_ENVELOPE_VERSION, JSON_SCHEMA_VERSION, STATUSES, ITEM_STATES, HISTORY_KINDS, NogginError, COLLABORATOR_COLOR_COUNT, COLLABORATOR_ICONS, COLLABORATOR_ICON_SET, EMPTY_COLLABORATORS, EMPTY_DELETED, RFC3339_DATE_TIME, EMPTY_SKILLS, KEY_PATTERN, BATCH_REF_PATTERN, LINE_BREAK, OUTLINE_PATH, STATE_MARKS, PRUNABLE_DEFAULTS, verbs, ADD_ITEM_FIELDS, providers, sharedHandles;
 var init_noggin_api = __esm({
   "engine/noggin-api.mjs"() {
     init_skills();
@@ -3569,7 +3473,6 @@ var init_noggin_api = __esm({
     COLLABORATOR_ICON_SET = new Set(COLLABORATOR_ICONS);
     EMPTY_COLLABORATORS = Object.freeze([]);
     EMPTY_DELETED = Object.freeze([]);
-    ATTENTION_KINDS = /* @__PURE__ */ new Set(["read", "write"]);
     RFC3339_DATE_TIME = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
     EMPTY_SKILLS = Object.freeze([]);
     KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -3614,7 +3517,6 @@ var init_noggin_api = __esm({
       setCollaboratorAppearance: verbSetCollaboratorAppearance
     };
     ADD_ITEM_FIELDS = ["title", "description", "ref", "status", "paused", "notes", "attachments", "prerequisites", "children"];
-    SHOW_PRESENCE_THROTTLE_MS = 3e3;
     providers = createRegistry();
     sharedHandles = /* @__PURE__ */ new Map();
   }

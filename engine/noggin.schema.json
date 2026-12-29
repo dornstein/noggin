@@ -54,21 +54,10 @@
       "type": "string",
       "format": "date-time"
     },
-    "CollaboratorAttention": {
-      "description": "The most recent specific item a collaborator read or mutated.",
-      "type": "object",
-      "required": ["key", "kind", "at"],
-      "additionalProperties": false,
-      "properties": {
-        "key": { "$ref": "#/$defs/ItemKey" },
-        "kind": { "enum": ["read", "write"] },
-        "at": { "$ref": "#/$defs/IsoTimestamp" }
-      }
-    },
     "Collaborator": {
       "description": "A participant recorded in a noggin's collaborators list.",
       "type": "object",
-      "required": ["id", "color", "firstSeenAt", "lastSeenAt"],
+      "required": ["id", "color"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -85,12 +74,6 @@
             "rocket", "flame", "palette", "browser", "megaphone", "star", "heart", "coffee"
           ]
         },
-        "firstSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
-        "lastSeenAt": { "$ref": "#/$defs/IsoTimestamp" },
-        "workspace": { "type": "string", "minLength": 1 },
-        "worktree": { "type": "boolean" },
-        "branch": { "type": "string", "minLength": 1 },
-        "attention": { "$ref": "#/$defs/CollaboratorAttention" },
         "archived": {
           "description": "Present (true) while archived: hidden from active surfaces while keeping name and color for history. Omitted when not archived.",
           "type": "boolean"

@@ -17,7 +17,7 @@ import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import type { TreeContextMenuEntry } from '../types';
 import {
   collaboratorDisplayName,
-  effectiveNextPresenceChangeMs,
+  presenceOfChangesInMs,
   type ItemActivity,
 } from '../activity';
 import { useCollaboratorPresence } from '../collaboratorPresence';
@@ -362,7 +362,7 @@ export function TreeToolbar({
     let soonest: number | null = null;
     for (const c of list) {
       if (c.archived) continue;
-      const wait = effectiveNextPresenceChangeMs(c.lastSeenAt, livePresence.get(c.id), presenceNow);
+      const wait = presenceOfChangesInMs(noggin, c.id, livePresence.get(c.id), presenceNow);
       if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
     }
     if (soonest === null) return;
@@ -635,6 +635,7 @@ export function TreeToolbar({
     const fontFamily = cs.fontFamily || 'sans-serif';
     const visible = (noggin.collaborators ?? []).filter((c) => !c.archived);
     const { inline, overflow } = partitionCollaborators(
+      noggin,
       visible,
       activity,
       presenceNow,

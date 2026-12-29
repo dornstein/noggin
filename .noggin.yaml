@@ -17510,7 +17510,7 @@ items:
     createdAt: '2026-12-28T00:55:31.454Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
     lastChangedBy: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
-    lastChangedAt: '2026-12-29T04:47:12.532Z'
+    lastChangedAt: '2026-12-29T13:51:45.170Z'
     history:
       - timestamp: '2026-12-28T00:55:31.454Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17610,6 +17610,20 @@ items:
 
           Waiting on: David's yes to that change (decisions 2-4), "Move live chat details" being
           finished, and his go-ahead to build.
+      - timestamp: '2026-12-29T13:51:45.170Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Checked whether `code agent ps` is a supported part of VS Code. It isn't documented: it's
+          only in the command's own help, and in stable 1.141.0 it was broken
+          (microsoft/vscode#340674, fixed for 1.142). The artifact lists in its output are in VS
+          Code's own field, not in the published Agent Host Protocol. No supported way to get these
+          lists exists today: the list_artifacts_and_references tool isn't documented either, and
+          the documented protocol connection gives the same undocumented field and needs a
+          connection token. An official form is proposed but not agreed
+          (microsoft/agent-host-protocol#507, draft change #508). The plan now says this. Waiting
+          for David: build on the unsupported command anyway (recommended), or wait for the official
+          form.
     paused: true
     attachments:
       - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md

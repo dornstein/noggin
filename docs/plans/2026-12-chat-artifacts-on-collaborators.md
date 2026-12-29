@@ -2,7 +2,7 @@
 title: Chat artifacts and references on collaborators
 status: proposed
 date: 2026-12-27
-revised: 2026-12-28
+revised: 2026-12-29
 ---
 
 # Chat artifacts and references on collaborators
@@ -40,7 +40,7 @@ whether it's busy.
 | # | Decision | Why | State |
 |---|---|---|---|
 | 1 | Show both artifacts and references, of every type | Showing less later is easy | Agreed |
-| 2 | Ask VS Code for all chat lists at once, with its own command | See "Why VS Code's command" | **Proposed.** Before: each chat reads its own |
+| 2 | Ask VS Code for all chat lists at once, with its own command, knowing that it isn't officially supported | See "Why VS Code's command" and "None of this is officially supported" | **Proposed.** Before: each chat reads its own |
 | 3 | Save nothing | VS Code already keeps the lists, and gives them out even for archived chats | **Proposed.** Before: save them in the database |
 | 4 | Ask at most every 30 seconds, and only while the noggin panel is visible | Each time costs VS Code about 0.2 seconds of work | **Proposed.** Before: every 5 seconds, and when a chat finishes a turn |
 | 5 | The card starts as a plain bulleted list of links | It shows that the information flows; looks come later | Agreed |
@@ -65,11 +65,34 @@ tool, which this plan used before.
 | **Saving** | None | A new field in the database, and a new line in boundary 9 |
 | **Extra refresh when a turn ends** | None | Needed |
 | **Time for each read** | About 0.2 seconds | About 0.02 seconds |
-| **Risk** | We have to find the right program; checked only on Windows | None there |
+| **Documented by VS Code** | No, only in the command's own help | No |
+| **Risk** | It has broken in a release before. We have to find the right program; checked only on Windows | The text can change at any time |
 
-**Neither form is promised to stay the same.** The command's overall form follows a
-published protocol, but the chat lists are in a part that's VS Code's own. If
-that part changes, the lists disappear from the cards and nothing else is affected.
+### None of this is officially supported
+
+**VS Code has no supported way to get these lists today.** Checked on 29 December
+2026:
+
+- **The command** is in `code agent --help`, and its bugs get fixed, but VS Code's
+  documentation and release notes don't mention it. In stable 1.141.0 it couldn't
+  list any sessions
+  ([microsoft/vscode#340674](https://github.com/microsoft/vscode/issues/340674),
+  fixed for 1.142).
+- **The lists** are in a field that VS Code added for itself
+  (`agentHost/sessionArtifacts`). It isn't in the published protocol, so nothing
+  promises that it will stay.
+- **The documented way in** is to connect to VS Code with that protocol, using the
+  address and connection token from `code agent endpoints`. It gives the same
+  undocumented field. It would also mean noggin holding a token for VS Code's agent
+  host, which showing a list of links doesn't justify.
+- **An official form is proposed, not agreed:**
+  [microsoft/agent-host-protocol#507](https://github.com/microsoft/agent-host-protocol/issues/507),
+  with a draft change from October 2026.
+
+If the command or the field changes, the lists stop updating or disappear from the
+cards until noggin is fixed. Nothing else is affected, and nothing is lost, because
+noggin saves none of it. Only `$vscode-bridge` knows where the lists come from, so
+moving to an official form later changes only that part.
 
 If David prefers the tool, this plan needs the saving, turn-end, and text-reading
 parts back. They're in this file's history.

@@ -76,10 +76,12 @@ import type {
   SetCollaboratorAppearanceOptions,
   SetCollaboratorAppearanceResult,
   ShowOptions,
+  VerbContext,
 } from '@noggin/engine';
 import {
   diffDocuments,
   isLink,
+  newKey,
   NogginError,
   verbs as engineVerbs,
 } from '@noggin/engine';
@@ -111,6 +113,9 @@ interface PendingOp {
   readonly id: number;
   readonly verb: RemoteVerb;
   readonly opts: unknown;
+  /** Keys of the items it makes. The server is sent them, and replays reuse
+   *  them, so an item that's already on the screen never changes its key. */
+  readonly newKeys: ItemKey[];
 }
 
 /**
@@ -296,7 +301,7 @@ export class RemoteNoggin implements Noggin {
         ? { ...(callOpts as object), by: this.by }
         : callOpts;
 
-      const opId = ++this.nextOpId;
+      const op: PendingOp = { id: ++this.nextOpId, verb, opts, newKeys: [] };
 
       // 1. Predict locally. Serialised through opQueue so a notification
       //    arriving mid-flight can't race with us mutating local. The
@@ -304,8 +309,8 @@ export class RemoteNoggin implements Noggin {
       //    pending, in one atomic block.
       await this.enqueue(async () => {
         const before = snapshotOf(this.local);
-        await (engineVerbs[verb] as unknown as (n: NogginStore, o: unknown) => Promise<unknown>)(this.local, opts);
-        this.pending.push({ id: opId, verb, opts });
+        await predict(this.local, op);
+        this.pending.push(op);
         const after = snapshotOf(this.local);
         const changes = diffDocuments(before, after);
         if (changes.length > 0) this.fireChanges(changes);
@@ -319,28 +324,30 @@ export class RemoteNoggin implements Noggin {
       //    notification came and the op is dropped here.
       let result: unknown;
       try {
-        result = await this.dispatchRpc(verb, opts, opId, signal);
+        result = await this.dispatchRpc(op, signal);
       } catch (err) {
         // Server rejected or canceled it. If the op is still in pending, remove it
         // and rebuild local. (If the notification already consumed it,
         // that means the engine fired onDidChange before failing — odd
         // but possible; either way we want a fresh local state.)
         await this.enqueue(async () => {
-          this.removePending(opId);
+          this.removePending(op.id);
           await this.rebuildLocal();
         });
         throw err;
       }
       await this.enqueue(async () => {
-        if (this.removePending(opId)) await this.rebuildLocal();
+        if (this.removePending(op.id)) await this.rebuildLocal();
       });
       return result;
     };
     return dispatch as (opts: O, cancel?: CancelOptions) => Promise<R>;
   }
 
-  private dispatchRpc(verb: RemoteVerb, opts: unknown, clientOpId: number, signal?: AbortSignal): Promise<unknown> {
-    return this.client.request(`verb.${verb}`, { sessionId: this.sessionId, opts, clientOpId }, { signal });
+  private dispatchRpc({ id, verb, opts, newKeys }: PendingOp, signal?: AbortSignal): Promise<unknown> {
+    return this.client.request(`verb.${verb}`, {
+      sessionId: this.sessionId, opts, clientOpId: id, ...(newKeys.length ? { newKeys } : {}),
+    }, { signal });
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
@@ -392,7 +399,7 @@ export class RemoteNoggin implements Noggin {
     });
     for (const op of this.pending) {
       try {
-        await (engineVerbs[op.verb] as unknown as (n: NogginStore, o: unknown) => Promise<unknown>)(this.local, op.opts);
+        await predict(this.local, op);
       } catch {
         // A pending op failed to replay (e.g. the external change
         // already invalidated its precondition). Skip; the server's
@@ -451,6 +458,13 @@ export class RemoteNoggin implements Noggin {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────
+
+/** Run a pending op on the local copy, with the same new keys every time. */
+async function predict(local: NogginStore, { verb, opts, newKeys }: PendingOp): Promise<void> {
+  let next = 0;
+  const run = engineVerbs[verb] as unknown as (n: NogginStore, o: unknown, ctx: VerbContext) => Promise<unknown>;
+  await run(local, opts, { newKey: () => newKeys[next++] ??= newKey() });
+}
 
 /**
  * Capture a memory noggin's current document as a plain NogginDocument.

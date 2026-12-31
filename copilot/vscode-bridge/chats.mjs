@@ -1,4 +1,5 @@
-// Reads what VS Code says about its sessions and the chats in them.
+// Reads what VS Code says about its sessions, the chats in them, and a chat's
+// artifacts and references.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -237,6 +238,48 @@ export function parseSessions(rawText) {
     if (info?.id) out.push(info);
   }
   return out;
+}
+
+const NO_ATTACHMENTS = 'No artifacts or references recorded for this chat.';
+const ATTACHMENT = /^\S+ \((\w+), (artifact|reference)\) (.*)$/;
+const ATTACHMENT_TARGET = /^(?:[a-z][a-z\d+.-]+:\/\/.+|[a-z][a-z\d+.-]+:\S+|[a-z]:[\\/].+|(?:~|\.{1,2})?[\\/].+|[\da-f]{7,64})$/i;
+const ATTACHMENT_KINDS = { pullRequest: 'pull_request', issue: 'issue', commit: 'commit', website: 'page', file: 'file' };
+
+/**
+ * Read `list_artifacts_and_references`'s answer, newest first. It's text meant
+ * for an agent: one entry per line, oldest first, as
+ * `<id> (<type>, artifact|reference) <label> — <target>`.
+ *
+ * @returns {{ kind: string, target: string, label?: string, role: 'output' | 'reference' }[]}
+ *   Without the entries that have no target. Throws if it isn't such a list.
+ */
+export function parseAttachments(rawText) {
+  let text = rawText.trim();
+  if (text === NO_ATTACHMENTS) return [];
+  if (!ATTACHMENT.test(text.split(/\r?\n/, 1)[0])) text = readOffloadedToolText(rawText)?.trim() ?? '';
+
+  const entries = [];
+  for (const line of text.split(/\r?\n/)) {
+    const [, type, role, rest] = line.match(ATTACHMENT) ?? [];
+    if (type) entries.push({ type, role, rest });
+    // A label can have line breaks in it.
+    else if (entries.length > 0) entries.at(-1).rest += ` ${line}`;
+    else throw new Error("VS Code's list of artifacts and references isn't in the form noggin knows");
+  }
+
+  return entries.reverse().flatMap(({ type, role, rest }) => {
+    // Labels often have a dash of their own, so only the last one can start the target.
+    const dash = rest.lastIndexOf(' — ');
+    const target = dash < 0 ? '' : rest.slice(dash + 3).trim();
+    if (!ATTACHMENT_TARGET.test(target)) return [];
+    const label = cleanTitle(rest.slice(0, dash));
+    return [{
+      kind: Object.hasOwn(ATTACHMENT_KINDS, type) ? ATTACHMENT_KINDS[type] : 'other',
+      target,
+      ...(label ? { label } : {}),
+      role: role === 'artifact' ? 'output' : 'reference',
+    }];
+  });
 }
 
 /** Make sessions listed more than once into one, with every chat either listing had. */

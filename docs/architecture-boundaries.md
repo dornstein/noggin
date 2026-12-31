@@ -276,7 +276,7 @@ copy. That means:
 | Items, with their notes and history, and deleted items | Cards |
 | Each collaborator's name, color, icon, and whether it's archived | Which noggin each chat has open |
 | Who changed what, and when | Which VS Code chat is which, and chats waiting to be archived |
-| | When each collaborator last used noggin, its folder and branch, and the item it's reading |
+| | When each collaborator last used noggin, its folder and branch, the item it's reading, and its artifacts and references |
 
 In the second column, `$settings` keeps the settings and `$chat-state` keeps the
 rest. Whether a chat is busy right now is shown but not saved.

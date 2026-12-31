@@ -17,13 +17,13 @@
 // every active subscription. Idempotent dispose.
 
 import type {
-  CancelOptions,
   NogginStore,
   NogginProviderRegistry,
   NogginDocument,
   ChangeEvent,
   HistoryEntry,
   NogginError,
+  VerbContext,
 } from '@noggin/engine';
 import {
   createQueue,
@@ -323,13 +323,13 @@ export function createNogginRpcServer<
   // `show` isn't here: clients answer it from their own copy.
   for (const verb of Object.keys(engineVerbs) as Array<keyof typeof engineVerbs>) {
     if (verb === 'show' || verb === 'copy') continue;
-    const run = engineVerbs[verb] as (noggin: NogginStore, opts: unknown, ctx: CancelOptions) => Promise<unknown>;
-    server.on<VerbRequest<unknown>>(`verb.${verb}`, ({ sessionId, opts, clientOpId }, { signal }) => {
+    const run = engineVerbs[verb] as (noggin: NogginStore, opts: unknown, ctx: VerbContext) => Promise<unknown>;
+    server.on<VerbRequest<unknown>>(`verb.${verb}`, ({ sessionId, opts, clientOpId, newKeys }, { signal }) => {
       const entry = requireSession(sessions, sessionId);
       return entry.verbQueue.run(async () => {
         entry.activeClientOpId = clientOpId;
         try {
-          return await run(entry.noggin, opts, { signal });
+          return await run(entry.noggin, opts, { signal, ...(newKeys?.length ? { newKey: repeating(newKeys) } : {}) });
         } finally {
           entry.activeClientOpId = undefined;
         }
@@ -491,6 +491,13 @@ function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
     };
   }
   return { ...entry };
+}
+
+/** Hands out `keys` in order, then again from the start: a save that has to
+ *  be tried again makes the same items again. */
+function repeating(keys: readonly string[]): () => string {
+  let next = 0;
+  return () => keys[next++ % keys.length]!;
 }
 
 function requireSession(sessions: Map<SessionId, SessionEntry>, sessionId: SessionId): SessionEntry {

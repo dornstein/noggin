@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { cancelable, unavailable } from '../copilot-bridge/bridge.mjs';
-import { expandHostChats, mergeSessions, parseSession, parseSessions } from './chats.mjs';
+import { expandHostChats, mergeSessions, parseAttachments, parseSession, parseSessions } from './chats.mjs';
 
 /** `create_session` rejects longer titles. */
 const MAX_TITLE_CHARS = 200;
@@ -64,6 +64,13 @@ export function createVsCodeBridge({ callTool, importHost, graceMs }) {
   return {
     /** The session this chat is in, with its chats. */
     readSession: async (options) => parseSession(await callTool('get_current_session', {}, options)),
+
+    /**
+     * What this chat made or looked at, such as pull requests and files, newest
+     * first. VS Code gives a chat only its own list. Fails when VS Code can't
+     * say, rather than saying there are none.
+     */
+    readOwnAttachments: async (options) => parseAttachments(await callTool('list_artifacts_and_references', {}, options)),
 
     /**
      * Every chat that isn't archived, in any workspace, plus the archived ones

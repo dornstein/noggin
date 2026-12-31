@@ -14,6 +14,7 @@ import { projectTree, findByPath, itemFor, waitsOn } from '../treeOps.js';
 import { copyText } from './clipboard.js';
 import { buildSkillMenuEntries, filterItemSkills } from './skillMenu.js';
 import { VIEW_OPTIONS, type TreeView } from './treeViews.js';
+import { noteChatLaunch } from './effects/launches';
 
 /** True when mutations against `actions` are disallowed. */
 export function isActionsReadOnly(actions: NogginActions): boolean {
@@ -251,7 +252,10 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
   const { onStartNewSession } = opts;
   if (onStartNewSession) {
     topMenuEntries.push(
-      entry('start-new-session', 'Start new session', 'window', {}, wrapMenu(() => { onStartNewSession(skillTarget); })),
+      entry('start-new-session', 'Start new session', 'window', {}, wrapMenu(() => {
+        noteChatLaunch(itemKey);
+        onStartNewSession(skillTarget);
+      })),
     );
   }
   const skillMenu: ItemSkillMenu | undefined = runnableSkills.length > 0 && opts.onRunSkill
@@ -272,7 +276,10 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
         icon: skillMenu.icon,
         contentClassName: 'noggin-skill-menu',
         entries: buildSkillMenuEntries(runnableSkills, (skill, mode) => {
-          wrapMenu(() => { skillMenu.onRunSkill(skill, skillTarget, mode); })();
+          wrapMenu(() => {
+            if (mode === 'nested') noteChatLaunch(itemKey);
+            skillMenu.onRunSkill(skill, skillTarget, mode);
+          })();
         }, skillTarget),
       }
     : null;

@@ -203,7 +203,7 @@ export type {
   CollaboratorPresenceProviderProps,
   ConnectedSessionInfo,
 } from './collaboratorPresence';
-export type { CollaboratorDetails, CollaboratorReading, SettingId, SettingValue, SettingsStore } from '@noggin/settings';
+export type { CollaboratorAttachment, CollaboratorDetails, CollaboratorReading, SettingId, SettingValue, SettingsStore } from '@noggin/settings';
 
 // NogginList — public multi-noggin browser component + controller +
 // provider-type registry. See ./NogginList.tsx for the visual
@@ -285,3 +285,11 @@ export { NogginOpenDialog } from './NogginOpenDialog';
 export type { NogginOpenDialogProps } from './NogginOpenDialog';
 export { NogginNewDialog } from './NogginNewDialog';
 export type { NogginNewDialogProps } from './NogginNewDialog';
+
+// Demos: short things noggin shows by doing them, and the bar they're
+// played from.
+export { DemoBar } from './demos/DemoBar';
+export type { DemoBarProps } from './demos/DemoBar';
+export { DEMOS } from './demos/index.js';
+export type { DemoApp, ShowForNowOptions } from './demos/app.js';
+export type { Demo, Stage } from './demos/framework.js';

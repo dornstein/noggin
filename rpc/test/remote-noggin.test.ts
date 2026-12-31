@@ -276,6 +276,30 @@ describe('RemoteNoggin — optimistic prediction', () => {
   });
 });
 
+describe('RemoteNoggin — new items', () => {
+  it('keep their keys once saved, so nothing on the screen is replaced', async () => {
+    const h = await makeHarness({ latencyMs: 30 });
+    const seen: string[] = [];
+    h.remote.onDidChange((changes) => seen.push(...changes.map((c) => c.kind)));
+    const keys = () => h.remote.items.map((i) => i.key);
+
+    const adding = h.remote.add({ title: 'parent', children: [{ title: 'child' }] });
+    await vi.waitFor(() => expect(keys()).toHaveLength(2));
+    const shown = keys();
+    const changes = [...seen];
+    // Made while the first is still being saved, so it's replayed on top of it.
+    const linking = h.remote.link({ key: shown[1]!, placement: { kind: 'before', anchor: shown[0]! } });
+    await vi.waitFor(() => expect(keys()).toHaveLength(3));
+    const withLink = keys();
+
+    expect((await adding).addedKeys).toEqual(shown);
+    await linking;
+    expect(keys()).toEqual(withLink);
+    expect(seen.slice(changes.length)).not.toContain('removed');
+    await h.dispose();
+  });
+});
+
 describe('RemoteNoggin — rollback on error', () => {
   it('reverts the local state when the server rejects the verb', async () => {
     const h = await makeHarness();

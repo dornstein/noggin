@@ -7473,6 +7473,13 @@ var init_definitions = __esm({
         default: false,
         description: "Keep noggin animations running even when the OS or RDP reports prefers-reduced-motion."
       },
+      "ui.animations": {
+        id: "ui.animations",
+        kind: "global",
+        type: "string",
+        default: "neuron",
+        description: "How noggin shows what just changed: 'off', 'simple', 'neuron', 'cell', or 'droplet'. The last three use 'simple' where WebGL 2 isn't available."
+      },
       "theme": {
         id: "theme",
         kind: "global",
@@ -7521,6 +7528,13 @@ var init_definitions = __esm({
         type: "string[]",
         default: [],
         description: "Statuses the Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
+      },
+      "demos.enabled": {
+        id: "demos.enabled",
+        kind: "global",
+        type: "boolean",
+        default: false,
+        description: "Show a bar at the bottom for playing short demos of how noggin works."
       },
       "agent.instructions": {
         id: "agent.instructions",
@@ -7941,22 +7955,29 @@ function applyCollaboratorChanges(rows, id, changes) {
   const after = before ? { ...before } : { id, seenAt: changes.seenAt };
   if (changes.seenAt && isNewer(changes.seenAt, before?.seenAt)) after.seenAt = changes.seenAt;
   if (changes.reading && isNewer(changes.reading.at, before?.reading?.at)) after.reading = changes.reading;
-  if (changes.workspace) {
-    const isSameFolder = before?.workspace === changes.workspace && before.host === changes.host;
+  if ((changes.workspace || changes.attachments) && before?.host !== changes.host) {
     after.host = changes.host;
+    after.workspace = after.worktree = after.branch = after.attachments = void 0;
+  }
+  if (changes.workspace) {
+    const isSameFolder = after.workspace === changes.workspace;
     after.workspace = changes.workspace;
-    after.worktree = (changes.worktree ?? (isSameFolder && before.worktree)) || void 0;
-    after.branch = changes.branch || (isSameFolder ? before.branch : void 0);
+    after.worktree = (changes.worktree ?? (isSameFolder && after.worktree)) || void 0;
+    after.branch = changes.branch || (isSameFolder ? after.branch : void 0);
+  }
+  if (changes.attachments && !isSameList(changes.attachments, after.attachments ?? [])) {
+    after.attachments = changes.attachments.length > 0 ? changes.attachments : void 0;
   }
   const isSame = before && Object.keys(after).every((field) => after[field] === before[field]);
   if (isSame) return rows;
   return before ? rows.map((row) => row === before ? after : row) : [...rows, after];
 }
-var isNewer;
+var isNewer, isSameList;
 var init_collaborators = __esm({
   "settings/src/collaborators.ts"() {
     "use strict";
     isNewer = (at, than) => than === void 0 || Date.parse(at) > Date.parse(than);
+    isSameList = (a, b) => a.length === b.length && a.every((entry, i) => ["kind", "target", "label", "role"].every((field) => entry[field] === b[i][field]));
   }
 });
 

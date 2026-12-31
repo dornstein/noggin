@@ -18,6 +18,7 @@ export {
 } from './definitions.ts';
 export { NogginSettingsError, type NogginSettingsErrorCode } from './errors.ts';
 export type {
+  CollaboratorAttachment,
   CollaboratorChanges,
   CollaboratorDetails,
   CollaboratorReading,

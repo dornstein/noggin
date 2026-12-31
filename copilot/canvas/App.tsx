@@ -4,6 +4,7 @@
 // driving multiple live RemoteNoggin sessions over one noggin-rpc SSE+POST connection.
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -15,6 +16,8 @@ import {
 
 import {
   CollaboratorPresenceProvider,
+  DEMOS,
+  DemoBar,
   GlobalSettingsPalette,
   MayFinishProvider,
   NogginBanner,
@@ -51,6 +54,7 @@ import {
   useSetting,
   type ConnectedSessionInfo,
   type AppSettingId,
+  type DemoApp,
   type NogginBrowserEntry,
   type NogginNode,
   type NogginNotification,
@@ -92,6 +96,7 @@ const APP_SETTINGS: readonly AppSettingId[] = [
   'skills.runIn',
   'agentTodos.enabled',
   'noggin.openInNewChats',
+  'demos.enabled',
   'agent.sessionStartContext',
   'agent.promptContext',
   'agent.midTurnNudge',
@@ -157,6 +162,14 @@ interface LivePaneRecord {
   dispose?: () => void;
 }
 
+/** A noggin shown in place of the user's for a while. See `DemoApp.showForNow`. */
+interface ShownForNow {
+  uri: string;
+  opts: NonNullable<Parameters<DemoApp['showForNow']>[1]>;
+  /** What the user has open. */
+  back: NogginStackSnapshot;
+}
+
 export function App(): ReactElement {
   const [settings, setSettings] = useState<SettingsStore | null>(null);
   return (
@@ -178,6 +191,7 @@ function CanvasAppInner({
   const [recents, setRecents] = useSetting('recents');
   const [userSkills] = useSetting('agent.skills');
   const [showAgentTodos] = useSetting('agentTodos.enabled');
+  const [showDemos] = useSetting('demos.enabled');
   const autoCollapseRef = useRef(autoCollapseOnOpen);
   autoCollapseRef.current = autoCollapseOnOpen;
   const recentsRef = useRef(recents);
@@ -225,8 +239,11 @@ function CanvasAppInner({
   const persistEnabledRef = useRef(false);
   const persistSeqRef = useRef(0);
   const inFlightPersistsRef = useRef(0);
+  const shownForNowRef = useRef<ShownForNow | null>(null);
   const persistStack = useCallback((snap: NogginStackSnapshot) => {
     if (!persistEnabledRef.current) return;
+    const forNow = shownForNowRef.current;
+    if (forNow && (snap.panes.length === 0 || snap.panes.some((p) => p.uri === forNow.uri))) return;
     persistSeqRef.current += 1;
     inFlightPersistsRef.current += 1;
     void request('stack.save', snap)
@@ -241,6 +258,16 @@ function CanvasAppInner({
 
   const [, bumpStack] = useReducer((x: number) => x + 1, 0);
   useEffect(() => stackStore.onDidChange(bumpStack).dispose, [stackStore]);
+
+  // The user closed what's shown for now, or opened something else.
+  useEffect(() => stackStore.onDidChange(() => {
+    const forNow = shownForNowRef.current;
+    if (!forNow || stackStore.has(forNow.uri)) return;
+    shownForNowRef.current = null;
+    if (stackStore.panes.length > 0) return;
+    stackStore.replaceAll(forNow.back);
+    stackStore.dismissUndo();
+  }).dispose, [stackStore]);
 
   const clientRef = useRef<RpcClient | null>(null);
   const flowsRef = useRef<ProviderFlowsClient | null>(null);
@@ -265,7 +292,7 @@ function CanvasAppInner({
     }
   }, [request]);
 
-  const openHandleForUri = useCallback((uri: string, opts: { forceReload?: boolean } = {}) => {
+  const openHandleForUri = useCallback((uri: string, opts: { forceReload?: boolean; opened?: Noggin } = {}) => {
     const client = clientRef.current;
     if (!client) return;
     const existing = liveMapRef.current.get(uri);
@@ -300,7 +327,7 @@ function CanvasAppInner({
 
     void (async () => {
       try {
-        const n = await openRemoteNoggin({ client, location: uri, by: 'user' });
+        const n = opts.opened ?? await openRemoteNoggin({ client, location: uri, by: 'user' });
         if (cancelled) {
           await n.dispose();
           return;
@@ -341,8 +368,9 @@ function CanvasAppInner({
   const openUrisKey = stackStore.panes.map((p) => p.uri).join('\0');
   useEffect(() => {
     const desired = new Set(stackStore.panes.map((p) => p.uri));
+    const kept = new Set(shownForNowRef.current?.back.panes.map((p) => p.uri));
     for (const [uri, rec] of [...liveMapRef.current.entries()]) {
-      if (!desired.has(uri)) {
+      if (!desired.has(uri) && !kept.has(uri)) {
         rec.dispose?.();
         liveMapRef.current.delete(uri);
       }
@@ -374,6 +402,10 @@ function CanvasAppInner({
   const activatingRef = useRef(false);
 
   const applyExternalStack = useCallback((nextStack: NogginStackSnapshot) => {
+    if (shownForNowRef.current) {
+      shownForNowRef.current = { ...shownForNowRef.current, back: nextStack };
+      return;
+    }
     if (stacksEqual(stackStore.snapshot(), nextStack)) return;
     stackStore.replaceAll(nextStack);
   }, [stackStore]);
@@ -811,6 +843,30 @@ function CanvasAppInner({
     return map;
   }, [sessionInfo, connectedSession]);
 
+  const showForNow = useCallback<DemoApp['showForNow']>((noggin, opts = {}) => {
+    const uri = noggin.location ?? '';
+    shownForNowRef.current = { uri, opts, back: shownForNowRef.current?.back ?? stackStore.snapshot() };
+    openHandleForUri(uri, { opened: noggin });
+    stackStore.replaceAll({ panes: [{ uri, expanded: true, weight: 1 }], focusedUri: uri });
+    return () => {
+      const forNow = shownForNowRef.current;
+      if (forNow?.uri !== uri) return;
+      shownForNowRef.current = null;
+      stackStore.replaceAll(forNow.back);
+    };
+  }, [openHandleForUri, stackStore]);
+
+  const demoApp = useMemo<DemoApp | null>(() => settings && {
+    noggin: () => liveMapRef.current.get(stackStore.focusedUri ?? '')?.noggin ?? null,
+    openNoggin: async (location, openOpts) => {
+      const client = clientRef.current;
+      if (!client) throw new Error(LOST_CONNECTION);
+      return openRemoteNoggin({ client, location, openOpts, by: 'user' });
+    },
+    showForNow,
+    settings,
+  }, [settings, showForNow, stackStore]);
+
   const handleNotificationAction = useCallback(
     async ({ notification, action, replyText, answer, allowRecentlyDismissed }: NogginNotificationActionRequest, opts: WorkOptions) => {
       const answering = replyText !== undefined || answer ? notification.summary : undefined;
@@ -846,11 +902,24 @@ function CanvasAppInner({
     (collaboratorId: string, { location }: Noggin, opts: WorkOptions) => request('chat.open', { collaboratorId, nogginUri: location }, opts),
     [request],
   );
+  const openChatAttachment = useCallback(
+    ({ target }: Attachment, opts: WorkOptions) => request('attachment.open', { target }, opts),
+    [request],
+  );
   // TEMPORARY (vscode#351856): see copilot/refused-replies.mjs.
   const openChatOf = useCallback(
     ({ collaboratorId, nogginUri }: NogginNotification, opts: WorkOptions) => request('chat.open', { collaboratorId, nogginUri }, opts),
     [request],
   );
+
+  const forNow = shownForNowRef.current;
+  const { around: Around = Fragment, onRunSkill, onStartNewSession } = forNow?.opts ?? {};
+  let nogginSkillRunner: typeof runSkill | undefined;
+  if (!forNow) nogginSkillRunner = canRunSkills ? runSkill : undefined;
+  else if (onRunSkill) nogginSkillRunner = (_uri, { name }, _mode, item) => onRunSkill(name, item?.key);
+  let sessionStarter: typeof startNewSession | undefined;
+  if (!forNow) sessionStarter = canStartNewSession ? startNewSession : undefined;
+  else if (onStartNewSession) sessionStarter = (_uri, { key }) => onStartNewSession(key);
 
   return (
     <MayFinishProvider who={HOST}>
@@ -860,6 +929,7 @@ function CanvasAppInner({
       sessions={liveSessionsById}
       onArchiveSession={canRunInNestedSession ? archiveSession : undefined}
       onOpenSession={canRunInNestedSession ? openSession : undefined}
+      onOpenAttachment={openChatAttachment}
     >
     <NogginNotificationsProvider
       notifications={notifications}
@@ -935,17 +1005,18 @@ function CanvasAppInner({
         onRecreateMissing={onRecreateMissing}
         onSaveLocalCopy={onSaveLocalCopy}
         onViewSource={onViewSource}
-        onRunSkill={canRunSkills ? runSkill : undefined}
+        onRunSkill={nogginSkillRunner}
         onDropOpen={onDropOpen}
         renderPaneBody={(pane) => (
-          <CanvasPaneTree
-            key={pane.uri}
-            pane={pane}
-            startOnThisChat={startOnThisChat}
-            request={request}
-            onRunSkill={canRunSkills ? (skill, target, mode) => runSkill(pane.uri, skill, mode, target) : undefined}
-            onStartNewSession={canStartNewSession ? (target) => startNewSession(pane.uri, target) : undefined}
-          />
+          <Around key={pane.uri}>
+            <CanvasPaneTree
+              pane={pane}
+              startOnThisChat={startOnThisChat && !forNow}
+              request={request}
+              onRunSkill={nogginSkillRunner && ((skill, target, mode) => nogginSkillRunner(pane.uri, skill, mode, target))}
+              onStartNewSession={sessionStarter && ((target) => sessionStarter(pane.uri, target))}
+            />
+          </Around>
         )}
         emptyState={(
           <NogginEmptyLauncher
@@ -989,6 +1060,7 @@ function CanvasAppInner({
       />
 
       {showAgentTodos && <AgentTodosPanel snapshot={agentTodos} />}
+      {showDemos && demoApp && <DemoBar demos={DEMOS} app={demoApp} />}
     </div>
     </NogginSkillsProvider>
     </NogginNotificationsProvider>

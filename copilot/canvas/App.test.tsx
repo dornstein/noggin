@@ -386,6 +386,32 @@ describe('Canvas App mount stability', () => {
   });
 });
 
+describe('Canvas App demos', () => {
+  it('shows a sample to play on without changing what this chat has open, and goes back on Start over', async () => {
+    const user = userEvent.setup();
+    answers['settings.values'] = () => ({ values: { 'demos.enabled': true } });
+    answers['noggin.open'] = ({ location }) => {
+      const opened = openedNoggin(location);
+      return location.startsWith('memory:') ? { ...opened, snapshot: { ...opened.snapshot, title: 'A sample' } } : opened;
+    };
+    const showing = async (title: string) => waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Noggin properties' })).toHaveAttribute('title', `Properties — ${title}`);
+    });
+    render(<App />);
+    await showing('Noggin Workings');
+    await user.click(await screen.findByRole('button', { name: 'Run' }));
+    await showing('A sample');
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(askedFor('app.stack.read').length).toBeGreaterThan(0));
+    await showing('A sample');
+
+    await user.click(await screen.findByRole('button', { name: 'Stop' }));
+    await user.click(await screen.findByRole('button', { name: 'Start over' }));
+    await showing('Noggin Workings');
+    expect(askedFor('app.stack.save')).toEqual([]);
+  });
+});
+
 describe('Canvas App visibility', () => {
   it('says it can be seen only while its window is showing and it has room and is in view', async () => {
     const observers: Record<string, (entries: unknown[]) => void> = {};

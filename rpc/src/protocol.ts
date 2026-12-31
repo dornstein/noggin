@@ -219,6 +219,10 @@ export interface VerbRequest<O> {
   readonly opts: O;
   /** Optional client-assigned correlation id echoed on the resulting `noggin.changed`. */
   readonly clientOpId?: number;
+  /** Keys for the items the verb makes, in order, so an item the client has
+   *  already shown keeps its key once it's saved. The server makes them when
+   *  they're left out. */
+  readonly newKeys?: readonly ItemKey[];
 }
 
 /** @public Request for {@link RpcProtocol['verb.add']}. */

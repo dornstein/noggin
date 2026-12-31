@@ -24,9 +24,10 @@ exposed as bound methods on every noggin.
   methods onto a noggin instance. Providers call this in their
   constructors so consumers can use the ergonomic `noggin.add(opts)`
   form.
-- [`VerbContext`](verb-context/) — optional context for one call: a
-  signal that can stop it, a function that's told what was saved, and
-  a fixed clock and keys for tests.
+- [`VerbContext` and `newKey`](verb-context/) — optional context for one
+  call: a signal that can stop it, a function that's told what was saved,
+  and a clock and keys to use instead of the engine's own. `newKey` makes
+  a key the way the engine does.
 - [`CopyResult`](copy-result/) — the `copy` verb's return shape
   (mapping of source-key → dest-key, plus a count).
 

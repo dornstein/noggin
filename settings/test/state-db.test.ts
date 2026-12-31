@@ -582,6 +582,26 @@ describe('what a collaborator is doing', () => {
     expect(folder()).toEqual({ host: 'copilot-cli', workspace: '/other' });
   });
 
+  it('keeps what a collaborator made or looked at, as one list from one host', async () => {
+    const state = open();
+    const page = { kind: 'page', target: 'https://example.com', label: 'Docs', role: 'reference' } as const;
+    const commit = { kind: 'commit', target: '0123abc' } as const;
+    await state.collaborators.save('a', { host: 'vscode', attachments: [page] });
+    expect(state.collaborators.list()).toEqual([]);
+
+    await state.collaborators.save('a', { seenAt: at(0), host: 'vscode', attachments: [page] });
+    await state.collaborators.save('a', { host: 'vscode', workspace: '/w', branch: 'b' });
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(0), host: 'vscode', workspace: '/w', branch: 'b', attachments: [page] });
+    await state.collaborators.save('a', { host: 'vscode', attachments: [commit, page] });
+    expect(only(state)).toMatchObject({ workspace: '/w', branch: 'b', attachments: [commit, page] });
+    await state.collaborators.save('a', { host: 'copilot-cli', workspace: '/w' });
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(0), host: 'copilot-cli', workspace: '/w' });
+    await state.collaborators.save('a', { host: 'vscode', attachments: [page] });
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(0), host: 'vscode', attachments: [page] });
+    await state.collaborators.save('a', { host: 'vscode', attachments: [] });
+    expect(only(state)).toEqual({ id: 'a', seenAt: at(0), host: 'vscode' });
+  });
+
   it('is only written when it differs, and keeps fields from a newer noggin', async () => {
     const state = open();
     await state.collaborators.save('a', { seenAt: at(0), host: 'vscode', workspace: '/w' });

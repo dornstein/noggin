@@ -305,6 +305,58 @@ describe('reading sessions and chats', () => {
   });
 });
 
+describe('reading what this chat made or looked at', () => {
+  const ID = '11111111-2222-3333-4444-555555555555';
+  const read = (...lines) => answering(lines.join('\n')).readOwnAttachments();
+
+  it('gives each kind in noggin\'s own form, newest first', async () => {
+    expect(await read(
+      `${ID} (pullRequest, artifact) Fix login — https://github.com/octo/app/pull/12`,
+      `${ID} (issue, reference) Login loops — https://github.com/octo/app/issues/7`,
+      `${ID} (commit, artifact) Add a test — 0123abcdef`,
+      `${ID} (website, reference) Docs — https://example.com/a?b=c`,
+      `${ID} (file, artifact) Spec — file:///c:/my docs/login.md`,
+      `${ID} (file, artifact) Old spec — c:\\repos\\app\\login.md`,
+      `${ID} (resource, artifact) Panel — vscode://x/y`,
+      `${ID} (somethingNew, reference) New — https://example.com`,
+    )).toEqual([
+      { kind: 'other', target: 'https://example.com', label: 'New', role: 'reference' },
+      { kind: 'other', target: 'vscode://x/y', label: 'Panel', role: 'output' },
+      { kind: 'file', target: 'c:\\repos\\app\\login.md', label: 'Old spec', role: 'output' },
+      { kind: 'file', target: 'file:///c:/my docs/login.md', label: 'Spec', role: 'output' },
+      { kind: 'page', target: 'https://example.com/a?b=c', label: 'Docs', role: 'reference' },
+      { kind: 'commit', target: '0123abcdef', label: 'Add a test', role: 'output' },
+      { kind: 'issue', target: 'https://github.com/octo/app/issues/7', label: 'Login loops', role: 'reference' },
+      { kind: 'pull_request', target: 'https://github.com/octo/app/pull/12', label: 'Fix login', role: 'output' },
+    ]);
+  });
+
+  it('tells names from targets, and leaves out what has no target', async () => {
+    expect(await read(
+      `${ID} (website, artifact) Login — the plan — https://example.com/1`,
+      `${ID} (commit, artifact) Fix login — again`,
+      `${ID} (commit, artifact) Fix login`,
+      `${ID} (website, artifact) First`,
+      'second — https://example.com/2',
+      `${ID} (website, artifact)  — https://example.com/3`,
+    )).toEqual([
+      { kind: 'page', target: 'https://example.com/3', role: 'output' },
+      { kind: 'page', target: 'https://example.com/2', label: 'First second', role: 'output' },
+      { kind: 'page', target: 'https://example.com/1', label: 'Login — the plan', role: 'output' },
+    ]);
+  });
+
+  it('says there are none only when VS Code does, and never repeats an answer it can\'t read', async () => {
+    expect(await read('No artifacts or references recorded for this chat.')).toEqual([]);
+    for (const text of ['', '[]', 'The secret list is empty.']) {
+      const error = await read(text).catch((e) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).not.toContain('secret');
+    }
+    await expect(answering({ resultType: 'failure', textResultForLlm: 'Tool not available' }).readOwnAttachments()).rejects.toThrow();
+  });
+});
+
 describe('doing things in VS Code', () => {
   it("says which refusals are about the chat's own rules, and which mean VS Code can't", async () => {
     const refusing = (error) => over(async () => { throw new Error(error); });

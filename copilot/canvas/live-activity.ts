@@ -14,9 +14,9 @@ export function liveActivityOf(session: PanelSession | null): ReadonlyMap<string
     byId.set(saved.id, {
       lastActivityAt: saved.seenAt,
       ...(saved.reading ? { reading: saved.reading } : {}),
-      // Another app's folder isn't this app's to show.
+      // What another app's sessions work in and make isn't this app's to show.
       ...(session.host && saved.host === session.host
-        ? { workspace: saved.workspace, worktree: saved.worktree, branch: saved.branch }
+        ? { workspace: saved.workspace, worktree: saved.worktree, branch: saved.branch, attachments: saved.attachments }
         : {}),
     });
   }

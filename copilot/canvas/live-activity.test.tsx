@@ -10,15 +10,17 @@ const reading = { nogginUri: 'file:///c:/a/.noggin.yaml', key: 'i-1', at: EARLY 
 const of = (session: PanelSession, id = 'agent:copilot/a') => liveActivityOf(session).get(id);
 
 describe('liveActivityOf', () => {
-  it('shows a saved folder only for chats of this app', () => {
-    const saved = [{ id: 'agent:copilot/a', host: 'vscode', workspace: 'C:\\a', worktree: true, branch: 'main', seenAt: EARLY, reading }];
+  it('shows a saved folder and attachments only for chats of this app', () => {
+    const attachments = [{ kind: 'page', target: 'https://example.com' }] as const;
+    const saved = [{ id: 'agent:copilot/a', host: 'vscode', workspace: 'C:\\a', worktree: true, branch: 'main', seenAt: EARLY, reading, attachments }];
 
-    expect(of({ host: 'vscode', saved })).toMatchObject({ workspace: 'C:\\a', worktree: true, branch: 'main', reading, lastActivityAt: EARLY });
+    expect(of({ host: 'vscode', saved })).toMatchObject({ workspace: 'C:\\a', worktree: true, branch: 'main', reading, lastActivityAt: EARLY, attachments });
     for (const host of ['copilot-cli', undefined]) {
       const live = of({ host, saved });
       expect(live).toMatchObject({ reading, lastActivityAt: EARLY });
       expect(live?.workspace).toBeUndefined();
       expect(live?.branch).toBeUndefined();
+      expect(live?.attachments).toBeUndefined();
     }
   });
 

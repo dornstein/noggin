@@ -288,9 +288,12 @@ a chat the host reports as busy (`CollaboratorPresenceProvider`) counts
 as active. The rule is the same in the Natural, Flow, and Orient views.
 An item hidden by a filter hides its icon too, and the user's own icon
 moves only when they change something. The tree works out changes from the
-noggin. What an agent is reading, when it was last active, and its folder
-and branch aren't in the noggin: a host that knows them passes them to
-`CollaboratorPresenceProvider`, and without them they aren't shown. Pass
+noggin. What an agent is reading, when it was last active, its folder and
+branch, and its attachments (the pull requests, files, and other things it
+made or looked at) aren't in the noggin: a host that knows them passes them to
+`CollaboratorPresenceProvider`, and without them they aren't shown. The
+collaborator's card lists the attachments as links, a line for each type, which
+open through the provider's `onOpenAttachment`; without it, only web addresses open. Pass
 `activity` (see `useAgentActivity`) only to override the icons. The
 actions popover's **Copy: Reference** remembers an item in
 `actions.copiedReference` (not the system clipboard); every item's
@@ -449,6 +452,24 @@ dragged.
 - Drag and drop is **internal-only** by default. Hosts that want
   to accept drops from outside the tree must wire up their own
   `react-dnd` providers.
+
+### Animations
+
+When items are added, removed, moved, finished, or worked on, the tree
+shows it with the look chosen in the global `ui.animations` setting:
+**Off**, **Simple**, **Neuron** (the default), **Living cell**, or
+**Droplet**. `NogginSettings` includes the picker. A host with its own
+settings screen can offer the choice through
+`useSetting('ui.animations')`, which takes `off`, `simple`, `neuron`,
+`cell`, or `droplet`.
+
+- Neuron, Living cell, and Droplet are drawn with WebGL 2 on a canvas over
+  the tree, only while something is moving. Where WebGL 2 isn't
+  available, the tree uses Simple. A slow computer draws them more slowly;
+  nothing but the setting turns them off.
+- Nothing moves when the system asks for reduced motion, unless the
+  global `ui.ignoreReducedMotion` setting is on.
+- Without a `NogginSettingsProvider`, the tree uses Neuron.
 
 ## `NogginDetails`
 
@@ -917,6 +938,68 @@ it explicitly. The canonical wiring is from
 `createNogginListStore({ onUriActivity })` (which fires on every
 observed change of an open noggin) into `mru.touch(uri)`.
 
+## `DemoBar`
+
+A bar for playing short demos of how noggin works: pick one, **Run** it,
+**Stop** it, or **Start over** to put back everything the demos changed.
+The arrows go to the previous and next demo in the list.
+The copy button copies the chosen demo's label and `id`, to mention it in
+chat.
+
+**Slow** runs demos, and every other animation on the page, at half speed.
+It's off again once the bar is gone.
+
+```tsx
+import { DemoBar, DEMOS, type DemoApp } from '@noggin/ui';
+
+{demosEnabled && <DemoBar demos={DEMOS} app={demoApp} />}
+```
+
+`DEMOS` are the ones noggin comes with. They play on a sample noggin, so
+they never touch the user's. `app` is what they need from the host:
+
+| `DemoApp` | |
+|---|---|
+| `noggin()` | The noggin on screen, or `null`. |
+| `openNoggin(location, openOpts?)` | Opens a noggin without showing it. |
+| `showForNow(noggin, { around?, onRunSkill?, onStartNewSession? })` | Shows it in place of the user's, without remembering that. Returns a function that goes back. `around` wraps it. The other two are what running a skill and starting a new chat do there; without them, neither is offered. |
+| `settings` | The host's `SettingsStore`. |
+
+Show the bar when the global `demos.enabled` setting is on.
+`NogginSettings` includes the switch when `appSettings` has
+`'demos.enabled'`.
+
+### Writing a demo
+
+The bar decides *when* a demo's code runs. What that code does is
+entirely up to the demo:
+
+```ts
+const demo: Demo<MyApp, { key: string }> = {
+  id: 'finish',
+  label: 'Finish an item',
+  description: 'The item is checked off.',
+  group: 'What you do',
+  async setup({ app, undo }) {
+    const { addedKeys: [key] } = await app.noggin.add({ title: 'Try this', by: 'user' });
+    undo(() => app.noggin.delete({ key, by: 'user' }));
+    return { key };
+  },
+  async play({ app, wait }, { key }) {
+    await wait(500);
+    await app.noggin.done({ key, by: 'user' });
+  },
+};
+```
+
+- `setup` has one rule: when it's done, what the demo needs is true.
+  Leave what's already true as it is, so demos can follow one another.
+- Nothing is put back between demos. **Start over**, or taking the bar
+  away, runs every `undo`, newest first.
+- `wait` ends the demo when the user stops it. Pass `stopped` (an
+  `AbortSignal`) to anything else that's slow.
+- `cannotPlay(reason)` ends the demo and shows the user why.
+
 ## Settings
 
 Components that remember a choice (such as the tree toolbar's
@@ -1190,6 +1273,10 @@ Grouped by area:
 - `NogginProviderType`, `NogginProviderPicker`,
   `NogginProviderTypeReader`, `NogginProviderTypeRegistry`
 - `MRUManager`, `MRUReader`, `CreateMRUManagerOptions`
+
+**Demos**
+
+- `Demo`, `Stage`, `DemoApp`, `ShowForNowOptions`, `DemoBarProps`
 
 **Settings**
 

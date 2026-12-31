@@ -1,16 +1,16 @@
 ---
 title: Chat artifacts and references on collaborators
-status: proposed
+status: implemented
 date: 2026-12-27
 revised: 2026-12-29
 ---
 
 # Chat artifacts and references on collaborators
 
-> **Not started.** Building waits for David's answers on decisions 2 and 9 below,
-> and for his go-ahead. The work this builds on,
+> **Built on 29 December 2026.** "What happened when we tried it" says what was
+> tried and what wasn't. It builds on
 > [Live chat details move out of the noggin](2026-12-live-chat-details-in-database.md),
-> is done and shipped in v0.25.0.
+> which shipped in v0.25.0.
 
 ## The problem
 
@@ -43,14 +43,14 @@ shows what's saved there.
 | # | Decision | Why | State |
 |---|---|---|---|
 | 1 | Show both artifacts and references, of every type | Showing less later is easy | Agreed |
-| 2 | Each chat reads its own list, with VS Code's `list_artifacts_and_references` tool | See "Why each chat reads its own" | **To confirm.** Agreed 29 December, when this plan wrongly said that opening an old chat fills in its list |
+| 2 | Each chat reads its own list, with VS Code's `list_artifacts_and_references` tool | See "Why each chat reads its own" | Agreed 29 December, knowing that most old chats will never show a list |
 | 3 | Save it in the chat's row, by the same code as its folder and branch | A separate path for each kind of information becomes a rat's nest | Agreed |
 | 4 | Read it whenever the other chat details are read, and also when a chat finishes a turn | It's as fast as reading the title. A new pull request has usually just been recorded when a turn ends | Agreed |
-| 5 | The card starts as a plain bulleted list of links | It shows that the information flows; looks come later | Agreed |
+| 5 | On the card, each entry is a pill with its type's icon, and each type has its own line | David chose it from mockups. The first version was a plain bulleted list | Agreed 29 December |
 | 6 | The saved form doesn't copy VS Code's | Codex and Claude can fill it later | Agreed |
 | 7 | An app shows these only for its own sessions | The desktop app has none, so it shows none | Agreed |
 | 8 | Add chat lists to what the computer keeps, in boundary 9 | Boundary 9 says exactly what's kept | Agreed 29 December |
-| 9 | The exact saved form, in "What's saved" | | **Proposed** |
+| 9 | The exact saved form, in "What's saved" | | Went ahead as proposed, with David's go-ahead of 29 December |
 
 ### Why each chat reads its own
 
@@ -75,14 +75,22 @@ later changes only that part.
 
 ### On the card
 
-- Between the card's header and its activity there's a bulleted list. Each bullet
-  is the entry's name, as a link. Pointing at it shows the full address.
-- It holds artifacts and references together, newest first, as VS Code shows them.
-  The first version doesn't mark which is which.
+- Between the card's header and its activity, each entry is a pill: an icon for its
+  type, then its name, as a link. Pointing at it shows the full address.
+- Each type has its own line, which wraps: pull requests, issues, commits, websites,
+  files, then anything else.
+- The icon comes only from the saved type (`kind`), never from a file's extension or a
+  web address. Every file has the same icon.
+- A pull request or issue shows its number, and a commit its short hash, unless the
+  name already says it.
+- A file goes by its file name, as in VS Code. Pointing at it also shows its label.
+- It holds artifacts and references together. An eye marks a reference, as it does for
+  an item the chat read. Within a line, the newest comes first.
 - It's the same everywhere the card appears: the toolbar, the "more" menu, item
   rows, Orient, Pulse, and notifications.
 - With nothing to list, there's no list, heading, or placeholder.
-- A long list scrolls inside the card.
+- A long list scrolls inside the card. In a short panel the list and the activity
+  below it shrink, so the card stays on screen.
 
 ### Clicking an entry
 
@@ -98,7 +106,8 @@ Waiting and errors show on the entry you clicked, as for an item's attachments.
 ### Older chats
 
 **A chat from before the update shows no list until it uses noggin again.** After that
-its list stays on its card, even once it's archived.
+its list stays on its card, even once it's archived. An archived chat's card appears only
+in Pulse, as before.
 
 Opening the chat isn't enough. VS Code usually shows an old chat without starting it,
 and our extension runs only in a chat that has started. An archived chat also has to be
@@ -152,7 +161,7 @@ A session's nested chats each have their own list, and each fills in separately.
 |---|---|
 | `kind` | `pull_request`, `issue`, `commit`, `page`, `file`, or `other` |
 | `target` | The web address, file address or path, or commit hash. An entry without one isn't saved |
-| `label` | Its name. Left out if there's none, and then the card shows the target |
+| `label` | Its name. Left out if there's none, and then the card shows the target. For a file, the card always shows the file name |
 | `role` | `output` for something the chat made, `reference` for something it looked at. Left out if not known |
 
 - Newest first. VS Code's tool gives the oldest first, so we turn it around.
@@ -160,9 +169,7 @@ A session's nested chats each have their own list, and each fills in separately.
   disappear here too.
 - From VS Code: `website` becomes `page`, and `resource` or a type we don't know
   becomes `other`.
-- The first version of the card doesn't use `role`, and uses `kind` only for commits.
-  We save them anyway: an archived chat may never run again, so what isn't saved now
-  can't be shown later.
+- The card uses `kind` for an entry's line and icon, and `role` for the eye.
 - Codex and Claude Code can both fill in `kind` and `target`. The rest is optional.
 
 ### Which chats get a row
@@ -237,7 +244,8 @@ chat that never uses noggin saves nothing.
 - `activity.ts`: the list on `LiveCollaboratorActivity`.
 - `collaboratorPresence.tsx`: one optional prop, the opener. All six places that show
   the card are inside this provider, so none of them changes.
-- `CollaboratorHoverCard.tsx`: the list, before `noggin-collab-card-body`. It reuses
+- `CollaboratorHoverCard.tsx`: the list, before `noggin-collab-card-body`. The list
+  itself is in `internal/CollaboratorAttachments.tsx`. It reuses
   what item attachments use: `useOpenAttachment`, `attachmentSpot`,
   `formatAttachmentDisplay`, and `WorkIndicator`.
 - Without an opener, only `http` and `https` entries are links.
@@ -268,8 +276,8 @@ The others hold:
 
 ## What I left out, and why
 
-- **Icons, grouping, PR numbers and status, telling artifacts from references.**
-  Better designed once real lists are on screen.
+- **Whether a pull request is open or merged.** The list doesn't say, so it would mean
+  asking GitHub or Azure DevOps.
 - **Filling in old chats.** That needs the command. A chat's own copy of our extension
   can't do it, because VS Code starts it only when the chat is used.
 - **Saying how old a list is, or that a chat from before the update has none yet.**
@@ -294,7 +302,7 @@ The others hold:
 | Unknown chat | The list isn't saved until the chat is known |
 | Turn end | A refresh starts at once with the panel hidden, and doesn't delay the turn |
 | Another app's rows | Their lists aren't shown |
-| Card | Shows links; no list when empty; a failed opening shows on that entry; without an opener, files are plain text |
+| Card | Shows links, a line for each type, with the right icons and numbers; no list when empty; a failed opening shows on that entry; without an opener, files are plain text |
 
 ### Trying it for real
 
@@ -320,18 +328,18 @@ In VS Code, with two chats, A and B, that have both worked in the same noggin:
 
 ### Final review checklist
 
-- [ ] The list is read, saved, and shown by the same code as the other chat details.
-- [ ] Nothing has its own timer or cache just for this.
-- [ ] No failed or misunderstood read can empty a saved list.
-- [ ] Reading the list never counts as using noggin.
-- [ ] Chats that have nothing to do with noggin save nothing.
-- [ ] Nothing in what's saved, or in `$shared-ui`, is particular to VS Code.
-- [ ] Boundary 9 says what's saved, in the same change as the code.
-- [ ] Every row of "When things go wrong" is covered by a test or was tried.
-- [ ] `node scripts/check-boundaries.mjs`, `node scripts/check-protections.mjs`, and
+- [x] The list is read, saved, and shown by the same code as the other chat details.
+- [x] Nothing has its own timer or cache just for this.
+- [x] No failed or misunderstood read can empty a saved list.
+- [x] Reading the list never counts as using noggin.
+- [x] Chats that have nothing to do with noggin save nothing.
+- [x] Nothing in what's saved, or in `$shared-ui`, is particular to VS Code.
+- [x] Boundary 9 says what's saved, in the same change as the code.
+- [x] Every row of "When things go wrong" is covered by a test or was tried.
+- [x] `node scripts/check-boundaries.mjs`, `node scripts/check-protections.mjs`, and
       `node scripts/verify-ship.mjs --ct` pass.
-- [ ] Every step of "Trying it for real" was done, with results noted.
-- [ ] Nothing from "What I left out" crept in.
+- [ ] Every step of "Trying it for real" was done, with results noted. (All but step 8.)
+- [x] Nothing from "What I left out" crept in.
 
 ## What's been checked so far
 
@@ -381,6 +389,31 @@ deleted afterward.
   saved.
 - Anything that needs the new code running: the end of a turn, two panels at once, and
   the card itself. "Trying it for real" covers those.
+
+## What happened when we tried it
+
+On 29 December 2026, with the new code installed in VS Code Insiders. A throwaway chat
+and its nested chat did the recording. The card was looked at in a separate browser
+that ran the real panel page with the real saved rows, not in VS Code's own panel.
+
+| Step | Result |
+|---|---|
+| 1. Four entries on the card | **Works.** All four, newest first. This chat's own list was saved within about 2 seconds |
+| 2. Clicking each | **Works,** up to handing the right address or file to the code that opens it. Nothing was really opened. A missing file and a kind of link we can't open each say so on the entry |
+| 3. The same list everywhere | **Works** in the toolbar, item rows, Orient, Pulse, and a notification |
+| 4. Removing one | **Works** |
+| 5. Hidden panel | **Works.** Saved when the turn ended, with no panel open |
+| 6. Nested chat | **Works.** Each chat's card has only its own |
+| 7. Archived chat | **Works.** Its card, in Pulse, keeps the list |
+| 8. A chat from before this was built | **Not tried.** It means sending a message to one of David's old chats |
+| 9. Recorded before using noggin | **Works** |
+| 10. Nothing in the noggin file | **Works** |
+| 11. Nothing rewritten | **Works.** No writes in the last 54 seconds of watching |
+
+**Fixed along the way:** in a short panel the list pushed the top of the card off the
+screen.
+
+**Not tried:** two panels open at once in VS Code, and step 8.
 
 ## Build order
 

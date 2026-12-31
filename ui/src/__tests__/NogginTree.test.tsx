@@ -1540,7 +1540,7 @@ describe('<NogginTree> — automatic detail folding', () => {
         />,
       );
 
-      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0, -28px, 0)')).toBe(true);
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0px, -28px, 0)')).toBe(true);
       expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(-14px, 0, 0)')).toBe(true);
       expect(container.querySelectorAll('.noggin-item-enter-wash')).toHaveLength(1);
       act(() => { anims.forEach((a) => a.onfinish?.()); });
@@ -1584,7 +1584,7 @@ describe('<NogginTree> — automatic detail folding', () => {
 
       const exitGhost = container.querySelector('.noggin-item-exit-ghost');
       expect(exitGhost).toHaveTextContent('Middle');
-      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0, 28px, 0)')).toBe(true);
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0px, 28px, 0)')).toBe(true);
       act(() => { anims.forEach((a) => a.onfinish?.()); });
       expect(container.querySelectorAll('.noggin-item-exit-ghost')).toHaveLength(0);
     } finally {

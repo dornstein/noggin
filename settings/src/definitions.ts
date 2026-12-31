@@ -124,6 +124,13 @@ export const SETTINGS = {
     default: false,
     description: 'Keep noggin animations running even when the OS or RDP reports prefers-reduced-motion.',
   },
+  'ui.animations': {
+    id: 'ui.animations',
+    kind: 'global',
+    type: 'string',
+    default: 'neuron',
+    description: 'How noggin shows what just changed: \'off\', \'simple\', \'neuron\', \'cell\', or \'droplet\'. The last three use \'simple\' where WebGL 2 isn\'t available.',
+  },
   'theme': {
     id: 'theme',
     kind: 'global',
@@ -172,6 +179,13 @@ export const SETTINGS = {
     type: 'string[]',
     default: [],
     description: 'Statuses the Agent todos panel filters out: any of \'ready\', \'in_progress\', \'done\', \'paused\', \'waiting\', \'unknown\'.',
+  },
+  'demos.enabled': {
+    id: 'demos.enabled',
+    kind: 'global',
+    type: 'boolean',
+    default: false,
+    description: 'Show a bar at the bottom for playing short demos of how noggin works.',
   },
   'agent.instructions': {
     id: 'agent.instructions',

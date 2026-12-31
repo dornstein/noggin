@@ -41,6 +41,12 @@ API reference, UI components, contributor pages) use the code words.
 | A whole VS Code session: a main chat and any chats nested under it | **session** | Host Session | Same word, made precise |
 | AI in general, as in "Instructions for agents" | **agent** | agent | Same |
 | A piece of work that's under way: an item with something active in it, plus everything under it. It stays through the day after its active work is done | **stream**; not "work stream" | stream | Same |
+| The movement that shows what just changed, such as a chat moving to another item | **Animations**, chosen from **Off**, **Simple**, **Neuron**, **Living cell**, and **Droplet** | `ui.animations`: `off`, `simple`, `neuron`, `cell`, `droplet`. The last three are effects | "Cell" alone says too little on screen |
+| A short example that plays by itself in the real noggin panel, to show how one thing works | **demo**; not "tour", "example", or "simulation" | `Demo` | Same |
+| Playing the chosen demo | **Run** | `run`: the demo's `setup`, then its `play` | Setup is part of it, and users needn't know |
+| Ending a demo partway | **Stop** | `stop` | Same |
+| Running demos and animations at half speed | **Slow** | pace | The code covers both speeds |
+| Putting back everything the demos changed | **Start over** | `startOver`: runs each `undo` | "Undo" would sound like one step |
 | Any person or chat | *never shown* | Collaborator | The code needs one word for both |
 | The app it all runs in | *never shown*; say "app", or name it | Host | Too technical |
 | The AI runtime, such as Copilot or Claude | *never shown*; name it | Harness | Too technical |

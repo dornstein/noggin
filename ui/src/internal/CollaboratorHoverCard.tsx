@@ -23,6 +23,7 @@ import { ActivityEntryRow } from './ActivityEntryRow';
 import { CollaboratorAppearancePopover } from './CollaboratorAppearancePopover';
 import { CollaboratorAttachments } from './CollaboratorAttachments';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
+import { useChatRenaming, useRenamingGuard } from './RenameChat';
 import { projectHistoryEvents } from './timelineView';
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
 
@@ -109,7 +110,7 @@ function formatEventTime(ts: string): string {
 export function CollaboratorHoverCard({
   noggin,
   by,
-  name,
+  name: savedName,
   icon,
   color,
   presence,
@@ -146,21 +147,20 @@ export function CollaboratorHoverCard({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open || !noggin) return;
-    const sub = noggin.onDidChange((changes) => {
-      if (changes.some((c) => c.kind === 'collaborators')) {
-        setCollabRev((r) => r + 1);
-      }
-    });
-    return () => sub.dispose();
-  }, [open, noggin]);
-
+  const { name, canRename, triggerProps } = useChatRenaming(noggin, by, savedName);
+  const { renamingEl, isReturningFocus } = useRenamingGuard();
+  const cardElRef = useRef<HTMLDivElement | null>(null);
+  // It stays open while the name on it is changed, and closed while any other name is.
+  const isRenamingHere = renamingEl !== null && cardElRef.current?.contains(renamingEl) === true;
+  const isRenamingElsewhere = renamingEl !== null && !isRenamingHere;
+  // Not just `open`: a menu can say a card is closed, or open another, while a name is changed.
+  const isShown = !isRenamingElsewhere && (open || pickerOpen || isRenamingHere);
   const dwell = useHoverDwell({ open, delay: openDelay, onOpen: () => commitOpen(true) });
 
   const commitOpen = (next: boolean) => {
     dwell.cancel();
-    if (!next && pickerOpenRef.current) return;
+    if (next && isRenamingElsewhere) return;
+    if (!next && (pickerOpenRef.current || isRenamingHere)) return;
     if (controlledOpen === undefined) setUncontrolledOpen(next);
     controlledOnOpenChange?.(next);
   };
@@ -175,13 +175,41 @@ export function CollaboratorHoverCard({
 
   const setOpen = commitOpen;
 
+  useEffect(() => {
+    if (isRenamingElsewhere) commitOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRenamingElsewhere, open]);
+
+  useEffect(() => {
+    if (!isShown || !noggin) return;
+    const sub = noggin.onDidChange((changes) => {
+      if (changes.some((c) => c.kind === 'collaborators')) {
+        setCollabRev((r) => r + 1);
+      }
+    });
+    return () => sub.dispose();
+  }, [isShown, noggin]);
+
+  // The pointer may have left while the card had to stay open.
+  const wasRenamingHere = useRef(false);
+  useEffect(() => {
+    const hasEnded = wasRenamingHere.current && !isRenamingHere;
+    wasRenamingHere.current = isRenamingHere;
+    if (!hasEnded) return;
+    const id = window.setTimeout(() => {
+      if (cardElRef.current && !cardElRef.current.matches(':hover')) commitOpen(false);
+    }, closeDelay);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRenamingHere]);
+
   const persisted = useMemo(
     () => (Array.isArray(noggin?.collaborators)
       ? noggin.collaborators.find((c) => c.id === by)
       : undefined),
     // Re-read whenever the card opens or collaborator metadata changes so timestamps and appearance stay fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [noggin, by, open, collabRev],
+    [noggin, by, isShown, collabRev],
   );
   const resolvedColor = persisted
     ? (persisted.color === null ? null : persisted.color % AGENT_COLOR_COUNT)
@@ -192,12 +220,12 @@ export function CollaboratorHoverCard({
   );
 
   const allEvents = useMemo(() => {
-    if (!open || !noggin) return [];
+    if (!isShown || !noggin) return [];
     return projectHistoryEvents(noggin, {
       by,
       ...(scope.kind === 'item' ? { itemKey: scope.itemKey } : {}),
     });
-  }, [open, noggin, by, scope]);
+  }, [isShown, noggin, by, scope]);
 
   const live = useCollaboratorLiveActivity(by);
   const works = useWork([collaboratorSpot(by)]);
@@ -231,24 +259,28 @@ export function CollaboratorHoverCard({
   const branch = place.branch?.trim() || '';
 
   const activeRead = useMemo(() => {
-    if (!open || !noggin || by === 'user') return null;
+    if (!isShown || !noggin || by === 'user') return null;
     const read = readingIn(noggin, live);
     if (!read || (scope.kind === 'item' && read.item.key !== scope.itemKey)) return null;
     return { itemKey: read.item.key, itemTitle: read.item.title, at: read.at };
-  }, [open, noggin, by, live, scope]);
+  }, [isShown, noggin, by, live, scope]);
 
   return (
-    <HoverCard.Root open={open || pickerOpen} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
+    <HoverCard.Root open={isShown} onOpenChange={handleRootOpenChange} openDelay={0} closeDelay={closeDelay}>
       <HoverCard.Trigger
         asChild
         {...dwell.triggerProps}
+        onFocus={(e) => { if (isReturningFocus()) e.preventDefault(); }}
         onBlur={suppressBlurClose ? (e) => { e.preventDefault(); } : undefined}
       >
         {children}
       </HoverCard.Trigger>
       <HoverCard.Portal>
         <HoverCard.Content
-          ref={contentRef}
+          ref={(el) => {
+            cardElRef.current = el;
+            contentRef?.(el);
+          }}
           className="noggin-collab-card"
           side={side}
           align={align ?? (scope.kind === 'all' ? 'center' : 'start')}
@@ -284,7 +316,7 @@ export function CollaboratorHoverCard({
             )}
             <div className="noggin-collab-card-identity">
               <div className="noggin-collab-card-title-row">
-                <div className="noggin-collab-card-name">{name}</div>
+                <div className="noggin-collab-card-name" data-chat-name={canRename || undefined} {...triggerProps}>{name}</div>
                 {isConnected && (
                   <span className="noggin-collab-card-connected" title="This chat">
                     <Icon name="plug" />

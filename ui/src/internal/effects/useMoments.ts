@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'rea
 import type { Motion } from '../animations';
 import { Moments, type Scene } from './moments';
 import { isLightPage } from './page';
-import { canDrawEffects, Stage, warmUpEffects } from './stage';
+import { Stage, warmUpEffects } from './stage';
 
 /** Attributes that say what a row or card on the page stands for. */
 const WATCHED = ['data-attention-by', 'data-row-id', 'data-item-key', 'data-notification-id'];
@@ -40,8 +40,8 @@ export function useMoments(
   useLayoutEffect(() => {
     const layer = layerRef.current;
     if (!root || !layer || !isDrawn) return undefined;
-    const stage = new Stage(layer, () => isLightPage(root), motionRef.current.effect ?? 'neuron');
-    const moments = new Moments(root, layer, stage, () => !canDrawEffects() || motionRef.current.isStill());
+    const stage = new Stage(layer, () => isLightPage(root), effect ?? 'simple');
+    const moments = new Moments(root, layer, stage, () => motionRef.current.isStill());
     stageRef.current = stage;
     momentsRef.current = moments;
     const changes = noggin.onDidChange((event) => moments.changed(event));
@@ -72,7 +72,7 @@ export function useMoments(
   });
 
   useEffect(() => {
-    if (!isDrawn || motionRef.current.isStill()) return undefined;
+    if (!isDrawn || effect === 'simple' || motionRef.current.isStill()) return undefined;
     if (typeof requestIdleCallback !== 'function') return undefined;
     const id = requestIdleCallback(warmUpEffects, { timeout: 5000 });
     return () => cancelIdleCallback(id);

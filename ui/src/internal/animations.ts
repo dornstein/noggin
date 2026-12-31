@@ -12,6 +12,8 @@ export const ANIMATION_OPTIONS = [
 
 export type Animations = (typeof ANIMATION_OPTIONS)[number][0];
 
+export type AnimationStyle = Exclude<Animations, 'off'>;
+
 /** The choices that are drawn over the page. */
 export type EffectName = Exclude<Animations, 'off' | 'simple'>;
 
@@ -22,8 +24,8 @@ export function toAnimations(value: unknown): Animations {
 export interface Motion {
   /** Nothing should move. */
   isStill: () => boolean;
-  /** The effect the user chose. Null for Simple and Off. */
-  effect: EffectName | null;
+  /** The animation style the user chose. Null for Off. */
+  effect: AnimationStyle | null;
 }
 
 /** What the user's settings, and their system, say about movement. */
@@ -36,7 +38,7 @@ export function useMotion(): Motion {
       isStill: () => chosen === 'off' || (!ignoreReducedMotion
         && typeof window !== 'undefined'
         && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)),
-      effect: chosen === 'off' || chosen === 'simple' ? null : chosen,
+      effect: chosen === 'off' ? null : chosen,
     };
   }, [animations, ignoreReducedMotion]);
 }

@@ -1624,6 +1624,7 @@ export function TreeToolbar({
       activity={activity}
       scope={collaboratorScope}
       onScopeChange={onCollaboratorScopeChange}
+      onSelectItem={onSelectItem}
     />
   ) : null;
 

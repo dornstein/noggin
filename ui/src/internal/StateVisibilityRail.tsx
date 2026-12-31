@@ -93,12 +93,11 @@ function StateVisibilityIsland({
       role="group"
       aria-label="State visibility"
       data-rail="right"
-      onMouseEnter={containerProps.onMouseEnter}
+      {...containerProps}
       onMouseLeave={() => {
         clearPeek();
         containerProps.onMouseLeave();
       }}
-      onFocus={containerProps.onFocus}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
           clearPeek();

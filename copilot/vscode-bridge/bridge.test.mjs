@@ -363,9 +363,37 @@ describe('doing things in VS Code', () => {
     await expect(refusing('Invalid archive_chat input: refusing to archive the chat this tool runs in.').archiveChat(CHAT))
       .rejects.toMatchObject({ code: 'own-chat' });
     await expect(refusing('Unknown tool create_session').startChat({ title: 'A', prompt: 'B' })).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(refusing("Tool 'rename_chat' does not exist.").renameChat(CHAT, 'A')).rejects.toMatchObject({ code: 'unavailable' });
     const timeout = await refusing('network timeout').startChat({ title: 'A', prompt: 'B' }).catch((error) => error);
     expect(timeout.message).toBe('network timeout');
     expect(timeout.code).toBeUndefined();
+  });
+
+  it('wakes a chat to rename it only when VS Code has unloaded it, and says what VS Code called it', async () => {
+    const renaming = (...refusals) => vi.fn(async ({ name }) => {
+      if (name !== 'rename_chat') return '{}';
+      const refusal = refusals.shift();
+      if (refusal) throw new Error(refusal);
+      return 'Renamed chat to "Fix "quick" rename".';
+    });
+    const called = (execute) => execute.mock.calls.map(([{ name }]) => name);
+
+    const awake = renaming();
+    expect(await over(awake).renameChat(CHAT, 'Fix "quick"  rename')).toBe('Fix "quick" rename');
+    expect(called(awake)).toEqual(['rename_chat']);
+
+    for (const refusal of [
+      'Invalid rename_chat input: chat must target a known chat.',
+      'Cannot persist list-visible state for unknown session ahp-session:/abc',
+    ]) {
+      const unloaded = renaming(refusal);
+      expect(await over(unloaded).renameChat(CHAT, 'Fix')).toBe('Fix "quick" rename');
+      expect(called(unloaded)).toEqual(['rename_chat', 'get_session_context', 'rename_chat']);
+    }
+
+    const refused = renaming('Invalid rename_chat input: title must not be empty.');
+    await expect(over(refused).renameChat(CHAT, ' ')).rejects.toThrow('must not be empty');
+    expect(called(refused)).toEqual(['rename_chat']);
   });
 
   it('takes a canceled message back, unless the other chat has started on it', async () => {

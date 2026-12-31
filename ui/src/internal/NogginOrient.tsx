@@ -76,6 +76,7 @@ import {
   type OrientShownStage,
   type OrientStream,
   type OrientStreamRecency,
+  type OrientWaitingItem,
 } from './orientView';
 import { getNogginViewStates } from './viewStateStore';
 
@@ -83,6 +84,7 @@ const INITIAL_STREAMS_PER_GROUP = 6;
 const SCROLLABLE_ROSTER_MIN_ITEMS = 12;
 const INITIAL_NOW_LIMIT = 4;
 const INITIAL_NEXT_LIMIT = 4;
+const INITIAL_WAITING_LIMIT = 4;
 const INITIAL_RECENT_LIMIT = 4;
 const INITIAL_PAUSED_LIMIT = 4;
 
@@ -98,6 +100,11 @@ interface OrientStage extends OrientShownStage {
   /** The top-level item a stream is in, which may not have a row of its own. */
   readonly rootKey: string | null;
   readonly folded: boolean;
+}
+
+/** What a waiting item is waiting on: its outline number, or how many when there are several. */
+function waitingOnText({ waitingOn }: OrientWaitingItem): string {
+  return waitingOn.length > 2 ? `${waitingOn.length} items` : waitingOn.map((p) => p.path).join(', ');
 }
 
 function roleGroupId(stageId: string, role: OrientRole): string {
@@ -311,6 +318,7 @@ export function NogginOrient({
   const [scopedKey, setScopedKey] = useState<string | null>(() => savedOrient.scopedKey);
   const [expandedNowIds, setExpandedNowIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNowIds);
   const [expandedNextIds, setExpandedNextIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedNextIds);
+  const [expandedWaitingIds, setExpandedWaitingIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedWaitingIds);
   const [expandedRecentIds, setExpandedRecentIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedRecentIds);
   const [expandedPausedIds, setExpandedPausedIds] = useState<ReadonlySet<string>>(() => savedOrient.expandedPausedIds);
   const [collapsedRoleIds, setCollapsedRoleIds] = useState<ReadonlySet<string>>(() => savedOrient.collapsedRoleIds);
@@ -363,6 +371,7 @@ export function NogginOrient({
     setScopedKey(cached.scopedKey);
     setExpandedNowIds(cached.expandedNowIds);
     setExpandedNextIds(cached.expandedNextIds);
+    setExpandedWaitingIds(cached.expandedWaitingIds);
     setExpandedRecentIds(cached.expandedRecentIds);
     setExpandedPausedIds(cached.expandedPausedIds);
     setCollapsedRoleIds(cached.collapsedRoleIds);
@@ -383,6 +392,7 @@ export function NogginOrient({
     cached.scopedKey = scopedKey;
     cached.expandedNowIds = expandedNowIds;
     cached.expandedNextIds = expandedNextIds;
+    cached.expandedWaitingIds = expandedWaitingIds;
     cached.expandedRecentIds = expandedRecentIds;
     cached.expandedPausedIds = expandedPausedIds;
     cached.collapsedRoleIds = collapsedRoleIds;
@@ -397,6 +407,7 @@ export function NogginOrient({
     scopedKey,
     expandedNowIds,
     expandedNextIds,
+    expandedWaitingIds,
     expandedRecentIds,
     expandedPausedIds,
     collapsedRoleIds,
@@ -605,6 +616,7 @@ export function NogginOrient({
     stream: OrientStream | null;
     now: readonly OrientNowItem[];
     next: readonly OrientNextItem[];
+    waiting: readonly OrientWaitingItem[];
     recent: readonly OrientRecentItem[];
     paused: readonly OrientPausedItem[];
   }>(() => {
@@ -615,6 +627,7 @@ export function NogginOrient({
         stream: null,
         now: projection.scoped.now,
         next: projection.scoped.next,
+        waiting: projection.scoped.waiting,
         recent: projection.scoped.recent,
         paused: projection.scoped.paused,
       };
@@ -627,6 +640,7 @@ export function NogginOrient({
         stream: soloStream,
         now: soloStream.now,
         next: soloStream.next,
+        waiting: soloStream.waiting,
         recent: soloStream.recent,
         paused: soloStream.paused,
       };
@@ -638,11 +652,12 @@ export function NogginOrient({
         stream: null,
         now: [],
         next: projection.backlog.next,
+        waiting: projection.backlog.waiting,
         recent: projection.backlog.recent,
         paused: projection.backlog.paused,
       };
     }
-    return { stageId: '__empty__', scopeKey: null, stream: null, now: [], next: [], recent: [], paused: [] };
+    return { stageId: '__empty__', scopeKey: null, stream: null, now: [], next: [], waiting: [], recent: [], paused: [] };
   }, [projection.scoped, projection.streams, projection.backlog, projection.hasBacklog]);
 
   const cardItemKeys = useMemo(() => new Set(cardTimes.keys()), [cardTimes]);
@@ -653,6 +668,7 @@ export function NogginOrient({
     const addStage = (input: typeof standaloneStageInput) => {
       const showAllNow = expandedNowIds.has(input.stageId);
       const showAllNext = expandedNextIds.has(input.stageId);
+      const showAllWaiting = expandedWaitingIds.has(input.stageId);
       const showAllRecent = expandedRecentIds.has(input.stageId);
       const showAllPaused = expandedPausedIds.has(input.stageId);
       const headingKey = projection.scoped
@@ -677,6 +693,7 @@ export function NogginOrient({
             ? input.now
             : shownFirst(input.now, INITIAL_NOW_LIMIT, (item) => cardItemKeys.has(item.key)),
           next: showAllNext ? input.next : input.next.slice(0, INITIAL_NEXT_LIMIT),
+          waiting: showAllWaiting ? input.waiting : input.waiting.slice(0, INITIAL_WAITING_LIMIT),
           recent: showAllRecent ? input.recent : input.recent.slice(0, INITIAL_RECENT_LIMIT),
           paused: showAllPaused ? input.paused : input.paused.slice(0, INITIAL_PAUSED_LIMIT),
           scopedKey: input.stream && input.stream.anchorKey !== input.stream.rootKey ? null : headingKey,
@@ -697,6 +714,7 @@ export function NogginOrient({
             stream,
             now: stream.now,
             next: stream.next,
+            waiting: stream.waiting,
             recent: stream.recent,
             paused: stream.paused,
           });
@@ -709,6 +727,7 @@ export function NogginOrient({
           stream: null,
           now: [],
           next: projection.backlog.next,
+          waiting: projection.backlog.waiting,
           recent: projection.backlog.recent,
           paused: projection.backlog.paused,
         });
@@ -730,6 +749,7 @@ export function NogginOrient({
     standaloneStageInput,
     expandedNowIds,
     expandedNextIds,
+    expandedWaitingIds,
     expandedRecentIds,
     expandedPausedIds,
     collapsedRoleIds,
@@ -906,8 +926,10 @@ export function NogginOrient({
 
   const backlogSummary = [
     projection.backlog.nextCount > 0 ? `${projection.backlog.nextCount} next` : '',
+    projection.backlog.waitingCount > 0 ? `${projection.backlog.waitingCount} waiting` : '',
     projection.backlog.pausedCount > 0 ? `${projection.backlog.pausedCount} paused` : '',
     projection.backlog.nextCount === 0
+      && projection.backlog.waitingCount === 0
       && projection.backlog.pausedCount === 0
       && projection.backlog.recent.length > 0
       ? `${projection.backlog.recent.length} done`
@@ -950,6 +972,7 @@ export function NogginOrient({
     stream,
     now,
     next,
+    waiting,
     recent,
     paused,
   }: {
@@ -958,11 +981,13 @@ export function NogginOrient({
     stream: OrientStream | null;
     now: readonly OrientNowItem[];
     next: readonly OrientNextItem[];
+    waiting: readonly OrientWaitingItem[];
     recent: readonly OrientRecentItem[];
     paused: readonly OrientPausedItem[];
   }) => {
     const showAllNow = expandedNowIds.has(stageId);
     const showAllNext = expandedNextIds.has(stageId);
+    const showAllWaiting = expandedWaitingIds.has(stageId);
     const showAllRecent = expandedRecentIds.has(stageId);
     const showAllPaused = expandedPausedIds.has(stageId);
 
@@ -972,6 +997,9 @@ export function NogginOrient({
 
     const visibleNext = showAllNext ? next : next.slice(0, INITIAL_NEXT_LIMIT);
     const hiddenNextCount = Math.max(0, next.length - visibleNext.length);
+
+    const visibleWaiting = showAllWaiting ? waiting : waiting.slice(0, INITIAL_WAITING_LIMIT);
+    const hiddenWaitingCount = Math.max(0, waiting.length - visibleWaiting.length);
 
     const visibleRecent = showAllRecent ? recent : recent.slice(0, INITIAL_RECENT_LIMIT);
     const hiddenRecentCount = Math.max(0, recent.length - visibleRecent.length);
@@ -983,6 +1011,8 @@ export function NogginOrient({
     for (const item of visibleNow) nowByKey.set(item.key, item);
     const nextByKey = new Map<string, OrientNextItem>();
     for (const item of visibleNext) nextByKey.set(item.key, item);
+    const waitingByKey = new Map<string, OrientWaitingItem>();
+    for (const item of visibleWaiting) waitingByKey.set(item.key, item);
     const recentByKey = new Map<string, OrientRecentItem>();
     for (const item of visibleRecent) recentByKey.set(item.key, item);
     const pausedByKey = new Map<string, OrientPausedItem>();
@@ -992,11 +1022,13 @@ export function NogginOrient({
     const roleCounts: Record<OrientRole, number> = {
       now: now.length,
       next: next.length,
+      waiting: waiting.length,
       recent: recent.length,
       paused: paused.length,
     };
     const hasMoreNow = now.length > initialNow.length && !collapsedRoles.has('now');
     const hasMoreNext = next.length > INITIAL_NEXT_LIMIT && !collapsedRoles.has('next');
+    const hasMoreWaiting = waiting.length > INITIAL_WAITING_LIMIT && !collapsedRoles.has('waiting');
     const hasMoreRecent = recent.length > INITIAL_RECENT_LIMIT && !collapsedRoles.has('recent');
     const hasMorePaused = paused.length > INITIAL_PAUSED_LIMIT && !collapsedRoles.has('paused');
 
@@ -1046,10 +1078,7 @@ export function NogginOrient({
       );
     };
 
-    const isEmpty = now.length === 0
-      && next.length === 0
-      && recent.length === 0
-      && paused.length === 0;
+    const isEmpty = [now, next, waiting, recent, paused].every((items) => items.length === 0);
 
     const cardsAt = (itemKey: string | null | undefined, rowId: string) => (
       itemKey && cardPlaces.get(itemKey) === `${stageId}|${rowId}`
@@ -1347,6 +1376,7 @@ export function NogginOrient({
 
                 const nowMeta = role === 'now' ? nowByKey.get(item.key) : undefined;
                 const nextMeta = role === 'next' ? nextByKey.get(item.key) : undefined;
+                const waitingMeta = role === 'waiting' ? waitingByKey.get(item.key) : undefined;
                 const recentMeta = role === 'recent' ? recentByKey.get(item.key) : undefined;
                 const pausedMeta = role === 'paused' ? pausedByKey.get(item.key) : undefined;
 
@@ -1365,6 +1395,14 @@ export function NogginOrient({
                   <span className="noggin-slice-row-right">
                     {nextMeta && nextMeta.unblocks > 0 && (
                       <span className="noggin-orient-unblocks">unblocks {nextMeta.unblocks}</span>
+                    )}
+                    {waitingMeta && (
+                      <span
+                        className="noggin-orient-waiting-on"
+                        title={`Waiting on ${waitingMeta.waitingOn.map((p) => `${p.path} ${p.title}`).join(', ')}`}
+                      >
+                        waiting on {waitingOnText(waitingMeta)}
+                      </span>
                     )}
                     {nowStaleAge && <span className="noggin-orient-age-stale">{nowStaleAge}</span>}
                     {streamAge && (
@@ -1427,7 +1465,7 @@ export function NogginOrient({
                             <span
                               className={cn(
                                 header || role === 'now' ? 'noggin-slice-title-strong' : 'noggin-slice-title',
-                                (role === 'recent' || role === 'paused') && 'is-role-muted',
+                                (role === 'waiting' || role === 'recent' || role === 'paused') && 'is-role-muted',
                               )}
                             >
                               {item.title}
@@ -1556,7 +1594,7 @@ export function NogginOrient({
             </div>
           )}
 
-          {isOpen && (hasMoreNow || hasMoreNext || hasMorePaused || recent.length > 0) && (
+          {isOpen && (hasMoreNow || hasMoreNext || hasMoreWaiting || hasMorePaused || recent.length > 0) && (
             <div className="noggin-orient-stage-footer">
               <div className="noggin-orient-stage-footer-more">
                 {hasMoreNow && (
@@ -1575,6 +1613,15 @@ export function NogginOrient({
                     onClick={() => toggleExpandedId(setExpandedNextIds, stageId)}
                   >
                     {showAllNext ? 'Fewer next' : `+${hiddenNextCount} more next`}
+                  </button>
+                )}
+                {hasMoreWaiting && (
+                  <button
+                    type="button"
+                    className="noggin-orient-more"
+                    onClick={() => toggleExpandedId(setExpandedWaitingIds, stageId)}
+                  >
+                    {showAllWaiting ? 'Fewer waiting' : `+${hiddenWaitingCount} more waiting`}
                   </button>
                 )}
                 {hasMoreRecent && (
@@ -1714,6 +1761,7 @@ export function NogginOrient({
                               stream,
                               now: stream.now,
                               next: stream.next,
+                              waiting: stream.waiting,
                               recent: stream.recent,
                               paused: stream.paused,
                             })}
@@ -1774,6 +1822,7 @@ export function NogginOrient({
                         stream: null,
                         now: [],
                         next: projection.backlog.next,
+                        waiting: projection.backlog.waiting,
                         recent: projection.backlog.recent,
                         paused: projection.backlog.paused,
                       })}

@@ -325,6 +325,7 @@ export function NogginPulse({
                               showName
                               by={agent.by}
                               name={chipName}
+                              noggin={noggin}
                               icon={agent.icon}
                               color={agent.color}
                               presence={presence}

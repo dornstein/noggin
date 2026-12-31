@@ -4,9 +4,10 @@
 // hover popovers without persisting non-noggin activity to `.noggin.yaml`.
 
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
-import type { Attachment } from '@noggin/engine';
+import type { Attachment, Noggin } from '@noggin/engine';
 import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
 import { ArchiveSessionProvider, type SessionHandler } from './internal/ArchiveSession';
+import { RenameChatProvider } from './internal/RenameChat';
 import type { WorkOptions } from './work.js';
 
 type AttachmentOpener = (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
@@ -59,6 +60,13 @@ export interface CollaboratorPresenceProviderProps {
   /** Shows a collaborator's archived chat in the host, for the user to unarchive there. */
   readonly onOpenSession?: SessionHandler;
   /**
+   * Renames the chat behind a collaborator in the host, and then the
+   * collaborator. Double-clicking a chat's name on a pill edits it there.
+   * Without it, names can't be edited. The collaborator's icon shows that it's
+   * waiting, or that it failed.
+   */
+  readonly onRenameChat?: (collaboratorId: string, name: string, noggin: Noggin, opts: WorkOptions) => Promise<void>;
+  /**
    * Why this app can't archive or restore a collaborator, for example because
    * another app looks after its chat. The button is disabled and says so.
    */
@@ -78,6 +86,7 @@ export function CollaboratorPresenceProvider({
   sessions = null,
   onArchiveSession,
   onOpenSession,
+  onRenameChat,
   archiveDisabledReason,
   onOpenAttachment,
   children,
@@ -93,9 +102,15 @@ export function CollaboratorPresenceProvider({
             onOpenSession={onOpenSession}
             archiveDisabledReason={archiveDisabledReason}
           >
-            <AttachmentOpenerContext.Provider value={onOpenAttachment}>
-              {children}
-            </AttachmentOpenerContext.Provider>
+            <RenameChatProvider
+              sessions={sessions ?? EMPTY_SESSIONS}
+              connectedSession={connectedSession}
+              onRenameChat={onRenameChat}
+            >
+              <AttachmentOpenerContext.Provider value={onOpenAttachment}>
+                {children}
+              </AttachmentOpenerContext.Provider>
+            </RenameChatProvider>
           </ArchiveSessionProvider>
         </CollaboratorSessionsContext.Provider>
       </ConnectedSessionContext.Provider>

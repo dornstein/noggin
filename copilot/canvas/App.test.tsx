@@ -63,6 +63,7 @@ const CONFIG: PanelConfig = {
   canRunSkills: true,
   canRunInNestedSession: true,
   canStartNewSession: true,
+  canRenameChats: true,
   startOnThisChat: false,
   returnKeyboardMs: 0,
 };
@@ -105,7 +106,7 @@ afterEach(() => {
 });
 
 describe('Canvas App starting on this chat', () => {
-  it.each([[true, 'This chat'], [false, 'Everything']])('when startOnThisChat is %s, starts on "%s"', async (startOnThisChat, pressed) => {
+  it.each([[true, 'This chat: Mine'], [false, 'Everything']])('when startOnThisChat is %s, starts on "%s"', async (startOnThisChat, pressed) => {
     answers['app.config'] = () => ({ ...CONFIG, startOnThisChat, session: { collaboratorId: 'agent:copilot/me', title: 'Mine' } });
     render(<App />);
     const scope = within(await screen.findByRole('group', { name: 'Whose items to show' }));

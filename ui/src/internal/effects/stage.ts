@@ -1,9 +1,9 @@
-import type { EffectName } from '../animations';
+import type { AnimationStyle, EffectName } from '../animations';
 import { pace } from '../pace';
 import { cell } from './cell';
 import { droplet } from './droplet';
 import type { Effect, Span } from './effect';
-import { seg, type Box, type Color, type Point } from './math';
+import { bezier, clamp, lerp, seg, type Box, type Color, type Point } from './math';
 import { neuron } from './neuron';
 import { Painter } from './painter';
 
@@ -13,7 +13,7 @@ const EFFECTS: Record<EffectName, Effect> = { neuron, cell, droplet };
 const SCALE = 1.4;
 const FADE = 0.18;
 const SETTLE = 0.5;
-const TURNED = 0.35;
+const REPLACED = 0.35;
 const MAX_JOURNEYS = 12;
 
 /** Something drawing together before it goes. Everything is in CSS pixels, from the layer's top left. */
@@ -50,7 +50,7 @@ export interface Arrive {
 }
 
 /** Something that becomes something else where it is. */
-export interface Turn {
+export interface Replace {
   /** Null once it's gone. */
   box: () => Box | null;
   dur: number;
@@ -58,6 +58,10 @@ export interface Turn {
   show: (x: number) => void;
 }
 
+/**
+ * One animation being played. With both `leave` and `arrive`, it's a travel.
+ * The types are defined in docs/site/pages/contributors/animation-types.md.
+ */
 export interface Journey {
   /** A second journey about the same thing takes over from the first. */
   about: string;
@@ -67,7 +71,7 @@ export interface Journey {
   leave?: Leave;
   arrive?: Arrive;
   /** Instead of a journey: it stays where it is. */
-  turn?: Turn;
+  replace?: Replace;
   /** Always called, once: leave the page as if nothing had been animated. */
   end: () => void;
 }
@@ -80,6 +84,7 @@ interface Playing extends Journey {
   at?: Point;
   source?: Box;
   box?: Box;
+  simpleEl?: HTMLDivElement;
 }
 
 const hasWebGL = typeof WebGL2RenderingContext !== 'undefined';
@@ -147,25 +152,43 @@ export class Stage {
   private last = 0;
   private seeds = 0;
   private day = false;
+  private selected: AnimationStyle;
+  private simple: boolean;
 
   constructor(
     private readonly layer: HTMLElement,
     private readonly isDay: () => boolean,
-    public effect: EffectName,
-  ) {}
+    effect: AnimationStyle,
+  ) {
+    this.selected = effect;
+    this.simple = effect === 'simple' || !canDrawEffects();
+  }
+
+  get effect(): AnimationStyle {
+    return this.selected;
+  }
+
+  set effect(effect: AnimationStyle) {
+    this.selected = effect;
+    this.simple = effect === 'simple' || !canDrawEffects();
+    if (this.simple) this.playing.forEach((j) => this.addSimpleFlight(j));
+    else this.playing.forEach((j) => this.removeSimpleFlight(j));
+  }
 
   play(journey: Journey): void {
     for (const other of this.playing) if (other.about === journey.about) this.fade(other);
-    if (!hasWebGL || document.hidden || this.playing.length >= MAX_JOURNEYS) {
+    if (document.hidden || this.playing.length >= MAX_JOURNEYS) {
       journey.end();
       return;
     }
     // Hide what's on its way before the page is painted with it already there.
     journey.arrive?.show?.(-Infinity, { L: 0, R: 0 });
-    journey.turn?.show(-Infinity);
-    this.playing.push({
+    journey.replace?.show(-Infinity);
+    const playing: Playing = {
       ...journey, startsAt: this.time + (journey.delay ?? 0), seed: (this.seeds++ * 7.3) % 100, settled: false, fadesAt: null,
-    });
+    };
+    if (this.simple) this.addSimpleFlight(playing);
+    this.playing.push(playing);
     if (!this.raf) this.start();
   }
 
@@ -173,7 +196,10 @@ export class Stage {
   finish(): void {
     const all = this.playing;
     this.playing = [];
-    all.forEach((j) => this.settle(j));
+    all.forEach((j) => {
+      this.settle(j);
+      this.removeSimpleFlight(j);
+    });
     this.stop();
   }
 
@@ -217,10 +243,17 @@ export class Stage {
     const gap = this.last ? now - this.last : 0;
     this.last = now;
     this.time += (Math.min(gap, 64) / 1000) * pace();
+    if (this.simple) {
+      this.drawSimple();
+      return;
+    }
     this.painter ??= takePainter();
     const { painter, layer } = this;
     if (!painter || painter.isLost) {
-      this.finish();
+      painter?.destroy();
+      this.painter = null;
+      this.simple = true;
+      this.drawSimple();
       return;
     }
     try {
@@ -237,12 +270,144 @@ export class Stage {
       console.error('noggin: an animation failed', error);
       painter.destroy();
       this.painter = null;
+      hasFailed = true;
+      this.simple = true;
+      this.drawSimple();
+      return;
+    }
+    this.schedule();
+  };
+
+  private drawSimple(): void {
+    try {
+      this.playing = this.playing.filter((j) => {
+        this.addSimpleFlight(j);
+        const goesOn = this.drawSimpleJourney(j);
+        if (!goesOn) {
+          this.settle(j);
+          this.removeSimpleFlight(j);
+        }
+        return goesOn;
+      });
+    } catch (error) {
+      console.error('noggin: a Simple animation failed', error);
       this.finish();
       return;
     }
+    this.schedule();
+  }
+
+  private drawSimpleJourney(j: Playing): boolean {
+    const u = this.time - j.startsAt;
+    const fade = j.fadesAt === null ? 1 : 1 - (this.time - j.fadesAt) / FADE;
+    if (fade <= 0) return false;
+    if (u < 0) {
+      if (!j.settled) j.replace?.show(-Infinity);
+      this.moveSimpleFlight(j, null, 0, 0);
+      return j.fadesAt === null;
+    }
+
+    const { leave, arrive, replace } = j;
+    if (replace) {
+      const box = replace.box();
+      if (!box) return false;
+      const progress = seg(u, 0, replace.dur);
+      if (!j.settled) replace.show(lerp(box.x0, box.x1, progress));
+      this.moveSimpleFlight(j, [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2], 0.7 + progress * 0.3, fade);
+      if (u >= replace.dur) this.settle(j);
+      return u < replace.dur + REPLACED;
+    }
+
+    const leaving = leave?.dur ?? 0;
+    if (leave) {
+      const box = leave.box() ?? j.source;
+      if (!box) return false;
+      j.source = box;
+      const x = leave.x(box);
+      const y = leave.y?.(box) ?? (box.y0 + box.y1) / 2;
+      const progress = seg(u, 0, leaving);
+      if (!j.settled) {
+        leave.show?.({ L: lerp(box.x0, x, progress), R: lerp(box.x1, x, progress) });
+      }
+      if (u < leaving || !arrive) {
+        this.moveSimpleFlight(j, [lerp((box.x0 + box.x1) / 2, x, progress), y], 1 - progress * 0.45, fade * (1 - progress * 0.25));
+        if (u >= leaving) this.settle(j);
+        return u < leaving + (arrive ? 0 : 0.25);
+      }
+      if (!j.settled) leave.show?.({ L: x, R: x });
+      j.at = [x, y];
+    }
+    if (!arrive) return false;
+
+    const box = arrive.box();
+    if (box) j.box = box;
+    else this.fade(j);
+    if (!j.box) return false;
+    let source: Box | undefined;
+    if (arrive.from) {
+      const from = arrive.from();
+      if (from) {
+        j.at = from.at;
+        j.source = from.source;
+      }
+      source = j.source;
+    }
+    if (!j.at) return false;
+
+    const to = arrive.to(j.box);
+    const [a, b] = arrive.via(j.at, to, j.box);
+    const elapsed = u - leaving;
+    const progress = seg(elapsed, arrive.start ?? 0, arrive.fly);
+    const point = bezier(j.at, a, b, to, progress);
+    const span = { L: j.box.x0, R: lerp(j.box.x0, j.box.x1, progress) };
+    if (!j.settled) arrive.show?.(elapsed - arrive.fly, span);
+    this.moveSimpleFlight(j, point, 1, fade * (source ? 0.95 : 0.82));
+    const v = elapsed - arrive.fly;
+    if (!j.settled && v > SETTLE) this.settle(j);
+    return v < Math.max(1, (arrive.hold ?? 0.1) + (arrive.clear ?? 0.42) + 0.3);
+  }
+
+  private addSimpleFlight(j: Playing): void {
+    if (j.simpleEl || (!j.leave && !j.arrive)) return;
+    const flight = document.createElement('div');
+    const size = Math.max(7, Math.min(18, j.r * 1.5));
+    const [r, g, b] = j.color.map((channel) => Math.round(channel * 255));
+    flight.className = 'noggin-simple-flight';
+    flight.style.position = 'absolute';
+    flight.style.zIndex = '31';
+    flight.style.width = `${size}px`;
+    flight.style.height = `${size}px`;
+    flight.style.borderRadius = '50%';
+    flight.style.backgroundColor = `rgb(${r} ${g} ${b})`;
+    flight.style.boxShadow = `0 0 0 4px rgb(${r} ${g} ${b} / 20%)`;
+    flight.style.pointerEvents = 'none';
+    flight.style.transformOrigin = 'center';
+    flight.style.opacity = '0';
+    this.layer.append(flight);
+    j.simpleEl = flight;
+  }
+
+  private moveSimpleFlight(j: Playing, point: Point | null, scale: number, opacity: number): void {
+    const flight = j.simpleEl;
+    if (!flight) return;
+    if (!point) {
+      flight.style.opacity = '0';
+      return;
+    }
+    const size = parseFloat(flight.style.width) || 0;
+    flight.style.transform = `translate3d(${point[0] - size / 2}px, ${point[1] - size / 2}px, 0) scale(${scale})`;
+    flight.style.opacity = `${clamp(opacity)}`;
+  }
+
+  private removeSimpleFlight(j: Playing): void {
+    j.simpleEl?.remove();
+    delete j.simpleEl;
+  }
+
+  private schedule(): void {
     if (this.playing.length) this.raf = requestAnimationFrame(this.frame);
     else this.stop();
-  };
+  }
 
   private settle(j: Playing): void {
     if (j.settled) return;
@@ -257,24 +422,25 @@ export class Stage {
 
   /** Draws one frame of a journey. False when it's over. */
   private draw(p: Painter, j: Playing): boolean {
-    const effect = EFFECTS[this.effect];
+    if (this.selected === 'simple') return false;
+    const effect = EFFECTS[this.selected];
     const u = this.time - j.startsAt;
     p.fade = j.fadesAt === null ? 1 : 1 - (this.time - j.fadesAt) / FADE;
     if (p.fade <= 0) return false;
-    const { leave, arrive, turn, color, seed } = j;
+    const { leave, arrive, replace, color, seed } = j;
     if (u < 0) {
       // What it was stays where the row is, which may still be moving.
-      if (!j.settled) turn?.show(-Infinity);
+      if (!j.settled) replace?.show(-Infinity);
       return j.fadesAt === null;
     }
     const r = j.r * SCALE;
-    if (turn) {
-      const box = turn.box();
+    if (replace) {
+      const box = replace.box();
       if (!box) return false;
-      const x = effect.turn(p, { u, box: scaled(box), color, r, dur: turn.dur, seed });
-      if (!j.settled) turn.show(x / SCALE);
-      if (u >= turn.dur) this.settle(j);
-      return u < turn.dur + TURNED;
+      const x = effect.replace(p, { u, box: scaled(box), color, r, dur: replace.dur, seed });
+      if (!j.settled) replace.show(x / SCALE);
+      if (u >= replace.dur) this.settle(j);
+      return u < replace.dur + REPLACED;
     }
     const leaving = leave?.dur ?? 0;
 
@@ -288,7 +454,7 @@ export class Stage {
       if (u < leaving || !arrive) {
         // With nowhere to go, what's left just goes out.
         p.fade *= 1 - seg(u, leaving, leaving + 0.25);
-        const span = effect.gather(p, {
+        const span = effect.leave(p, {
           u: Math.min(u, leaving * 0.995), box: scaled(box), x: x * SCALE, y: y * SCALE, color, r, dur: leaving, seed,
         });
         if (!j.settled) leave.show?.(unscaled(span));
@@ -316,7 +482,7 @@ export class Stage {
     if (!j.at) return false;
     const to = arrive.to(j.box);
     const [a, b] = arrive.via(j.at, to, j.box);
-    const { v, L, R } = effect.drop(p, {
+    const { v, L, R } = effect.arrive(p, {
       u: u - leaving,
       from: scaledPoint(j.at),
       to: scaledPoint(to),

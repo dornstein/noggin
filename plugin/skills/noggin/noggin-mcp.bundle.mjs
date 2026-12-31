@@ -8400,7 +8400,7 @@ function applyPatchNotificationIdentity(doc, input) {
       continue;
     }
     const patchCollabId = nextCollabId && n.collaboratorId !== nextCollabId ? nextCollabId : void 0;
-    const patchCollabName = nextCollabName && !n.collaboratorName ? nextCollabName : void 0;
+    const patchCollabName = nextCollabName && n.collaboratorName !== nextCollabName ? nextCollabName : void 0;
     const patchLink = nextSessionLink && !n.sessionLink ? nextSessionLink : void 0;
     const patchNested = nextIsNested !== void 0 && n.isNestedSession === void 0 ? nextIsNested : void 0;
     if (!patchCollabId && !patchCollabName && !patchLink && patchNested === void 0) {

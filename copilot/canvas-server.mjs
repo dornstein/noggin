@@ -259,6 +259,7 @@ export async function startCanvasServer({
   startNewSession = null,
   archiveChat = null,
   openChat = null,
+  renameChat = null,
   skillCapabilities = null,
   notifications = null,
   vscodeWait = null,
@@ -329,6 +330,7 @@ export async function startCanvasServer({
       canRunSkills: Boolean(runSkill),
       canRunInNestedSession: Boolean(skillCapabilities?.canRunInNestedSession?.()),
       canStartNewSession: Boolean(startNewSession && skillCapabilities?.canStartNewSession?.()),
+      canRenameChats: Boolean(renameChat && skillCapabilities?.canRenameChats?.()),
       startOnThisChat,
       returnKeyboardMs: Math.max(0, returnKeyboardUntil - Date.now()),
     }),
@@ -406,6 +408,7 @@ export async function startCanvasServer({
     'session.start': async (params, { signal }) => { await startNewSession(params, { signal }); },
     'chat.archive': async (params, { signal }) => { await archiveChat(params, { signal }); },
     'chat.open': async (params, { signal }) => { await openChat(params, { signal }); },
+    'chat.rename': async (params, { signal }) => { await renameChat(params, { signal }); },
     'notification.act': (params, { signal }) => notifications.act(params, { signal }),
 
     'todos.watch': ({ on }) => {

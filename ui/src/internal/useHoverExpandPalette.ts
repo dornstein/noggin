@@ -6,10 +6,12 @@
 //   never force-collapses it or causes close->open flicker).
 // - Only keyboard focus (not pointer clicks or Radix focus restoration after a
 //   pointer-driven menu close) pins a palette open when the pointer is outside.
-// - Smooth debounce on open (avoids accidental edge-brush flashes) and grace on
-//   close (avoids flicker when moving across rows or into a submenu).
+// - Open once the pointer rests on the palette, not while it's passing over, and
+//   not after a click that already did what the user came for.
+// - Grace on close (avoids flicker when moving across rows or into a submenu).
 
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
+import { HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
 
 type InputModality = 'pointer' | 'keyboard';
 
@@ -42,8 +44,6 @@ function matchesFocusVisible(target: EventTarget | null): boolean {
 export interface UseHoverExpandPaletteOptions {
   /** Keep the palette expanded while an owned submenu / popup is open. */
   readonly pinnedOpen?: boolean;
-  /** Delay before expanding on pointer enter (ms). */
-  readonly openDelayMs?: number;
   /** Grace period before collapsing after pointer/focus leaves (ms). */
   readonly closeGraceMs?: number;
   /** Optional callback fired when the palette finishes collapsing. */
@@ -56,6 +56,10 @@ export interface HoverExpandPaletteController {
   readonly containerProps: {
     onMouseEnter: () => void;
     onMouseLeave: () => void;
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+    onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+    onPointerLeave: () => void;
+    onPointerDown: () => void;
     onFocus: (event: FocusEvent<HTMLElement>) => void;
     onBlur: (event: FocusEvent<HTMLElement>) => void;
   };
@@ -63,7 +67,6 @@ export interface HoverExpandPaletteController {
 
 export function useHoverExpandPalette({
   pinnedOpen = false,
-  openDelayMs = 110,
   closeGraceMs = 200,
   onCollapse,
 }: UseHoverExpandPaletteOptions = {}): HoverExpandPaletteController {
@@ -82,55 +85,40 @@ export function useHoverExpandPalette({
 
   const pointerInsideRef = useRef(false);
   const keyboardFocusInsideRef = useRef(false);
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearTimers = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
+  const dwell = useHoverDwell({
+    open: expanded,
+    delay: HOVER_OPEN_DELAY_MS,
+    onOpen: () => {
+      if (pointerInsideRef.current) setExpanded(true);
+    },
+  });
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current === null) return;
+    clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
   }, []);
 
-  const scheduleExpand = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    if (expandedRef.current || openTimerRef.current !== null) return;
-    openTimerRef.current = setTimeout(() => {
-      openTimerRef.current = null;
-      if (pointerInsideRef.current || keyboardFocusInsideRef.current || pinnedOpenRef.current) {
-        setExpanded(true);
-      }
-    }, openDelayMs);
-  }, [openDelayMs]);
-
   const scheduleCollapse = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-    if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
+    clearCloseTimer();
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
       if (pointerInsideRef.current || keyboardFocusInsideRef.current || pinnedOpenRef.current) return;
       setExpanded(false);
       onCollapseRef.current?.();
     }, closeGraceMs);
-  }, [closeGraceMs]);
+  }, [clearCloseTimer, closeGraceMs]);
 
-  const collapseNow = useCallback(() => {
-    clearTimers();
+  const collapseNow = () => {
+    dwell.cancel();
+    clearCloseTimer();
     pointerInsideRef.current = false;
     keyboardFocusInsideRef.current = false;
     setExpanded(false);
     onCollapseRef.current?.();
-  }, [clearTimers]);
+  };
 
   // Synchronize with owned menus (e.g. Skills or More): hold open while a menu
   // is open, and schedule a clean collapse when it closes if the pointer left.
@@ -138,48 +126,50 @@ export function useHoverExpandPalette({
     const wasPinned = prevPinnedRef.current;
     prevPinnedRef.current = pinnedOpen;
     if (pinnedOpen) {
-      if (closeTimerRef.current !== null) {
-        clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
+      clearCloseTimer();
       setExpanded(true);
     } else if (wasPinned && !pointerInsideRef.current && !keyboardFocusInsideRef.current) {
       scheduleCollapse();
     }
-  }, [pinnedOpen, scheduleCollapse]);
+  }, [pinnedOpen, clearCloseTimer, scheduleCollapse]);
 
-  useEffect(() => clearTimers, [clearTimers]);
+  useEffect(() => clearCloseTimer, [clearCloseTimer]);
 
-  const onMouseEnter = useCallback(() => {
+  const onMouseEnter = () => {
     pointerInsideRef.current = true;
-    scheduleExpand();
-  }, [scheduleExpand]);
+    clearCloseTimer();
+    if (!expandedRef.current) dwell.schedule();
+  };
 
-  const onMouseLeave = useCallback(() => {
+  const onMouseLeave = () => {
     pointerInsideRef.current = false;
+    dwell.cancel();
     scheduleCollapse();
-  }, [scheduleCollapse]);
+  };
 
-  const onFocus = useCallback((event: FocusEvent<HTMLElement>) => {
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
     if (lastInputModality === 'keyboard' || matchesFocusVisible(event.target)) {
       keyboardFocusInsideRef.current = true;
-      clearTimers();
+      dwell.cancel();
+      clearCloseTimer();
       setExpanded(true);
     }
-  }, [clearTimers]);
+  };
 
-  const onBlur = useCallback((event: FocusEvent<HTMLElement>) => {
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     keyboardFocusInsideRef.current = false;
     if (!pointerInsideRef.current && !pinnedOpenRef.current) {
       scheduleCollapse();
     }
-  }, [scheduleCollapse]);
+  };
 
   return {
     expanded: expanded || pinnedOpen,
     collapseNow,
     containerProps: {
+      ...dwell.triggerProps,
+      onPointerDown: dwell.cancel,
       onMouseEnter,
       onMouseLeave,
       onFocus,

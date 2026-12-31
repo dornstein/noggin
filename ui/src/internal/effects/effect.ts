@@ -2,7 +2,7 @@ import type { Painter } from './painter';
 import type { Box, Color, Point } from './math';
 
 /** Something leaving: what's in `box` draws together at `x`. */
-export interface GatherFrame {
+export interface LeaveFrame {
   /** Seconds since it began. */
   u: number;
   box: Box;
@@ -15,7 +15,7 @@ export interface GatherFrame {
 }
 
 /** Something on its way from `from` to `to`, where it opens out into `box`. */
-export interface DropFrame {
+export interface ArriveFrame {
   /** Seconds since it began. */
   u: number;
   from: Point;
@@ -40,7 +40,7 @@ export interface DropFrame {
 }
 
 /** Something that becomes something else where it is, from one end of `box` to the other. */
-export interface TurnFrame {
+export interface ReplaceFrame {
   /** Seconds since it began. */
   u: number;
   box: Box;
@@ -63,9 +63,9 @@ export interface Span {
 export interface Effect {
   /** Stretches the time in the air. */
   pace: number;
-  gather: (p: Painter, frame: GatherFrame) => Span;
+  leave: (p: Painter, frame: LeaveFrame) => Span;
   /** `v` is the seconds since it landed, negative until then. */
-  drop: (p: Painter, frame: DropFrame) => Span & { v: number };
-  /** Returns how far along it is: what's before that has turned, and the rest hasn't yet. */
-  turn: (p: Painter, frame: TurnFrame) => number;
+  arrive: (p: Painter, frame: ArriveFrame) => Span & { v: number };
+  /** Returns how far along it is: what's before that has been replaced, and the rest hasn't yet. */
+  replace: (p: Painter, frame: ReplaceFrame) => number;
 }

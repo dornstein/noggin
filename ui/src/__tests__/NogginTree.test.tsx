@@ -1522,7 +1522,7 @@ describe('<NogginTree> — automatic detail folding', () => {
       );
       expect(calls).toHaveLength(0);
 
-      // 1. Insert item between Alpha and Beta -> Beta FLIP-slides down 28px, Middle glides in from -10px + wash.
+      // Insert item between Alpha and Beta. The journey framework owns its animation.
       const middle = await verbs.add(noggin, {
         by: 'agent:copilot/s1',
         title: 'Middle',
@@ -1540,33 +1540,11 @@ describe('<NogginTree> — automatic detail folding', () => {
         />,
       );
 
-      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0px, -28px, 0)')).toBe(true);
-      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(-14px, 0, 0)')).toBe(true);
-      expect(container.querySelectorAll('.noggin-item-enter-wash')).toHaveLength(1);
+      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(-14px, 0, 0)')).toBe(false);
+      expect(container.querySelectorAll('.noggin-item-enter-wash')).toHaveLength(0);
       act(() => { anims.forEach((a) => a.onfinish?.()); });
 
-      // 2. External rename of Alpha -> old title rolls up in ghost (-9px) and new title rolls up from +9px + wash.
-      calls.length = 0;
-      anims.length = 0;
-      await verbs.edit(noggin, { by: 'agent:copilot/s1', key: first.targetKey!, title: 'Alpha Renamed' });
-      rerender(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={actions}
-          onSelect={() => {}}
-          listWidth={500}
-          listHeight={240}
-        />,
-      );
-
-      const oldGhost = container.querySelector('.noggin-title-roll-ghost');
-      expect(oldGhost).toHaveTextContent('Alpha');
-      expect(calls.some((c) => c.el === oldGhost && c.keyframes[1]?.transform === 'translate3d(0, -9px, 0)')).toBe(true);
-      expect(calls.some((c) => c.el.classList.contains('title') && c.keyframes[0]?.transform === 'translate3d(0, 9px, 0)')).toBe(true);
-      expect(container.querySelectorAll('.noggin-title-change-wash')).toHaveLength(1);
-      act(() => { anims.forEach((a) => a.onfinish?.()); });
-
-      // 3. Delete Middle -> exit ghost renders with 'Middle' and Beta FLIP-slides up +28px to close the gap.
+      // Delete Middle. The journey framework owns the leave and slide.
       calls.length = 0;
       anims.length = 0;
       await verbs.delete(noggin, { by: 'agent:copilot/s1', key: middle.targetKey! });
@@ -1582,11 +1560,8 @@ describe('<NogginTree> — automatic detail folding', () => {
         />,
       );
 
-      const exitGhost = container.querySelector('.noggin-item-exit-ghost');
-      expect(exitGhost).toHaveTextContent('Middle');
-      expect(calls.some((c) => c.keyframes[0]?.transform === 'translate3d(0px, 28px, 0)')).toBe(true);
+      expect(container.querySelector('.noggin-item-exit-ghost')).toBeNull();
       act(() => { anims.forEach((a) => a.onfinish?.()); });
-      expect(container.querySelectorAll('.noggin-item-exit-ghost')).toHaveLength(0);
     } finally {
       HTMLElement.prototype.animate = origAnimate;
       HTMLElement.prototype.getBoundingClientRect = origRect;

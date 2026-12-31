@@ -436,6 +436,10 @@ test("a card opens from the tabs hanging below it, but not from the space betwee
   await expect(card).toHaveAttribute('data-expanded', 'false');
   await page.mouse.click(who.x + who.width - 4, middle);
   await expect(card).toHaveAttribute('data-expanded', 'true');
+  const icon = card.getByRole('img');
+  await expect(icon).toHaveText('');
+  await icon.hover();
+  await expect(page.locator('.noggin-collab-card-name')).toHaveText('copilot · test');
 });
 
 test('a card reply sits beside the buttons, then takes the full width once it passes one line', async ({ mount, page }) => {

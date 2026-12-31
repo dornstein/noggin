@@ -8,6 +8,7 @@ import { onSample } from './helpers/sample';
 import { showState, stateButton } from './helpers/states.js';
 import type { DemoApp } from './app.js';
 import type { Stage } from './framework.js';
+import { itemFor } from '../treeOps';
 
 const group = 'Changing items';
 
@@ -34,6 +35,24 @@ const renameItem = demo({
     await you.choose(item, 'Rename');
     await you.type('A much better name');
     await you.press('Enter');
+    await stage.wait(WATCH_MS);
+  },
+});
+
+const chatRenamesItem = demo({
+  id: 'chat-renames-item',
+  label: 'A chat renames an item',
+  description: 'Watch the new title replace the old one where it is.',
+  group,
+  setup: (stage) => onSample(stage, async ({ noggin }) => {
+    const item = await itemInView(stage, noggin);
+    return { noggin, item, chat: await chatOn(stage, noggin, item) };
+  }),
+  async play(stage, { noggin, item, chat }) {
+    await noggin.edit({
+      key: item, by: chat.id,
+      title: itemFor(noggin, item)?.title === 'The new title' ? 'Another title' : 'The new title',
+    });
     await stage.wait(WATCH_MS);
   },
 });
@@ -143,4 +162,4 @@ const deleteItem = demo({
   },
 });
 
-export const CHANGING = [renameItem, startItem, moveItem, finishFrees, finishHidden, hideDone, showDone, deleteItem];
+export const CHANGING = [renameItem, chatRenamesItem, startItem, moveItem, finishFrees, finishHidden, hideDone, showDone, deleteItem];

@@ -6,5 +6,6 @@ import { createVsCodeBridge } from './bridge.mjs';
 
 export const vscode = createVsCodeBridge({
   callTool: copilot.callTool,
+  hasTool: copilot.hasTool,
   importHost: () => import('@vscode/agent-host'),
 });

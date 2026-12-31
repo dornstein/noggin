@@ -20,7 +20,7 @@ vi.mock('../internal/effects/painter', () => ({
     destroy() {}
   },
 }));
-vi.mock('../internal/effects/neuron', () => ({ neuron: { gather: () => ({ L: 0, R: 0 }) } }));
+vi.mock('../internal/effects/neuron', () => ({ neuron: { leave: () => ({ L: 0, R: 0 }) } }));
 
 let frame: FrameRequestCallback | null = null;
 let now = 0;
@@ -42,6 +42,10 @@ function play(frames: number, gap = 16): { drawn: number; ended: number } {
 
 beforeEach(() => {
   frame = null;
+  now = 0;
+  painter.starts = true;
+  painter.draws = true;
+  painter.frames = 0;
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => { frame = next; return 1; });
   vi.stubGlobal('cancelAnimationFrame', () => { frame = null; });
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -55,7 +59,7 @@ it('keeps drawing on a slow computer', () => {
 
 it('draws the next one after one goes wrong', () => {
   painter.draws = false;
-  expect(play(5)).toEqual({ drawn: 0, ended: 1 });
+  expect(play(5)).toEqual({ drawn: 0, ended: 0 });
   painter.draws = true;
   expect(play(5)).toEqual({ drawn: 5, ended: 0 });
 });
@@ -65,9 +69,42 @@ it('draws again as soon as the computer lets it', () => {
   play(1); // Leaves nothing to draw with.
   painter.draws = true;
   painter.starts = false;
-  expect(play(5)).toEqual({ drawn: 0, ended: 1 });
+  expect(play(5)).toEqual({ drawn: 0, ended: 0 });
   expect(canDrawEffects()).toBe(false);
   painter.starts = true;
   expect(canDrawEffects()).toBe(true);
   expect(play(5)).toEqual({ drawn: 5, ended: 0 });
+});
+
+it('plays Simple journeys in the page without a WebGL painter', () => {
+  const layer = document.createElement('div');
+  const stage = new Stage(layer, () => true, 'simple');
+  const show = vi.fn();
+  const end = vi.fn();
+  const before = painter.frames;
+  stage.play({
+    about: 'item:a',
+    color: [0.2, 0.4, 0.8],
+    r: 8,
+    arrive: {
+      from: () => ({ at: [10, 20] }),
+      box: () => ({ x0: 80, x1: 120, y0: 60, y1: 90 }),
+      to: () => [100, 75],
+      via: () => [[40, 30], [70, 50]],
+      fly: 0.1,
+      show,
+    },
+    end,
+  });
+  expect(layer.querySelector('.noggin-simple-flight')).not.toBeNull();
+  expect(show).toHaveBeenCalledWith(-Infinity, { L: 0, R: 0 });
+  for (let i = 0; i < 30 && frame; i++) {
+    const next = frame;
+    frame = null;
+    next(now += 100);
+  }
+  expect(show).toHaveBeenCalledWith(expect.any(Number), { L: 80, R: 120 });
+  expect(end).toHaveBeenCalledOnce();
+  expect(painter.frames).toBe(before);
+  expect(layer.querySelector('.noggin-simple-flight')).toBeNull();
 });

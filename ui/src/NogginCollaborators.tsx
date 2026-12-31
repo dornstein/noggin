@@ -506,6 +506,7 @@ export function NogginCollaborators({
                   size={variant === 'tab' ? 'compact' : 'default'}
                   by={c.id}
                   name={displayName}
+                  noggin={noggin}
                   icon={icon}
                   color={c.color}
                   presence={presence}
@@ -589,13 +590,13 @@ export function NogginCollaborators({
                   }}
                   onPointerDownOutside={(event) => {
                     const target = event.target as HTMLElement | null;
-                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu')) {
+                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu, .noggin-chat-rename')) {
                       event.preventDefault();
                     }
                   }}
                   onInteractOutside={(event) => {
                     const target = event.target as HTMLElement | null;
-                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu')) {
+                    if (target?.closest?.('.noggin-collab-card, .noggin-collab-appearance-popover, .noggin-archived-collab-submenu, .noggin-chat-rename')) {
                       event.preventDefault();
                     }
                   }}

@@ -94,6 +94,14 @@ describe('what Copilot can do here', () => {
     expect((await failing(new Error('network timeout')).catch((error) => error)).code).toBeUndefined();
   });
 
+  it("tells a tool the chat doesn't have from not knowing yet", async () => {
+    const having = (getCurrentMetadata) => over({ rpc: { tools: { getCurrentMetadata } } }).hasTool('rename_chat');
+    expect(await having(async () => ({ tools: [{ name: 'rename_chat' }] }))).toBe(true);
+    expect(await having(async () => ({ tools: [{ name: 'view' }] }))).toBe(false);
+    expect(await having(async () => ({ tools: null }))).toBeUndefined();
+    expect(await having(undefined)).toBeUndefined();
+  });
+
   it('counts a reload that ends the connection as done', async () => {
     const reloading = (error) => over({ rpc: { extensions: { reload: async () => { throw error; } } } }).reload();
     await reloading(new Error('Pending response rejected since connection got disposed'));

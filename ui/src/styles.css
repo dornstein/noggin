@@ -554,14 +554,12 @@
   color: var(--noggin-elevated-fg);
   font-weight: 600;
 }
-/* Everything | This chat ▾ */
+/* Everything | This chat ▾: two pills, the chosen one outlined. */
 .noggin-scope {
   display: inline-flex;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
-  border: 1px solid var(--noggin-border);
-  border-radius: 999px;
   font-size: calc(var(--noggin-font-size) - 1px);
   color: var(--noggin-canvas-fg-muted);
 }
@@ -577,7 +575,7 @@
 .noggin-scope-who {
   display: inline-flex;
   min-width: 0;
-  border-left: 1px solid var(--noggin-border);
+  overflow: hidden;
 }
 .noggin-scope-btn {
   display: inline-flex;
@@ -594,6 +592,16 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.noggin-scope-pill {
+  box-sizing: content-box;
+  border: 1px solid var(--noggin-border);
+  border-radius: 999px;
+}
+/* Room for the label above this chat's name. Whoever is chosen, so the view
+   below doesn't shift. */
+.noggin-scope[data-tall] .noggin-scope-btn {
+  height: 28px;
+}
 .noggin-scope > .noggin-scope-btn {
   flex-shrink: 0;
 }
@@ -605,26 +613,53 @@
   padding: 0 7px 0 3px;
 }
 .noggin-scope-btn:hover {
-  background-color: var(--noggin-row-hover-bg);
-  color: var(--noggin-row-hover-fg);
+  background-color: color-mix(in srgb, var(--noggin-canvas-fg-strong) 7%, transparent);
+  color: var(--noggin-canvas-fg-strong);
 }
-.noggin-scope-btn:focus-visible {
+/* Neutral, because a pill's fill and border are its chat's color. */
+.noggin-scope .noggin-scope-pill[data-selected] {
+  border-color: transparent;
+  outline: 2px solid color-mix(in srgb, var(--noggin-canvas-fg-strong) 65%, var(--noggin-canvas-bg));
+  outline-offset: -1px;
+  color: var(--noggin-canvas-fg-strong);
+}
+.noggin-scope .noggin-scope-btn:focus-visible {
   outline: 1px solid var(--noggin-focus-ring);
   outline-offset: -2px;
   border-radius: 999px;
 }
-.noggin-scope-half[aria-pressed="true"],
-.noggin-scope-half[data-selected] {
-  background-color: color-mix(in srgb, var(--noggin-focus-ring) 14%, transparent);
-  color: var(--noggin-focus-ring);
+.noggin-scope-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
 }
-/* Hovering the selected half deepens its tint instead of replacing it. */
-.noggin-scope-btn[aria-pressed="true"]:hover,
-.noggin-scope-who[data-selected] > .noggin-scope-btn:hover {
-  background-color: color-mix(in srgb, var(--noggin-focus-ring) 18%, transparent);
-  color: var(--noggin-focus-ring);
+.noggin-scope-eyebrow {
+  font-size: calc(var(--noggin-font-size) - 4px);
+  font-weight: 600;
+  line-height: 10px;
+  opacity: 0.8;
+}
+.noggin-scope-eyebrow + .noggin-scope-name {
+  line-height: 14px;
+}
+.noggin-scope-detail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--noggin-elevated-fg-muted);
+  font-size: calc(var(--noggin-font-size) - 2px);
+}
+.noggin-scope-detail .noggin-avatar {
+  width: 13px;
+  height: 13px;
+}
+.noggin-scope-detail .noggin-avatar-icon .codicon {
+  font-size: 12px !important;
 }
 .noggin-scope-name {
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -650,8 +685,16 @@
   max-width: 240px;
 }
 .noggin-scope-menu .noggin-scope-plug {
-  width: 16px;
-  padding: 0 2px;
+  width: 18px;
+  padding: 0 3px;
+}
+/* The tick and plug go with "This chat", not the smaller line below it. */
+.ctx-item.noggin-scope-connected {
+  align-items: flex-start;
+}
+.ctx-item.noggin-scope-connected > .ctx-icon,
+.ctx-item.noggin-scope-connected > .noggin-scope-plug {
+  height: 1lh;
 }
 .noggin-studio-col-right {
   flex: 0 0 42px;
@@ -3125,56 +3168,6 @@
 .noggin-attention-flight-chip *,
 .noggin-row-activity[data-flying="true"] .noggin-collaborator-action-icon * {
   animation: none !important;
-}
-.noggin-item-enter-wash {
-  position: absolute;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-  border-radius: 3px;
-  background-color: color-mix(in srgb, var(--noggin-accent-fg, #2482ed) 14%, transparent);
-}
-.noggin-item-exit-ghost {
-  position: absolute;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-right: 8px;
-  box-sizing: border-box;
-  pointer-events: none;
-  border-radius: 3px;
-  color: var(--noggin-canvas-fg-muted);
-  background-color: color-mix(in srgb, var(--noggin-danger-fg, #cf222e) 11%, var(--noggin-canvas-bg));
-  font-size: var(--noggin-font-size);
-  overflow: hidden;
-  white-space: nowrap;
-}
-.noggin-item-exit-label {
-  font-size: var(--noggin-font-size-xs);
-  font-variant-numeric: tabular-nums;
-  opacity: 0.65;
-  flex-shrink: 0;
-}
-.noggin-item-exit-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-decoration: line-through;
-  opacity: 0.85;
-}
-.noggin-title-roll-ghost {
-  position: absolute;
-  pointer-events: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.noggin-title-change-wash {
-  position: absolute;
-  pointer-events: none;
-  border-radius: 3px;
-  background-color: color-mix(in srgb, var(--noggin-accent-fg, #2482ed) 16%, transparent);
 }
 @keyframes noggin-row-activity-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -6316,7 +6309,8 @@ ul.ctx-menu {
   white-space: nowrap;
 }
 .noggin-orient-gutter-label.is-now    { color: var(--noggin-state-in-progress-fg); }
-.noggin-orient-gutter-label.is-next   { color: var(--noggin-state-waiting-fg); }
+.noggin-orient-gutter-label.is-next   { color: var(--noggin-canvas-fg); }
+.noggin-orient-gutter-label.is-waiting { color: var(--noggin-state-waiting-fg); }
 .noggin-orient-gutter-label.is-recent { color: var(--noggin-success-fg); }
 .noggin-orient-gutter-label.is-paused { color: var(--noggin-state-paused-fg); }
 
@@ -6350,6 +6344,7 @@ ul.ctx-menu {
 @media (hover: hover) {
   .noggin-orient-gutter-list:not(:has(> [data-orient-role="now"]:is(:hover, :focus-within))) .is-now > [aria-expanded="true"] > .noggin-orient-gutter-chevron,
   .noggin-orient-gutter-list:not(:has(> [data-orient-role="next"]:is(:hover, :focus-within))) .is-next > [aria-expanded="true"] > .noggin-orient-gutter-chevron,
+  .noggin-orient-gutter-list:not(:has(> [data-orient-role="waiting"]:is(:hover, :focus-within))) .is-waiting > [aria-expanded="true"] > .noggin-orient-gutter-chevron,
   .noggin-orient-gutter-list:not(:has(> [data-orient-role="recent"]:is(:hover, :focus-within))) .is-recent > [aria-expanded="true"] > .noggin-orient-gutter-chevron,
   .noggin-orient-gutter-list:not(:has(> [data-orient-role="paused"]:is(:hover, :focus-within))) .is-paused > [aria-expanded="true"] > .noggin-orient-gutter-chevron {
     opacity: 0;
@@ -6720,14 +6715,23 @@ ul.ctx-menu {
   white-space: nowrap;
 }
 
-.noggin-orient-unblocks {
+.noggin-orient-unblocks,
+.noggin-orient-waiting-on {
   color: var(--noggin-state-waiting-fg);
   font-weight: 500;
   white-space: nowrap;
 }
-.noggin-orient-row.is-selected .noggin-orient-unblocks,
-.noggin-slice-row.is-selected .noggin-orient-unblocks {
+.noggin-orient-row.is-selected :is(.noggin-orient-unblocks, .noggin-orient-waiting-on),
+.noggin-slice-row.is-selected :is(.noggin-orient-unblocks, .noggin-orient-waiting-on) {
   color: inherit;
+}
+/* In a narrow panel, "waiting on" goes under the title instead of squeezing it. */
+.noggin-slice-row-line:has(> .noggin-slice-row-right > .noggin-orient-waiting-on) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.noggin-slice-row-left:has(+ .noggin-slice-row-right > .noggin-orient-waiting-on) {
+  flex-basis: 200px;
 }
 
 .noggin-orient-row-layout {
@@ -7742,6 +7746,27 @@ ul.ctx-menu {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.noggin-owner-name[data-chat-name],
+.noggin-collab-card-name[data-chat-name] { cursor: text; }
+/* The field over a chat's name while it's renamed. */
+.noggin-chat-rename {
+  z-index: 2300;
+  -webkit-app-region: no-drag;
+}
+.noggin-chat-rename > input {
+  display: block;
+  box-sizing: border-box;
+  max-width: 280px;
+  padding: 0 5px;
+  border: 1px solid var(--noggin-focus-ring);
+  border-radius: var(--noggin-radius-sm);
+  outline: none;
+  background-color: var(--noggin-input-bg);
+  box-shadow: var(--noggin-shadow-popover);
+  color: var(--noggin-input-fg);
+  font-family: var(--noggin-font-family);
+  field-sizing: content;
+}
 .noggin-collaborator-action-icon {
   flex: 0 0 auto;
   width: 12px;
@@ -7867,7 +7892,9 @@ ul.ctx-menu {
 }
 /* Full collaborator chips (labeled, with border) carry a soft background tint
    and border aligned to the collaborator's assigned palette color, matching
-   the collaborator card avatar style. Icon-only chips remain untinted. */
+   the collaborator card avatar style. Icon-only chips remain untinted. The
+   scope switch's pill has the same tint. */
+.noggin-scope-who[data-has-color="true"],
 .noggin-collaborator-chip:not(.noggin-collaborator-chip--icon-only)[data-has-color="true"] {
   background-color: color-mix(in srgb, var(--noggin-chip-color) 12%, var(--noggin-canvas-bg));
   border-color: color-mix(in srgb, var(--noggin-chip-color) 42%, var(--noggin-border));

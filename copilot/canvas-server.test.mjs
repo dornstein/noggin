@@ -196,22 +196,26 @@ describe('canvas-server', () => {
     expect((await panel.request('stack.read')).focusedUri).toBe(uriB);
   });
 
-  it('runs skills and starts sessions where it can, and passes on why one failed', async () => {
+  it('runs skills, starts sessions and renames chats where it can, and passes on why one failed', async () => {
     const nogginUri = uriOf(path.join(tmp, '.noggin.yaml'));
     const runSkill = vi.fn(async ({ skillName }) => {
       if (skillName === 'bad') throw new Error("Unknown noggin skill 'bad'");
       return { skillName, backend: 'vscode', fallback: true, fallbackFrom: 'nested', fallbackReason: 'Ran here instead.' };
     });
     const startNewSession = vi.fn(async () => ({ sessionId: 'ahp-session:/top-2' }));
+    const renameChat = vi.fn(async () => {});
     const { panel } = await start({
       runSkill,
       startNewSession,
-      skillCapabilities: { canRunInNestedSession: () => true, canStartNewSession: () => true },
+      renameChat,
+      skillCapabilities: { canRunInNestedSession: () => true, canStartNewSession: () => true, canRenameChats: () => true },
     });
     const { panel: plain } = await start();
-    const flags = { canRunSkills: true, canRunInNestedSession: true, canStartNewSession: true };
+    const flags = { canRunSkills: true, canRunInNestedSession: true, canStartNewSession: true, canRenameChats: true };
     expect(await panel.request('config')).toMatchObject(flags);
-    expect(await plain.request('config')).toMatchObject({ canRunSkills: false, canRunInNestedSession: false, canStartNewSession: false });
+    expect(await plain.request('config')).toMatchObject({
+      canRunSkills: false, canRunInNestedSession: false, canStartNewSession: false, canRenameChats: false,
+    });
 
     const run = { nogginUri, skillName: 'decompose', mode: 'nested', itemKey: 'i-123', itemLabel: '33.3 Increment 2' };
     expect(await panel.request('skill.run', run))
@@ -222,6 +226,10 @@ describe('canvas-server', () => {
     const session = { nogginUri, itemKey: 'i-1', itemLabel: '33.11 Skills UX' };
     await panel.request('session.start', session);
     expect(startNewSession.mock.lastCall[0]).toEqual(session);
+
+    const rename = { nogginUri, collaboratorId: 'agent:copilot/c1', name: 'Quick rename' };
+    await panel.request('chat.rename', rename);
+    expect(renameChat.mock.lastCall[0]).toEqual(rename);
   });
 
   it('passes a cancel on to the work, and reports it as canceled', async () => {

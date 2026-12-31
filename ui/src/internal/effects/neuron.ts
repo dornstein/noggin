@@ -7,7 +7,7 @@ import {
 export const neuron: Effect = {
   pace: 1.22,
 
-  drop(p, { u, from: start, to: target, via: bends, box, src, color, r = 12, fly: time, seed, spread = 0.36, side }) {
+  arrive(p, { u, from: start, to: target, via: bends, box, src, color, r = 12, fly: time, seed, spread = 0.36, side }) {
     const fly = time * neuron.pace;
     const v = u - fly;
     if (u < 0) return { v, L: target[0], R: target[0] };
@@ -165,7 +165,7 @@ export const neuron: Effect = {
     return { v, L, R };
   },
 
-  gather(p, { u, box, x, y, color, r = 12, dur, seed }) {
+  leave(p, { u, box, x, y, color, r = 12, dur, seed }) {
     if (u < 0) return { L: box.x0, R: box.x1 };
     if (u >= dur) return { L: x, R: x };
     const e = inOut(seg(u, dur * 0.2, dur));
@@ -193,7 +193,7 @@ export const neuron: Effect = {
     return { L, R };
   },
 
-  turn(p, { u, box, color, r = 12, dur, seed }) {
+  replace(p, { u, box, color, r = 12, dur, seed }) {
     const K = r / 12;
     const q = inOut(seg(u, 0, dur));
     const x = lerp(box.x0, box.x1, q);
@@ -201,7 +201,7 @@ export const neuron: Effect = {
     const half = (box.y1 - box.y0) / 2;
     const live = 1 - smooth(seg(u, dur - 0.1, dur + 0.3));
     p.charge(box, box.x0, x, color, { fill: 0.24 * live, line: 0.9 * live, front: 1 - seg(q, 0.8, 1), t: u });
-    // It feels its way over what's still to turn.
+    // It feels its way over what's still to be replaced.
     const reach = seg(u, 0, 0.1) * (1 - seg(u, dur - 0.12, dur + 0.04));
     for (let i = 0; i < 7; i++) {
       const f = i / 3 - 1;

@@ -212,26 +212,39 @@ export function hiddenBranchKeysOf(
 /** Narrows a view to one collaborator. Views take `null` to show everything. */
 export interface CollaboratorFilter {
   readonly id: string;
-  /** Whether an item (or a link's target) is associated with the collaborator. */
+  /** Whether an item (or a link's target) is directly associated with the collaborator. */
+  readonly hasDirectItem: (itemKey: string) => boolean;
+  /** Whether an item is directly associated or descends from one that is. */
   readonly hasItem: (itemKey: string) => boolean;
 }
 
 /**
  * The one rule for which items are associated with a collaborator: those it
- * did work on (`isAssociatedWith`), and those it has a card on
- * (`cardItemKeys`). Reads the noggin when asked, so it stays right as items
- * change.
+ * did work on (`isAssociatedWith`), those it has a card on (`cardItemKeys`),
+ * and every canonical descendant of either. Reads the noggin when asked, so it
+ * stays right as items change.
  */
 export function collaboratorFilter(
   noggin: Noggin,
   id: string,
   cardItemKeys: ReadonlySet<string>,
 ): CollaboratorFilter {
+  const hasDirectItem = (itemKey: string) => {
+    const item = itemFor(noggin, itemKey);
+    return Boolean(item && (cardItemKeys.has(item.key) || isAssociatedWith(item, id)));
+  };
   return {
     id,
+    hasDirectItem,
     hasItem: (itemKey) => {
-      const item = itemFor(noggin, itemKey);
-      return Boolean(item && (cardItemKeys.has(item.key) || isAssociatedWith(item, id)));
+      let item = itemFor(noggin, itemKey);
+      const seen = new Set<string>();
+      while (item && !seen.has(item.key)) {
+        if (hasDirectItem(item.key)) return true;
+        seen.add(item.key);
+        item = item.parentKey ? itemFor(noggin, item.parentKey) : null;
+      }
+      return false;
     },
   };
 }

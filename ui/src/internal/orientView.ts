@@ -1,14 +1,13 @@
 // Pure projection for the Orientation view ("Orient"): separates parallel
-// work into bounded streams (at most one per top-level branch, anchored at
-// the tightest node enclosing its active work) plus an "Other & backlog"
-// bucket, with calm Now / Next / Recent / Paused sections for the selected
-// stream.
+// work into bounded streams (at most one per top-level branch, headed by the
+// top-level item once it's started) plus an "Other & backlog" bucket, with
+// calm Now / Next / Waiting / Recent / Paused sections for the selected stream.
 
 import type { Item, Noggin } from '@noggin/engine';
 import type { NogginNode } from '../types';
 import type { AgentIdentity, ItemActivity, PlacedRowActivity } from '../activity';
 import { buildNogginSlice, type NogginSliceItem, type NogginSliceNode } from '../sliceTree';
-import { itemFor } from '../treeOps';
+import { itemFor, prerequisitesOf } from '../treeOps';
 import {
   hiddenBranchKeysOf,
   nodeMatchesSearch,
@@ -87,6 +86,19 @@ export interface OrientNextItem {
   stale: boolean;
 }
 
+export interface OrientWaitingItem {
+  key: string;
+  id: string;
+  rootKey: string;
+  path: string;
+  title: string;
+  state: 'waiting';
+  ancestry: readonly string[];
+  /** Its unfinished prerequisites. */
+  waitingOn: readonly { key: string; path: string; title: string }[];
+  lastActivityAt: number;
+}
+
 export interface OrientRecentItem {
   key: string;
   id: string;
@@ -116,7 +128,7 @@ export interface OrientStream {
   id: string;
   /** Owning top-level root key. */
   rootKey: string;
-  /** Tightest enclosing active anchor key. */
+  /** Key of the item that heads the stream. See {@link resolveStreamAnchor}. */
   anchorKey: string;
   /** Canonical row id of the anchor node. */
   anchorId: string;
@@ -140,8 +152,10 @@ export interface OrientStream {
   actors: OrientStreamActor[];
   /** Focal active items inside this stream, newest first. */
   now: OrientNowItem[];
-  /** Next actionable items inside this stream (unblockers -> ready -> drafts). */
+  /** Next actionable items inside this stream: closest to its active work first, then unblockers -> ready -> drafts. */
   next: OrientNextItem[];
+  /** Highest waiting heads inside this stream. */
+  waiting: OrientWaitingItem[];
   /** Every finished item inside this stream, latest change first. */
   recent: OrientRecentItem[];
   /** Highest paused heads inside this stream. */
@@ -153,10 +167,14 @@ export interface OrientStream {
 export interface OrientBacklog {
   /** Count of items in `next` (used in the roster summary). */
   nextCount: number;
+  /** Count of items in `waiting` (used in the roster summary). */
+  waitingCount: number;
   /** Count of items in `paused` (used in the roster summary). */
   pausedCount: number;
   /** Actionable next items outside active streams. */
   next: OrientNextItem[];
+  /** Waiting heads outside active streams. */
+  waiting: OrientWaitingItem[];
   /** Every finished item outside active streams, latest change first. */
   recent: OrientRecentItem[];
   /** Paused heads outside active streams. */
@@ -168,15 +186,17 @@ export interface OrientScopedStage {
   title: string;
   now: OrientNowItem[];
   next: OrientNextItem[];
+  waiting: OrientWaitingItem[];
   recent: OrientRecentItem[];
   paused: OrientPausedItem[];
 }
 
-export type OrientRole = 'now' | 'next' | 'recent' | 'paused';
+export type OrientRole = 'now' | 'next' | 'waiting' | 'recent' | 'paused';
 
 export const ORIENT_ROLE_LABEL: Readonly<Record<OrientRole, string>> = {
   now: 'Active',
   next: 'Next',
+  waiting: 'Waiting',
   recent: 'Done',
   paused: 'Paused',
 };
@@ -184,8 +204,9 @@ export const ORIENT_ROLE_LABEL: Readonly<Record<OrientRole, string>> = {
 const ORIENT_ROLE_RANK: Readonly<Record<OrientRole, number>> = {
   now: 0,
   next: 1,
-  recent: 2,
-  paused: 3,
+  waiting: 2,
+  recent: 3,
+  paused: 4,
 };
 
 export interface OrientGutterRow {
@@ -219,6 +240,7 @@ export interface BuildOrientGutterRowsInput {
   readonly nodes: readonly NogginNode[];
   readonly now: readonly OrientNowItem[];
   readonly next: readonly OrientNextItem[];
+  readonly waiting: readonly OrientWaitingItem[];
   readonly recent: readonly OrientRecentItem[];
   readonly paused: readonly OrientPausedItem[];
   readonly scopedKey: string | null;
@@ -231,10 +253,10 @@ export interface BuildOrientGutterRowsInput {
 }
 
 /**
- * Combine a stage's Now, Next, Recent, and Paused items into a single unified
- * hierarchy with left-margin role labels. Sibling subtrees are ordered by
- * `(minRoleRank, maxRoleRank)` so the gutter scans smoothly Now -> Next ->
- * Recent -> Paused while keeping parent-child relationships intact.
+ * Combine a stage's Now, Next, Waiting, Recent, and Paused items into a single
+ * unified hierarchy with left-margin role labels. Sibling subtrees are ordered
+ * by `(minRoleRank, maxRoleRank)` so the gutter scans smoothly Now -> Next ->
+ * Waiting -> Recent -> Paused while keeping parent-child relationships intact.
  *
  * A collapsed role's `collapsed` row sits where its first item was. Its items
  * are dropped, except those with visible descendants, which become scaffolds.
@@ -243,6 +265,7 @@ export function buildOrientGutterRows({
   nodes,
   now,
   next,
+  waiting,
   recent,
   paused,
   scopedKey,
@@ -259,6 +282,10 @@ export function buildOrientGutterRows({
   }
   for (const item of next) {
     if (!roleByKey.has(item.key)) roleByKey.set(item.key, 'next');
+    if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.lastActivityAt);
+  }
+  for (const item of waiting) {
+    if (!roleByKey.has(item.key)) roleByKey.set(item.key, 'waiting');
     if (!activityByKey.has(item.key)) activityByKey.set(item.key, item.lastActivityAt);
   }
   for (const item of recent) {
@@ -335,7 +362,7 @@ export function buildOrientGutterRows({
     const sb = statsOf(b);
     if (sa.minRole !== sb.minRole) return sa.minRole - sb.minRole;
     if (sa.maxRole !== sb.maxRole) return sa.maxRole - sb.maxRole;
-    // Order pure Now and pure Recent siblings newest-first; keep Next/Paused in outline order.
+    // Order pure Now and pure Recent siblings newest-first; keep Next/Waiting/Paused in outline order.
     if (
       (sa.minRole === ORIENT_ROLE_RANK.now && sa.maxRole === ORIENT_ROLE_RANK.now)
       || (sa.minRole === ORIENT_ROLE_RANK.recent && sa.maxRole === ORIENT_ROLE_RANK.recent)
@@ -502,7 +529,7 @@ export interface OrientProjection {
   streams: OrientStream[];
   /** Work outside any active stream's anchor subtree. */
   backlog: OrientBacklog;
-  /** True when backlog has at least one item in next, recent, or paused. */
+  /** True when backlog has at least one item in next, waiting, recent, or paused. */
   hasBacklog: boolean;
   /** Present when an explicit item-scope filter (`options.scopedKey`) is active. */
   scoped: OrientScopedStage | null;
@@ -610,24 +637,11 @@ function lowestCommonAncestorKey(
   return first[Math.max(0, commonDepth - 1)]!;
 }
 
-function hasVisibleChildren(
-  node: NogginNode,
-  hiddenBranchKeys: ReadonlySet<string>,
-): boolean {
-  for (const child of node.children) {
-    if (typeof child.linkTo === 'string') continue;
-    if (hiddenBranchKeys.has(child.key)) continue;
-    if (stateOf(child) === 'archived') continue;
-    return true;
-  }
-  return false;
-}
-
 /**
- * Resolve the tightest meaningful active anchor for one top-level branch
- * (Option A: at most one stream per top-level root), clamped to depth <= 1
- * (either the top-level root or its single active direct child) so streams
- * never strand inside deep generic sub-containers like `Blockers` or `Tasks`.
+ * The item that heads the stream for one top-level branch (at most one stream
+ * per branch). A root that's been started heads everything in it. Until then
+ * it's only a group, so the heading is the direct child that holds all the
+ * active work, or the root when the work is spread over several.
  */
 function resolveStreamAnchor(
   root: NogginNode,
@@ -636,38 +650,21 @@ function resolveStreamAnchor(
   ancestorKeysByKey: ReadonlyMap<string, readonly string[]>,
   hiddenBranchKeys: ReadonlySet<string>,
 ): NogginNode {
+  const rootState = stateOf(root);
+  if (rootState === 'in_progress') return root;
+  // A done root can still have work in progress, such as a follow-up added later.
+  if (rootState === 'done' && findActiveLeaves(root, NO_CARDS, hiddenBranchKeys).length > 0) return root;
+
   const lcaKey = lowestCommonAncestorKey(activeLeafKeys, ancestorKeysByKey);
-  if (lcaKey === root.key) return root;
-
-  // Clamp any deeper LCA up to the direct child of `root` (depth 1).
-  const ancestors = ancestorKeysByKey.get(lcaKey) ?? [];
-  const depth1Key = ancestors.length >= 2 ? ancestors[1]! : lcaKey;
-  const depth1Node = canonicalByKey.get(depth1Key) ?? root;
-  if (depth1Key === root.key) return root;
-
-  // If the depth-1 node already has visible children (e.g. "Phase 2" or
-  // "Pre-flight pressure test"), it's a strong self-describing stream anchor.
-  if (hasVisibleChildren(depth1Node, hiddenBranchKeys)) return depth1Node;
-
-  // Single childless depth-1 leaf: step up to the root only when the root is
-  // itself in progress and isn't an umbrella holding dormant committed subtrees
-  // (draft-only containers like "Future plans" stay part of the root stream).
-  if (stateOf(root) !== 'in_progress') return depth1Node;
-  const hasDormantContainerSibling = root.children.some((sibling) => {
-    if (typeof sibling.linkTo === 'string' || sibling.key === depth1Key) return false;
-    if (hiddenBranchKeys.has(sibling.key)) return false;
-    const st = stateOf(sibling);
-    if (st === 'archived' || st === 'done' || st === 'draft') return false;
-    return hasVisibleChildren(sibling, hiddenBranchKeys);
-  });
-  return hasDormantContainerSibling ? depth1Node : root;
+  const childKey = [...(ancestorKeysByKey.get(lcaKey) ?? []), lcaKey][1];
+  return (childKey ? canonicalByKey.get(childKey) : undefined) ?? root;
 }
 
 /**
  * Whether an item is active in its own right. An item with a card is, whatever
  * its state: someone is working on it or needs an answer about it. Otherwise
  * it has to be in progress, with something left to do that isn't paused.
- * `cardsOnly` is for items inside paused or finished work, where only a card counts.
+ * `cardsOnly` is for items inside paused work, where only a card counts.
  */
 function isActiveItem(
   node: NogginNode,
@@ -698,12 +695,6 @@ function isActiveItem(
   return open === 0 || openPaused < open;
 }
 
-/** Whether only items with a card can be active inside this top-level item. */
-function isSetAside(root: NogginNode): boolean {
-  const state = stateOf(root);
-  return state === 'paused' || state === 'done';
-}
-
 /**
  * The deepest active items inside `root`. Paused boundaries and
  * `hiddenBranchKeys` apply; search and collaborator filters don't.
@@ -728,14 +719,15 @@ function findActiveLeaves(
     }
     return anyActive;
   };
-  walk([root], isSetAside(root));
+  walk([root], false);
   return keys;
 }
 
 /**
  * What a stream is labeled, from its heading item: Active when anything in it
- * is; otherwise Next when something hasn't been started, Paused when everything
- * left is paused, or Done when nothing is left. Filters don't change it.
+ * is; otherwise Next when something could be started, Waiting when something is
+ * waiting, Paused when everything left is paused, or Done when nothing is left.
+ * Filters don't change it.
  */
 function streamRole(
   anchor: NogginNode,
@@ -743,13 +735,17 @@ function streamRole(
   hiddenBranchKeys: ReadonlySet<string>,
 ): OrientRole {
   if (!finished) return 'now';
-  const whatsLeft = (node: NogginNode): 'next' | 'paused' | null => {
+  const whatsLeft = (node: NogginNode): 'next' | 'waiting' | 'paused' | null => {
     if (typeof node.linkTo === 'string' || hiddenBranchKeys.has(node.key)) return null;
     const st = stateOf(node);
     if (st === 'archived' || st === 'done') return null;
     if (st === 'paused') return 'paused';
     const inside = node.children.map(whatsLeft);
-    return inside.includes('paused') && !inside.includes('next') ? 'paused' : 'next';
+    const ownRole = st === 'waiting' ? 'waiting' : 'next';
+    // Nothing inside a waiting item can be started yet.
+    if (inside.includes('next')) return ownRole;
+    if (inside.includes('waiting')) return 'waiting';
+    return inside.includes('paused') ? 'paused' : ownRole;
   };
   return whatsLeft(anchor) ?? 'recent';
 }
@@ -789,7 +785,7 @@ const EMPTY_HIDDEN_BRANCH_KEYS: ReadonlySet<string> = new Set();
 
 /**
  * Return the canonical item keys that anchor active work streams in `nodes`.
- * Uses the exact same depth <= 1 anchor resolution as {@link projectOrientation},
+ * Uses the exact same anchor resolution as {@link projectOrientation},
  * which also lists streams that just finished.
  */
 export function activeStreamAnchorKeys(
@@ -982,21 +978,36 @@ export function projectOrientation(
   const collectNext = ({
     inSet,
     excludeKeys,
+    workKeys = [],
     stripDepth,
     ancestorSearchHit,
     respectPausedOff = false,
   }: {
     inSet: (key: string) => boolean;
     excludeKeys: ReadonlySet<string>;
+    /** Where the work is. Items closest to it in the tree come first. */
+    workKeys?: Iterable<string>;
     stripDepth: number;
     ancestorSearchHit: boolean;
     respectPausedOff?: boolean;
   }): OrientNextItem[] => {
     interface Candidate {
       item: OrientNextItem;
+      closeness: number;
       rank: 0 | 1 | 2; // 0 = bottleneck ready, 1 = plain ready, 2 = draft
       order: number;
     }
+
+    const lineageOf = (key: string) => [...(ancestorKeysByKey.get(key) ?? []), key];
+    const workLineages = Array.from(workKeys, lineageOf);
+    /** How many levels of the tree an item shares with the nearest work. */
+    const closenessOf = (key: string): number => {
+      const lineage = lineageOf(key);
+      return Math.max(0, ...workLineages.map((work) => {
+        const split = lineage.findIndex((k, depth) => k !== work[depth]);
+        return split < 0 ? lineage.length : split;
+      }));
+    };
 
     const hasEligibleNextDescendant = (node: NogginNode): boolean => {
       for (const child of node.children) {
@@ -1011,10 +1022,7 @@ export function projectOrientation(
       return false;
     };
 
-    const bottlenecks: Candidate[] = [];
-    const plainReady: Candidate[] = [];
-    const drafts: Candidate[] = [];
-    let order = 0;
+    const chosen: Candidate[] = [];
 
     for (const [key, node] of canonicalByKey.entries()) {
       if (!inSet(key) || excludeKeys.has(key) || hiddenBranchKeys.has(key)) continue;
@@ -1064,19 +1072,16 @@ export function projectOrientation(
         lastActivityAt: act.at,
         stale: false,
       };
-      const idx = order++;
-
-      if (st === 'ready' && unblocks > 0) {
-        bottlenecks.push({ rank: 0, item, order: idx });
-      } else if (st === 'ready') {
-        plainReady.push({ rank: 1, item, order: idx });
-      } else {
-        drafts.push({ rank: 2, item, order: idx });
-      }
+      chosen.push({
+        item,
+        closeness: closenessOf(key),
+        rank: st === 'draft' ? 2 : unblocks > 0 ? 0 : 1,
+        order: chosen.length,
+      });
     }
 
-    const chosen: Candidate[] = [...bottlenecks, ...plainReady, ...drafts];
     chosen.sort((a, b) => {
+      if (a.closeness !== b.closeness) return b.closeness - a.closeness;
       if (a.rank !== b.rank) return a.rank - b.rank;
       if (a.rank === 0 && b.item.unblocks !== a.item.unblocks) {
         return b.item.unblocks - a.item.unblocks;
@@ -1084,6 +1089,59 @@ export function projectOrientation(
       return a.order - b.order;
     });
     return chosen.map((c) => c.item);
+  };
+
+  const collectWaiting = ({
+    inSet,
+    excludeKeys,
+    scopeKey,
+    stripDepth,
+    ancestorSearchHit,
+    respectPausedOff = false,
+  }: {
+    inSet: (key: string) => boolean;
+    excludeKeys: ReadonlySet<string>;
+    scopeKey: string | null;
+    stripDepth: number;
+    ancestorSearchHit: boolean;
+    respectPausedOff?: boolean;
+  }): OrientWaitingItem[] => {
+    if (hiddenItems.has('waiting')) return [];
+
+    const canList = (key: string): boolean => {
+      const node = canonicalByKey.get(key);
+      if (!node || stateOf(node) !== 'waiting') return false;
+      if (!inSet(key) || excludeKeys.has(key) || hiddenBranchKeys.has(key)) return false;
+      if (!respectPausedOff && insidePausedBranch.has(key)) return false;
+      return matchesCollab(key) && (ancestorSearchHit || matchesSearch(node));
+    };
+
+    const out: OrientWaitingItem[] = [];
+    for (const [key, node] of canonicalByKey.entries()) {
+      if (!canList(key)) continue;
+      // The scope's own item is already the heading, so what's inside it says more.
+      if (key === scopeKey && [...(subtreeKeysByKey.get(key) ?? [])].some((k) => k !== key && canList(k))) continue;
+      if ((ancestorKeysByKey.get(key) ?? []).slice(stripDepth).some(canList)) continue;
+
+      out.push({
+        key,
+        id: node.id,
+        rootKey: rootKeyByKey.get(key) ?? key,
+        path: node.path,
+        title: node.title || '(untitled)',
+        state: 'waiting',
+        ancestry: (ancestryByKey.get(key) ?? []).slice(stripDepth),
+        waitingOn: prerequisitesOf(noggin, key)
+          .filter((p) => p.status !== 'done')
+          .map((p) => ({
+            key: p.key,
+            path: canonicalByKey.get(p.key)?.path ?? '',
+            title: p.title || '(untitled)',
+          })),
+        lastActivityAt: itemLastActivity(noggin, itemFor(noggin, key)).at,
+      });
+    }
+    return out;
   };
 
   const collectPaused = ({
@@ -1210,6 +1268,9 @@ export function projectOrientation(
     return out;
   };
 
+  const ancestorKeysOf = (keys: Iterable<string>): Set<string> =>
+    new Set(Array.from(keys).flatMap((key) => ancestorKeysByKey.get(key) ?? []));
+
   // ── Explicit item-scope filter (zoom into a single item's subtree) ────
   const scopedNode = options.scopedKey
     ? canonicalByKey.get(options.scopedKey) ?? null
@@ -1226,12 +1287,22 @@ export function projectOrientation(
       respectPausedBoundary: !scopedUnderPaused,
     });
     const focalKeys = new Set(now.map((n) => n.key));
+    const activeKeys = new Set([...focalKeys, ...ancestorKeysOf(focalKeys)]);
     const next = collectNext({
       inSet: inScope,
-      excludeKeys: focalKeys,
+      excludeKeys: activeKeys,
+      workKeys: focalKeys,
       stripDepth,
       ancestorSearchHit: scopeSearchHit,
       respectPausedOff: scopedUnderPaused || scopedUnderWaiting,
+    });
+    const waiting = collectWaiting({
+      inSet: inScope,
+      excludeKeys: activeKeys,
+      scopeKey: scopedNode.key,
+      stripDepth,
+      ancestorSearchHit: scopeSearchHit,
+      respectPausedOff: scopedUnderPaused,
     });
     const paused = collectPaused({
       inSet: inScope,
@@ -1249,13 +1320,14 @@ export function projectOrientation(
     });
     return {
       streams: [],
-      backlog: { nextCount: 0, pausedCount: 0, next: [], recent: [], paused: [] },
+      backlog: { nextCount: 0, waitingCount: 0, pausedCount: 0, next: [], waiting: [], recent: [], paused: [] },
       hasBacklog: false,
       scoped: {
         key: scopedNode.key,
         title: scopedNode.title || '(untitled)',
         now,
         next,
+        waiting,
         recent,
         paused,
       },
@@ -1332,29 +1404,25 @@ export function projectOrientation(
     // Active work alone picks an active stream's heading. A finished stream
     // keeps the heading it had, from whatever was finished last.
     const finishedAt = Math.max(0, ...finishes.map((f) => f.at));
+    const workKeys = finished ? finishes.filter((f) => f.at === finishedAt).map((f) => f.key) : leaves;
     const anchor = finished && rootState === 'done'
       ? root
       : resolveStreamAnchor(
         root,
-        finished ? finishes.filter((f) => f.at === finishedAt).map((f) => f.key) : leaves,
+        workKeys,
         canonicalByKey,
         ancestorKeysByKey,
         hiddenBranchKeys,
       );
     const anchorSubKeys = subtreeKeysByKey.get(anchor.key) ?? new Set([anchor.key]);
-    const rootSubKeys = subtreeKeysByKey.get(root.key) ?? anchorSubKeys;
-    // When the top-level root itself is in progress, the whole branch belongs
-    // to this stream (preventing sibling completions or future-plans drafts
-    // from leaking into Other & backlog). Umbrella roots that are merely
-    // pending claim only the anchor subtree, whatever else in them was just
-    // finished, and themselves when they have a card.
-    const claimKeys = rootState === 'in_progress'
-      ? rootSubKeys
-      : new Set([
-        ...anchorSubKeys,
-        ...finishes.map((f) => f.key),
-        ...(cardTimes.has(root.key) ? [root.key] : []),
-      ]);
+    // A stream owns everything under its heading, whatever else in the branch
+    // was just finished, and the root when it has a card. Anything else in the
+    // branch goes to Other & backlog.
+    const claimKeys = new Set([
+      ...anchorSubKeys,
+      ...finishes.map((f) => f.key),
+      ...(cardTimes.has(root.key) ? [root.key] : []),
+    ]);
     for (const k of claimKeys) claimedByStream.add(k);
 
     const stripDepth = (ancestorKeysByKey.get(anchor.key)?.length ?? 0) + 1;
@@ -1362,44 +1430,46 @@ export function projectOrientation(
     const inAnchor = (k: string) => anchorSubKeys.has(k);
     const inClaim = (k: string) => claimKeys.has(k);
 
-    const now = collectFocalNow([anchor], true, anchorSearchHit, { cardsOnly: isSetAside(root) });
+    const now = collectFocalNow([anchor], true, anchorSearchHit, { cardsOnly: rootState === 'paused' });
     const focalKeys = new Set(now.map((n) => n.key));
-    const nowAncestorKeys = new Set<string>();
-    for (const n of now) {
-      for (const anc of ancestorKeysByKey.get(n.key) ?? []) nowAncestorKeys.add(anc);
-    }
+    const activeKeys = new Set([...focalKeys, ...ancestorKeysOf(focalKeys)]);
     const next = collectNext({
       inSet: inAnchor,
-      excludeKeys: focalKeys,
+      excludeKeys: activeKeys,
+      workKeys,
+      stripDepth,
+      ancestorSearchHit: anchorSearchHit,
+    });
+    const waiting = collectWaiting({
+      inSet: inAnchor,
+      excludeKeys: activeKeys,
+      scopeKey: anchor.key,
       stripDepth,
       ancestorSearchHit: anchorSearchHit,
     });
     const paused = collectPaused({
       inSet: inAnchor,
-      excludeKeys: new Set([...focalKeys, ...nowAncestorKeys]),
+      excludeKeys: activeKeys,
       scopeKey: anchor.key,
       stripDepth,
       ancestorSearchHit: anchorSearchHit,
     });
     const shownKeys = new Set([
-      ...focalKeys,
-      ...nowAncestorKeys,
+      ...activeKeys,
       ...next.map((n) => n.key),
       ...paused.map((p) => p.key),
     ]);
     const collectStreamRecent = (inSet: (key: string) => boolean) => collectRecent({
       inSet,
       excludeKeys: shownKeys,
-      stripDepth: rootState === 'in_progress' ? 0 : stripDepth,
+      stripDepth,
       ancestorSearchHit: anchorSearchHit,
     });
     // The anchor is already the heading, so it's listed only when nothing else is.
     let recent = collectStreamRecent((k) => k !== anchor.key && inClaim(k));
     if (recent.length === 0) recent = collectStreamRecent((k) => k === anchor.key);
 
-    if (now.length === 0 && next.length === 0 && recent.length === 0 && paused.length === 0) {
-      continue;
-    }
+    if ([now, next, waiting, recent, paused].every((items) => items.length === 0)) continue;
 
     const { latestAt, actors } = collectStreamActors(anchorSubKeys, allEvents);
     const effectiveLastAt = finished ? finishedAt : Math.max(
@@ -1425,6 +1495,7 @@ export function projectOrientation(
       actors,
       now,
       next,
+      waiting,
       recent,
       paused,
       itemKeys: claimKeys,
@@ -1445,6 +1516,13 @@ export function projectOrientation(
     stripDepth: 0,
     ancestorSearchHit: false,
   });
+  const backlogWaiting = collectWaiting({
+    inSet: inBacklog,
+    excludeKeys: emptySet,
+    scopeKey: null,
+    stripDepth: 0,
+    ancestorSearchHit: false,
+  });
   const backlogPaused = collectPaused({
     inSet: inBacklog,
     excludeKeys: emptySet,
@@ -1454,7 +1532,7 @@ export function projectOrientation(
   });
   const backlogShown = new Set([
     ...backlogNext.map((n) => n.key),
-    ...backlogNext.flatMap((n) => [...(ancestorKeysByKey.get(n.key) ?? [])]),
+    ...ancestorKeysOf([...backlogNext, ...backlogWaiting].map((n) => n.key)),
     ...backlogPaused.map((p) => p.key),
   ]);
   const backlogRecent = collectRecent({
@@ -1466,12 +1544,14 @@ export function projectOrientation(
 
   const backlog: OrientBacklog = {
     nextCount: backlogNext.length,
+    waitingCount: backlogWaiting.length,
     pausedCount: backlogPaused.length,
     next: backlogNext,
+    waiting: backlogWaiting,
     recent: backlogRecent,
     paused: backlogPaused,
   };
-  const hasBacklog = backlogNext.length > 0 || backlogPaused.length > 0 || backlogRecent.length > 0;
+  const hasBacklog = [backlogNext, backlogWaiting, backlogPaused, backlogRecent].some((items) => items.length > 0);
 
   return {
     streams,
@@ -1486,7 +1566,7 @@ export function projectOrientation(
 export interface OrientShownStage {
   readonly stageId: string;
   readonly rows: readonly OrientGutterRow[];
-  /** Items folded into a collapsed Active, Next, Done, or Paused row. */
+  /** Items folded into a collapsed Active, Next, Waiting, Done, or Paused row. */
   readonly collapsedRoleByKey: ReadonlyMap<string, OrientRole>;
 }
 

@@ -250,8 +250,8 @@ export type TreeContextMenuEntry =
       readonly skill: NogginSkillOption;
       /** Target item when invoked at item scope; omitted for whole-noggin skills. */
       readonly target?: NogginSkillItemTarget;
-      /** Invoke the skill in the selected (or remembered) mode. */
-      readonly onRun: (mode: NogginSkillRunMode) => void;
+      /** Invoke the skill in the selected (or remembered) mode. `from` is what the user picked, so what comes of it can start there. */
+      readonly onRun: (mode: NogginSkillRunMode, from?: Element) => void;
     }
   | {
       readonly kind: 'header';

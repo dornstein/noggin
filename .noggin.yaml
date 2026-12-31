@@ -4,6 +4,11 @@ instructions: >-
   Don't add an item for something an agent proposed until the user has agreed to it. Keep the
   proposal in chat, or as a note on the nearest item. Give each item one outcome, with a title in
   plain words: no invented jargon, and no bundling of several ideas.
+
+
+  Test whether something is possible while planning it, not while building it. A plan is ready only
+  when everything it depends on has been tried for real. Don't leave a "try this first" step for the
+  build.
 skills:
   - name: next
     description: Help the user figure out what to focus on next
@@ -565,6 +570,7 @@ collaborators:
     name: Card animation mockup
     color: 0
     icon: sparkle
+    archived: true
   - id: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
     name: Commit workspace changes
     color: 1
@@ -599,6 +605,113 @@ collaborators:
     name: Animation types explained
     color: 1
     icon: wand
+    archived: true
+  - id: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+    name: Sync main, pick next work
+    color: 0
+    icon: compass
+    archived: true
+  - id: agent:copilot/87cbceb0-3b4e-4d57-9ea2-455b4d9ca60b
+    name: Progress card placement
+    color: 1
+    icon: layers
+    archived: true
+  - id: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+    name: '[status] Define the types of animation in an engineering doc'
+    color: 2
+    icon: notebook
+    archived: true
+  - id: agent:copilot/4d3b3f38-a266-4193-9712-21f24d0a6ed1
+    name: Make every animation start and end where the user expects
+    color: 3
+    icon: wand
+    archived: true
+  - id: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+    name: This chat pill identity
+    color: 4
+    icon: chat
+    archived: true
+  - id: agent:copilot/d0a2d90d-6d5b-4415-b180-ac3a73aba2fe
+    name: '[status]'
+    color: 2
+    icon: pulse
+    archived: true
+  - id: agent:copilot/6390a52c-b999-435b-a3fd-baa3ea9ade63
+    name: '[next]'
+    color: 2
+    icon: rocket
+    archived: true
+  - id: agent:copilot/b12c77fb-b544-4948-b5b3-961696060073
+    name: '[status] Define the types of animation in an engineering doc'
+    color: 2
+    icon: notebook
+    archived: true
+  - id: agent:copilot/c75fe0e6-e845-4bb9-a9af-6f6b487503df
+    name: '[plan] Rename test'
+    color: 3
+    icon: bolt
+    archived: true
+  - id: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+    name: rename chats
+    color: 3
+    icon: map
+    archived: true
+  - id: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+    name: Chat filter hierarchy
+    color: 5
+    icon: bug
+    archived: true
+  - id: agent:copilot/7533157d-6a8d-47d8-aab5-6fa03d690bd9
+    name: Chat filter hierarchy
+    color: 0
+    icon: layers
+    archived: true
+  - id: agent:copilot/6d39d01b-d34f-4669-9c6b-e27447a185c4
+    name: Show noggin
+    color: 1
+    archived: true
+  - id: agent:copilot/dba702c3-2888-40cc-9c7c-27c5d9e6b4bb
+    name: >-
+      [go] for the palettes aroudn the outside of the noggin UI hovering over them causes them to
+      open/fly out -- we need a dwell delay
+    color: 0
+    icon: palette
+    archived: true
+  - id: agent:copilot/15e46aca-503a-4089-ba73-6d3e8cdcc50b
+    name: '[status] Play the Simple animations through the same framework as the others'
+    color: 0
+    icon: layers
+    archived: true
+  - id: agent:copilot/a7ea59ef-7d8a-4acb-bcf6-47386edfb94f
+    name: '[explain] Play the rename animation through the framework'
+    color: 1
+    icon: palette
+    archived: true
+  - id: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+    name: '[explain] Play the rename animation through the framework'
+    color: 0
+    icon: layers
+    archived: true
+  - id: agent:copilot/9247c9a3-c0e1-44e1-b6e0-ae19dd463b34
+    name: '[status] Play the Simple animations through the same framework as the others'
+    color: 1
+    archived: true
+  - id: agent:copilot/194bfeda-2961-4806-a713-c0e61baeaca2
+    name: >-
+      [go] for the palettes aroudn the outside of the noggin UI hovering over them causes them to
+      open/fly out -- we need a dwell delay
+    color: 2
+    icon: gear
+    archived: true
+  - id: agent:copilot/4292d74a-cc1b-4790-aed8-b71313a73177
+    name: Icon-only card tabs
+    color: 3
+    icon: browser
+    archived: true
+  - id: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
+    name: Open noggin
+    color: 0
+    icon: bulb
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -16774,11 +16887,11 @@ items:
 
       Finding the workspace's own noggin by looking for `.noggin.yaml` is a deliberate rule of the
       apps, so it isn't on this list.
-    status: pending
+    status: done
     createdAt: '2026-12-27T14:54:07.301Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/32d0b87a-9b18-49ea-9d08-0309ccd09bc1
-    lastChangedAt: '2026-12-28T19:45:49.918Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:22:37.660Z'
     history:
       - timestamp: '2026-12-27T14:54:07.301Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16837,6 +16950,16 @@ items:
           The panel's list of noggins and `noggin_list` now open noggins through the file provider
           instead of reading the files themselves (done under 86.2, not committed yet). That was the
           last part still open from the original list; 68.1 is separate.
+      - timestamp: '2026-12-31T15:04:48.476Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-31T16:22:37.660Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261226-161529-e17108
     parentKey: null
     title: Opening noggin no longer wakes every other chat in the session
@@ -16953,11 +17076,11 @@ items:
       (`engine/providers/file.mjs`), and posting a card doesn't check it
       (`settings/src/notifications.ts`). The reliable-saving design fixes both. It could also be
       fixed sooner on its own.
-    status: pending
+    status: done
     createdAt: '2026-12-27T15:02:13.516Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-27T18:52:08.021Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:22:37.660Z'
     history:
       - timestamp: '2026-12-27T15:02:13.516Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
@@ -16968,6 +17091,16 @@ items:
         text: >-
           Fixed in PR #18, which isn't merged yet: cards are always saved with a URI now. Close this
           when it's merged.
+      - timestamp: '2026-12-31T15:04:48.476Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-31T16:22:37.660Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261227-150723-9062fd
     parentKey: null
     title: what time is it in Europe
@@ -19748,11 +19881,11 @@ items:
       After video mockups he chose Neuron as the favorite, with Living cell and Droplet as
       alternatives, and dropped Thought and Impulse. On 2026-12-29 he said "build it all". You pick
       one animation for everything in settings, or turn animations off.
-    status: done
+    status: in_progress
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T16:05:35.671Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19779,6 +19912,16 @@ items:
           same for a single drawing error or one failed start. A slow computer now draws them more
           slowly. Simple still stands in where the computer has no WebGL 2, and only for as long as
           that's true.
+      - timestamp: '2026-12-31T15:49:17.075Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-220524-7c62e6
     parentKey: i-20261229-220524-4a1404
     title: 'Choose the animation in settings: Off, Simple, Neuron, Living cell, or Droplet'
@@ -19788,8 +19931,8 @@ items:
     status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T23:14:21.179Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19809,6 +19952,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-220524-2e9d09
     parentKey: i-20261229-220524-4a1404
     title: Draw Neuron, Living cell, and Droplet over the real list
@@ -19819,8 +19967,8 @@ items:
     status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T23:14:21.650Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19834,6 +19982,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-220524-a1588d
     parentKey: i-20261229-220524-4a1404
     title: Animate the moments that have no animation yet
@@ -19844,8 +19997,8 @@ items:
     status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T03:31:12.428Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19933,6 +20086,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261230-141359-12c8ee
     parentKey: null
     title: Play short demos of noggin inside the panel
@@ -19957,11 +20115,11 @@ items:
 
 
       Get two or three simple demos right before building the rest.
-    status: in_progress
+    status: done
     createdAt: '2026-12-30T14:13:59.615Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T21:28:42.209Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:13:59.615Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19990,6 +20148,16 @@ items:
           the picker's order. They're off at either end of the list and while a demo plays, like the
           picker. The bar now wraps onto a second line on a narrow panel. Installed in the live
           panel, not committed.
+      - timestamp: '2026-12-31T18:31:21.937Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-224752-f780ac
     parentKey: null
     title: Release v0.26.0
@@ -20095,11 +20263,11 @@ items:
       for a table of every case with its start and end, to audit together, and then for each one to
       be corrected to what a person would find most natural. Covers every view and everything that
       animates.
-    status: in_progress
+    status: done
     createdAt: '2026-12-30T13:45:36.182Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-31T00:47:59.684Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-30T13:45:36.182Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20243,8 +20411,56 @@ items:
         text: >-
           Shipped in [v0.27.0](https://github.com/dornstein/noggin/releases/tag/v0.27.0) through
           [#23](https://github.com/dornstein/noggin/pull/23), with everything else that was pending.
+      - timestamp: '2026-12-31T15:57:40.135Z'
+        by: agent:copilot/4d3b3f38-a266-4193-9712-21f24d0a6ed1
+        kind: note
+        text: >-
+          Case 5 decided and done (not committed). David: a skill run on the whole noggin should
+          start from the menu item you picked. The card now comes out of exactly where that item
+          was, even though the menu has closed by then: the click saves its place (`noteSkillLaunch`
+          in `ui/src/internal/effects/launches.ts`) and `outOfMenu` in `moments.ts` uses it once,
+          within 5 seconds. Otherwise, such as in another window, it starts where it did before.
+
+
+          Checked by recording the "Run a skill on the whole noggin" demo at half speed in Neuron,
+          Living cell, and Droplet, and in Neuron at 420px wide, where the menu opens over the
+          items. One new test in `moments.test.tsx`. Not watched: a real skill launch, picking from
+          the skill's "›" submenu, and several noggins open at once, where part of the menu can be
+          outside the area animations are drawn in. Simple doesn't travel, so it's unchanged.
+
+
+          The outline left where the menu item was is empty; keeping the skill's name in it is
+          possible if it reads as odd.
+      - timestamp: '2026-12-31T16:16:36.742Z'
+        by: agent:copilot/4d3b3f38-a266-4193-9712-21f24d0a6ed1
+        kind: note
+        text: >-
+          David: good on all of 104.4 for now, so closing it. State icons in the details pane, the
+          Related panel, and dialogs still don't animate; left that way for now. The empty outline
+          where the menu item was stays as it is. The case 5 change isn't committed yet: it's in the
+          working tree on `main`, alongside other uncommitted animation changes.
+      - timestamp: '2026-12-31T16:16:39.600Z'
+        by: agent:copilot/4d3b3f38-a266-4193-9712-21f24d0a6ed1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:24:18.432Z'
+        by: user
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-31T16:24:29.851Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-144657-eec93d
+    archived: true
   - key: i-20261230-174425-22d4e7
     parentKey: i-20261229-220524-4a1404
     title: Define the types of animation in an engineering doc
@@ -20266,15 +20482,74 @@ items:
 
 
       The names need David's agreement before they go in `docs/words.md`.
-    status: pending
+    status: done
     createdAt: '2026-12-30T17:44:25.122Z'
     createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-30T17:44:25.122Z'
         by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
         kind: created
+      - timestamp: '2026-12-31T15:53:04.298Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T15:57:35.102Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: attachments
+        added:
+          - docs/site/pages/contributors/animation-types.md
+      - timestamp: '2026-12-31T15:57:44.559Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: note
+        text: >-
+          Drafted the doc in `docs/site/pages/contributors/animation-types.md`, next to the testing
+          strategy. It's marked as a draft, isn't linked from the Contributors page yet, and isn't
+          committed. No code or `docs/words.md` changes.
+
+
+          Names proposed for David to agree: **leave, arrive, travel, replace, slide, react**.
+          "Travel" was "move" when he was first shown the list. It's changed because moving an item
+          already means something else, and that plays a slide.
+
+
+          The table of what plays for each demo comes from reading the code, not from watching the
+          demos.
+
+
+          Once he agrees: add the names to `docs/words.md`, take off the draft mark, link the page,
+          and use the same names in the code (`gather` becomes leave, `drop` becomes arrive, `turn`
+          becomes replace, `pop` and `bump` become kinds of react).
+      - timestamp: '2026-12-31T16:12:37.358Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: attachments
+      - timestamp: '2026-12-31T16:12:37.864Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: note
+        text: >-
+          David agreed all six names: leave, arrive, travel, replace, slide, react. The page is in
+          force and linked from the docs site's Contributors section, the names are in
+          `docs/words.md`, and the code uses them. Only names changed in the code, not what plays.
+          Travel has no code of its own: it's one `Journey` with both a `leave` and an `arrive`.
+
+
+          With an effect chosen, react still can't play by itself or suit a whole row. The page
+          lists that under "What doesn't follow this yet"; the rename animation will need both.
+      - timestamp: '2026-12-31T16:13:01.813Z'
+        by: agent:copilot/adbe6cf8-1642-4272-a881-d68e15207941
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
+    attachments:
+      - target: docs/site/pages/contributors/animation-types.md
+        label: Animation types
+    archived: true
   - key: i-20261230-174425-9ab4e5
     parentKey: i-20261229-220524-4a1404
     title: Play the Simple animations through the same framework as the others
@@ -20291,17 +20566,42 @@ items:
 
       Simple is also what plays on a computer without WebGL 2, so it can't depend on the drawing
       code the other styles use. The framework currently assumes every style does.
-    status: pending
+    status: done
     createdAt: '2026-12-30T17:44:25.122Z'
     createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-30T17:44:25.122Z'
         by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
         kind: created
+      - timestamp: '2026-12-31T18:33:56.034Z'
+        by: agent:copilot/9247c9a3-c0e1-44e1-b6e0-ae19dd463b34
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T18:37:16.829Z'
+        by: agent:copilot/9247c9a3-c0e1-44e1-b6e0-ae19dd463b34
+        kind: note
+        text: >-
+          The shared `Moments` pipeline already creates journeys for leave, arrive, travel, replace,
+          slide, and react; Simple bypasses it because `Motion.effect` is null and the pipeline also
+          disables itself without WebGL. The tree has a parallel legacy path for row enter/exit,
+          sibling slides, and state-icon spring. Plan: run Simple (and WebGL-unavailable fallback)
+          through a DOM-backed Stage, then remove that duplicate path. Keep the separate rename
+          animation for 104.7.
+      - timestamp: '2026-12-31T18:51:51.459Z'
+        by: agent:copilot/9247c9a3-c0e1-44e1-b6e0-ae19dd463b34
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-134536-4e6335
+    archived: true
   - key: i-20261230-174425-7e1e42
     parentKey: i-20261229-220524-4a1404
     title: Play the rename animation through the framework
@@ -20314,17 +20614,71 @@ items:
 
       In the framework's terms it's a replace plus a react. When it's done, each style draws it in
       its own way, there's a demo for it, and the older code is gone.
-    status: pending
+    status: done
     createdAt: '2026-12-30T17:44:25.122Z'
     createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
-    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:27:51.569Z'
     history:
       - timestamp: '2026-12-30T17:44:25.122Z'
         by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
         kind: created
+      - timestamp: '2026-12-31T18:34:19.267Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T18:36:38.736Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: prerequisites
+        added:
+          - i-20261230-174425-9ab4e5
+      - timestamp: '2026-12-31T18:36:56.883Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: status
+        from: in_progress
+        to: pending
+      - timestamp: '2026-12-31T18:36:57.358Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: note
+        text: |-
+          Where I am
+            - Worktree already has broad uncommitted changes, including the active 104.6 framework migration. I made no source-file edits.
+            - Added 104.6 as a prerequisite because the current `useMoments` path skips Simple, while the legacy rename animation still runs in `ui/src/NogginTree.tsx`.
+
+          What I believe
+            - Removing the legacy rename code before Simple can run through the framework would leave the styles inconsistent and fail this item's goal for every style.
+
+          Ruled out
+            - Migrating only Neuron, Living cell, and Droplet now while retaining or relocating a separate Simple rename implementation; that would be partial and keep behavior outside the framework.
+
+          Resume by
+            - After 104.6 is complete, route another person's title change through the framework as replace plus react, add its demo, remove the legacy title-roll path, update the animation guide, and test own-rename/Off behavior.
+      - timestamp: '2026-12-31T20:07:48.339Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: note
+        text: >-
+          David chose to wait for 104.6 rather than migrate only the three effect styles. By the
+          time the reply arrived, 104.6 was already marked done, so 104.7 is ready for the full
+          migration. No source changes were made in this turn.
+      - timestamp: '2026-12-31T20:08:08.139Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T20:12:18.174Z'
+        by: agent:copilot/1abae7e6-e1e3-43a3-9f52-636091fe1db2
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:27:51.569Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-134536-4e6335
+      - i-20261230-174425-9ab4e5
+    archived: true
   - key: i-20261230-144657-6150b7
     parentKey: i-20261230-141359-12c8ee
     title: Agree where the framework ends and a demo begins
@@ -20376,8 +20730,8 @@ items:
     status: done
     createdAt: '2026-12-30T14:46:57.049Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T14:46:57.049Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:46:57.049Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20403,6 +20757,11 @@ items:
           item isn't shown there. Flow and Pulse have no results. Noggin also holds its animations
           still for 0.8 seconds after the animation setting changes, so a demo has to wait that out
           before it plays.
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261230-144657-b0f048
     parentKey: i-20261230-141359-12c8ee
     title: Choose the words people see in the demo bar
@@ -20413,8 +20772,8 @@ items:
     status: done
     createdAt: '2026-12-30T14:46:57.049Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T14:56:04.432Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:46:57.049Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20429,6 +20788,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261230-144657-b161e2
     parentKey: i-20261230-141359-12c8ee
     title: Build the demo framework and its bar
@@ -20438,8 +20802,8 @@ items:
     status: done
     createdAt: '2026-12-30T14:46:57.049Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T15:26:48.175Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:46:57.049Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20454,9 +20818,14 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-144657-6150b7
       - i-20261230-144657-b0f048
+    archived: true
   - key: i-20261230-144657-0fb7e0
     parentKey: i-20261230-141359-12c8ee
     title: Build the first three demos and the helpers they need
@@ -20477,8 +20846,8 @@ items:
     status: done
     createdAt: '2026-12-30T14:46:57.049Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T15:26:48.708Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:46:57.049Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20493,8 +20862,13 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-144657-b161e2
+    archived: true
   - key: i-20261230-144657-eec93d
     parentKey: i-20261230-141359-12c8ee
     title: Build a demo for every animation case
@@ -20505,8 +20879,8 @@ items:
     status: done
     createdAt: '2026-12-30T14:46:57.049Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T16:51:11.851Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:26.931Z'
     history:
       - timestamp: '2026-12-30T14:46:57.049Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20521,8 +20895,13 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-31T18:31:26.931Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261230-144657-0fb7e0
+    archived: true
   - key: i-20261230-152647-e080f9
     parentKey: null
     title: Add above, below, and inside leave a blank item in Orient and Pulse
@@ -20541,6 +20920,856 @@ items:
       - timestamp: '2026-12-30T15:26:47.664Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
         kind: created
+  - key: i-20261231-153646-1e1d09
+    parentKey: null
+    title: Show in-progress work in Orient even when it's under a finished item
+    description: >-
+      David couldn't find 104.4 in Orient, although it was in progress. Its parent, 104, was marked
+      done before 104.4 was added under it. Orient only counts an item with a card as active inside
+      a paused or done top-level item, and "Other & backlog" has no place for in-progress items, so
+      104.4 wasn't shown anywhere.
+
+
+      The fix is in `ui/src/internal/orientView.ts`: in-progress work under a finished item counts
+      as active, like anywhere else. Paused work keeps the cards-only rule.
+    status: done
+    createdAt: '2026-12-31T15:36:46.759Z'
+    createdBy: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:22:40.458Z'
+    history:
+      - timestamp: '2026-12-31T15:36:46.759Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: created
+      - timestamp: '2026-12-31T15:36:46.759Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T15:40:02.947Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: moved
+        fromParentKey: null
+        toParentKey: null
+        fromPosition: 55
+        toPosition: 110
+      - timestamp: '2026-12-31T15:40:40.497Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: note
+        text: >-
+          Fixed in `ui/src/internal/orientView.ts`, with a test. A finished top-level item that
+          still has in-progress work in it is now an active stream, and heads everything under it.
+          Checked in the panel: 104 is Active, with 104.4 under Active and 104.5 under Next. Not
+          committed yet.
+
+
+          Found along the way, not fixed: when a top-level item is in progress and its active work
+          is all in one sub-item that has children, not-started items beside that sub-item don't
+          show anywhere in Orient.
+      - timestamp: '2026-12-31T15:40:41.024Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:22:40.458Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-154917-9643a0
+    parentKey: null
+    title: Show not-started items beside the active group in Orient
+    description: >-
+      When a top-level item is in progress and all its active work is inside one sub-item, Orient
+      heads the stream with that sub-item. Not-started items next to it then show nowhere: not under
+      Next, and not in "Other & backlog". Found while fixing in-progress work that was hidden under
+      a finished item. David agreed to work on it, starting with what the rule should be.
+    status: done
+    createdAt: '2026-12-31T15:49:17.646Z'
+    createdBy: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:22:44.221Z'
+    history:
+      - timestamp: '2026-12-31T15:49:17.646Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: created
+      - timestamp: '2026-12-31T15:49:17.646Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T15:49:59.367Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: note
+        text: >-
+          Cause: two rules disagree. The stream's heading zooms in to the one sub-item where the
+          work is (David asked for this on Dec 13, so the heading names what's actually moving), and
+          Next lists only what's under that heading. But when the top-level item is in progress, its
+          whole branch counts as belonging to the stream (added Dec 14), so the rest is kept out of
+          "Other & backlog" too.
+
+
+          Tried on a scratch copy with 10 resumed: today the stream is 10.2, and 10.3, 10.3.1,
+          10.6.1, 10.6.2, and 10.6.3 show nowhere. With the top-level item heading the stream, all
+          five show under Next.
+
+
+          Proposed, waiting for David: a top-level item that has been started heads its stream. One
+          that hasn't been started keeps zooming in, with the rest in "Other & backlog". Next lists
+          items closest to the active work first, because otherwise 10.3 and 10.3.1 come ahead of
+          the steps beside the active one.
+      - timestamp: '2026-12-31T16:01:19.901Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: note
+        text: >-
+          Built as agreed (not committed). On a copy of this noggin with 10 resumed, 10 now heads
+          the stream, and 10.3, 10.3.1, and 10.6.1 to 10.6.3 show under Next, after the steps beside
+          the active one.
+
+
+          Also fixed: a not-started item with an active step inside is no longer listed under Next
+          as well as being that step's parent. "Filter to this item" follows the same order.
+      - timestamp: '2026-12-31T16:01:20.501Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:22:44.221Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-160909-fd7fd7
+    parentKey: null
+    title: Show waiting items in Orient
+    description: >-
+      Orient has no group for items that are waiting on something else, so it leaves them out. For
+      example, 104.6 and 104.7 both wait on 104.4 and show nowhere. David agreed to these rules on
+      Dec 31:
+
+
+      1. Waiting gets its own group, right after Next, so Next still means "you could start this
+      now".
+
+      2. Each row says what it's waiting on. Finished prerequisites aren't mentioned.
+
+      3. Only the top waiting item shows, standing in for the waiting items under it, the way Paused
+      works.
+
+      4. Other & backlog gets the same group.
+
+      5. Waiting items never create a stream or make one active.
+
+
+      "Waiting" is also added to `docs/words.md`.
+    status: done
+    createdAt: '2026-12-31T16:09:09.862Z'
+    createdBy: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:22:47.390Z'
+    history:
+      - timestamp: '2026-12-31T16:09:09.862Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: created
+      - timestamp: '2026-12-31T16:09:09.862Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T16:19:57.134Z'
+        by: agent:copilot/22197a12-2ac0-424b-927c-0f6b8a935cdb
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:22:47.390Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-161418-3954c5
+    parentKey: null
+    title: Show which chat "This chat" is in the scope switch
+    description: >-
+      The Everything | This chat switch said only "This chat", so you couldn't tell which chat that
+      was. David asked for the pill to show the chosen chat's icon, title, and color, whether or not
+      it's this chat, with a small "This chat" label above the title when it is. In the menu, "This
+      chat" stays as it was, with the chat's icon, title, and color in small text below it.
+
+
+      The code is in ui/src/internal/CollaboratorScopeSwitch.tsx.
+    status: done
+    createdAt: '2026-12-31T16:14:18.715Z'
+    createdBy: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+    lastChangedBy: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+    lastChangedAt: '2026-12-31T16:40:49.310Z'
+    history:
+      - timestamp: '2026-12-31T16:14:18.715Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: created
+      - timestamp: '2026-12-31T16:14:18.715Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T16:18:05.394Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:20:20.704Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-31T16:22:45.451Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:34:43.947Z'
+        by: user
+        kind: archived
+        archived: true
+      - timestamp: '2026-12-31T16:36:05.999Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-31T16:40:49.310Z'
+        by: agent:copilot/9c79d658-4e27-4df0-8ccd-1dbf6f3f2dee
+        kind: status
+        from: in_progress
+        to: done
+    archived: true
+  - key: i-20261231-163251-805190
+    parentKey: null
+    title: Quick rename of chats
+    description: >-
+      everywhere we show a chat title in the noggin UI (I think that's mostly in collaborator pills)
+      I'd like to be able to double click to rename inline; before building confirm you can change
+      session titles in the hosting copilot
+    status: done
+    createdAt: '2026-12-31T16:32:51.645Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:30.306Z'
+    history:
+      - timestamp: '2026-12-31T16:32:51.645Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-31T16:38:28.620Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Confirmed: chat titles can be changed in VS Code.** I renamed the planning chat with VS
+          Code's `rename_chat` tool, giving the chat's link, and then put its name back. It took
+          effect straight away, with no prompt, while the chat was working. Renaming a session's
+          main chat also renames the session. A name set this way isn't replaced by an automatic
+          one.
+
+
+          **The limit:** VS Code offers `rename_chat` only when its setting
+          `chat.agentHost.experimental.titleGeneration` isn't `utility`. Insiders has it on by
+          default. Stable (checked 1.150) has it off by default. VS Code's own Rename commands open
+          their own box and can't be given a name, so there's no other way in. Where the tool is
+          missing, names just won't be editable.
+
+
+          **Not tried yet:** renaming from noggin's extension, and renaming a chat in another
+          session. VS Code's code allows both.
+
+
+          No architectural boundary needs to change.
+      - timestamp: '2026-12-31T16:59:52.772Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Feasibility tests are finished. This replaces "Not tried yet" and "No architectural
+          boundary needs to change" in the note above.**
+
+
+          Tried in VS Code Insiders from a temporary extension running noggin's own bridge code, on
+          a throwaway session with a nested chat (since deleted):
+
+          - Renaming from an extension, and renaming main and nested chats in another session,
+          works. It takes under half a second with no prompt, and noggin then saves the new name to
+          its file.
+
+          - **Chats VS Code has put to sleep refuse to be renamed.** VS Code keeps only about 10
+          recent sessions awake. Waking the chat first and then renaming works, and takes about 1–3
+          seconds more.
+
+
+          **Waiting on David:**
+
+          1. May noggin wake a sleeping chat to rename it? This touches boundary 8. Details are on
+          "Let noggin rename a chat in VS Code".
+
+          2. Which names in the scope switch and chat menus can be edited? Details are on
+          "Double-click a chat's name to rename it in place".
+      - timestamp: '2026-12-31T17:30:16.944Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T17:30:17.840Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **David decided:**
+
+          1. Noggin may wake a sleeping chat to rename it, for this case only. Boundary 8 gets that
+          exception.
+
+          2. Names can be edited only in pills, not in menus. That includes both pills in the scope
+          switch, and leaves out the inactive chats menu and the scope menu. It also leaves out
+          names on hover cards, notification cards, and notes, which the first plan had included.
+      - timestamp: '2026-12-31T17:59:56.190Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **David widened decision 2:** names can also be edited on notification cards and on a
+          chat's hover card. Menus stay out. That includes the hover card opened from the inactive
+          chats menu, so a chat listed only there can still be renamed.
+
+
+          Names on notes and in History can't be edited.
+      - timestamp: '2026-12-31T18:31:03.220Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T18:31:30.306Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-163828-21660c
+    parentKey: i-20261231-163251-805190
+    title: Let noggin rename a chat in VS Code
+    description: >-
+      The part behind the double-click: the panel asks noggin's extension to rename a chat, and the
+      extension asks VS Code. VS Code's title changes first, and the name saved in the noggin
+      follows from it, so the two can't disagree. It also tells the panel whether renaming is
+      possible here.
+    status: done
+    createdAt: '2026-12-31T16:38:28.987Z'
+    createdBy: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:30.306Z'
+    history:
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: created
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Approach**
+
+          - Add `renameChat` to the VS Code bridge beside `archiveChat`, and a `chat.rename` request
+          to the panel's list, answered the way `chat.archive` is.
+
+          - Find the chat's link when the rename happens, not earlier. Chats can move between
+          sessions: the planning chat did while this was being planned.
+
+          - Afterwards, read the chats from VS Code again, so the name comes from there. VS Code
+          tidies some names: for a session's main chat it drops quotes and punctuation from the
+          ends, and turns `fix-login` into `fix login`. The limit is 200 characters.
+
+          - Ask Copilot which tools the chat has (`rpc.tools.getCurrentMetadata`) and offer renaming
+          only when `rename_chat` is one of them. That call is marked experimental and answers null
+          until the tools have loaded.
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Done when** a rename sent through noggin's extension changes the title in VS Code's
+          Sessions list and in noggin, for this chat, a nested chat, and a chat in another session,
+          without waking that chat. Try this first: it's the one thing planning couldn't prove.
+      - timestamp: '2026-12-31T16:59:53.361Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Tested while planning, so there's nothing left to "try first".** Renaming awake chats
+          works. Chats asleep in VS Code are the gap.
+
+
+          **What happens when the chat is asleep**
+
+          - Nested chat: refused with `chat must target a known chat`. Nothing changes.
+
+          - Main chat: fails with `Cannot persist list-visible state for unknown session`, but
+          half-saves. The chat takes the new name and its session keeps the old one. Renaming it
+          again while awake fixes both.
+
+          - Waking it first with `get_session_context` (took 1.2 s and 2.5 s) and then renaming
+          works for both.
+
+          - Waking starts every extension for every chat in that session: 14 processes for a session
+          with two chats, all gone within 45 s. It adds no message and doesn't move the chat in VS
+          Code's list.
+
+          - No gentler way to wake a chat was found.
+
+
+          **Proposed, waiting on David:** rename first. Only if that fails because the chat is
+          asleep, wake it and try once more. Boundary 8 says never to read another chat "just to
+          find something out"; this would be to make a change the user asked for. If he agrees,
+          reword boundary 8, the matching line in `copilot-instructions.md`, and the comment at the
+          top of `vscode-bridge/bridge.mjs` with the code. If not, say the chat has to be opened in
+          VS Code first.
+
+
+          **For the build**
+
+          - Take the final name from VS Code's answer (`Renamed chat to "<name>".`), because it
+          tidies names.
+
+          - `getCurrentMetadata()` works from the extension, so noggin can tell whether renaming is
+          available.
+
+          - Fix a bug found on the way: VS Code reports a missing tool as `Tool 'x' does not
+          exist.`, which `isToolMissing` in `copilot-bridge/bridge.mjs` doesn't recognize.
+
+
+          **Done when** a rename from noggin shows in VS Code's list and in noggin for this chat, a
+          nested chat, a chat in another session, and a sleeping chat (or, if David says no to
+          waking, a clear message for that one). This replaces the earlier "Done when".
+      - timestamp: '2026-12-31T17:30:17.419Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T17:59:56.663Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Built and checked in VS Code Insiders,** on this chat and on a throwaway session's main
+          and nested chats. Sleeping chats took 1.5 s (main) and 3.0 s (nested). Those two were
+          tested by sending the panel's request straight to the installed extension, because
+          unarchiving a chat to reach it from the UI wakes it. A rename VS Code refuses is covered
+          only by unit tests.
+
+
+          Boundary 8 has the exception David agreed to, and `copilot-instructions.md` matches it.
+      - timestamp: '2026-12-31T18:00:03.488Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T18:31:30.306Z'
+        by: user
+        kind: archived
+        archived: true
+    attachments:
+      - target: copilot/vscode-bridge/bridge.mjs
+      - target: copilot/canvas/panel-requests.ts
+      - target: copilot/extension.mjs
+    archived: true
+  - key: i-20261231-163828-6351d5
+    parentKey: i-20261231-163251-805190
+    title: Double-click a chat's name to rename it in place
+    description: >-
+      What was asked for: wherever noggin shows a chat's name on its pill, double-clicking the name
+      turns it into a text field. Enter or clicking away saves, and Escape cancels, the same as
+      renaming an item.
+    status: done
+    createdAt: '2026-12-31T16:38:28.987Z'
+    createdBy: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T18:31:30.306Z'
+    history:
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: created
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Where it works**
+
+          - Pills in the bottom strip, on tree rows, and in Pulse.
+
+          - The name on notification cards, and on notes in an item's details.
+
+          - The name at the top of a chat's hover card. That covers places that show only an icon,
+          such as Orient and a crowded bottom strip, and the inactive chats menu.
+
+
+          **Where it doesn't**
+
+          - The scope switch and the menus of chats, because one click there already does something.
+          David to confirm.
+
+          - People, archived chats, chats VS Code doesn't list, and the desktop app. The name stays
+          plain text there.
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Approach**
+
+          - Give `CollaboratorPresenceProvider` an optional rename function, like
+          `onArchiveSession`, so the shared UI still knows nothing about VS Code.
+
+          - Build one small name field and use it in the pill, the card header, and the name on
+          cards and notes. The tree's item rename field is tied to the tree, but shows how to handle
+          keys and focus.
+
+          - F2 on a focused pill does the same, as it does for items.
+
+          - Show the new name with the usual waiting mark until VS Code confirms it. If VS Code
+          refuses, put the old name back and say why.
+      - timestamp: '2026-12-31T16:38:28.987Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Watch for**
+
+          - On a tree row, double-click opens the item's details, so it mustn't reach the row.
+
+          - On a notification card, one click opens or closes the card, so double-clicking the name
+          mustn't flicker it.
+
+          - The hover card should stay closed while a pill's name is being edited.
+
+          - The strip shortens names to fit, so the field needs room for the whole name.
+
+
+          **Done when** each place above has been tried in a real browser, including Escape, an
+          empty name, and a refused rename.
+      - timestamp: '2026-12-31T16:59:53.698Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **What double-clicking does today in the scope switch and menus**, tried in Chrome with
+          noggin's real components:
+
+
+          | Place | Conflict | Way around it | Proposed |
+
+          |---|---|---|---|
+
+          | "This chat" pill | None. The first click shows this chat's items, which is all it does |
+          None needed | Include |
+
+          | Another chat's pill | The whole pill opens the menu, so the menu flashes open and shut |
+          Split it into name and arrow, like the "This chat" pill. Only the arrow then opens the
+          menu | Include, split |
+
+          | "+N inactive" menu rows | Small. The menu stays open, but the chat's card opens beside
+          it | Keep the card closed while editing | Include |
+
+          | Scope menu rows | Real. The first click picks the chat and closes the menu, and the
+          second lands on whatever is behind it | A pencil on the row, plus F2. Waiting to see if a
+          second click comes would slow every pick | Leave out. The same chats are in the bottom
+          strip and the inactive menu |
+
+          | Archived chats | One click restores, and they can't be renamed | None | Leave out |
+
+
+          Waiting on David to choose.
+
+
+          **Typing inside a menu needs guarding** (tried with a small Radix menu). Unguarded, typing
+          "C" jumped to "Charlie chat" and ended the edit, and so did moving the mouse over another
+          row. What fixed it: stop key and pointer events at the field, `preventDefault` on other
+          rows' pointer move and leave, and `onEscapeKeyDown` on the menu so Escape cancels only the
+          edit.
+
+
+          **Also:** a sleeping chat takes about 1–3 seconds longer, so the field needs its waiting
+          mark. Inactive chats are the likeliest to be asleep.
+      - timestamp: '2026-12-31T17:35:38.962Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T17:42:15.368Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          David: renaming also has to work on notification cards and on the collaborator card. "Only
+          in pills, not in menus" was meant to rule out just the menus.
+      - timestamp: '2026-12-31T17:59:57.131Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: note
+        text: >-
+          **Built and checked in Chrome against real chats:** bottom strip, tree rows, Pulse, both
+          pills in the scope switch, hover cards, and notification cards. F2 works too.
+
+
+          **How it works:** there's one text field for the whole app
+          (`ui/src/internal/RenameChat.tsx`), floating over the name. A field inside each pill would
+          be lost when the pill moves or is redrawn while you type.
+
+
+          **Two clicks changed:** clicking a chat's name in the scope switch no longer opens its
+          menu (the arrow does), and clicking the name on a notification card no longer expands the
+          card (the rest of it does).
+
+
+          People, archived chats, and read-only noggins can't be renamed.
+      - timestamp: '2026-12-31T18:00:13.887Z'
+        by: agent:copilot/3efd80e6-d204-48b4-a53c-714b3e3e3ec8
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T18:31:30.306Z'
+        by: user
+        kind: archived
+        archived: true
+    after:
+      - i-20261231-163828-21660c
+    attachments:
+      - target: ui/src/internal/CollaboratorChip.tsx
+      - target: ui/src/internal/CollaboratorHoverCard.tsx
+      - target: ui/src/internal/CollaboratorRail.tsx
+      - target: ui/src/collaboratorPresence.tsx
+    archived: true
+  - key: i-20261231-164224-93fe89
+    parentKey: null
+    title: Show descendants when filtering by chat
+    description: >-
+      When a hierarchy view is narrowed to one chat, a directly associated parent currently appears
+      without the work beneath it. David agreed that the parent should bring its full descendant
+      branch into structural views, while Pulse remains limited to that chat's own changes.
+    status: done
+    createdAt: '2026-12-31T16:42:24.587Z'
+    createdBy: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T16:51:43.588Z'
+    history:
+      - timestamp: '2026-12-31T16:42:24.587Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: created
+      - timestamp: '2026-12-31T16:42:24.587Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T16:45:39.514Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T16:51:43.588Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-165453-416e10
+    parentKey: null
+    title: Offer archive when a chat has no work left
+    description: >-
+      When a chat-filtered view has no remaining work, help the person finish the chat in its host
+      instead of only offering to show everything. David asked for an exact eligibility rule and a
+      reviewed presentation before implementation.
+    status: done
+    createdAt: '2026-12-31T16:54:53.428Z'
+    createdBy: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T17:26:09.671Z'
+    history:
+      - timestamp: '2026-12-31T16:54:53.428Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: created
+      - timestamp: '2026-12-31T16:54:53.428Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T17:03:21.581Z'
+        by: agent:copilot/7533157d-6a8d-47d8-aab5-6fa03d690bd9
+        kind: note
+        text: >-
+          Implemented the approved rule in the shared empty view. The action is offered only for a
+          known Host Chat with no unfinished inherited work, no active search or item-subtree
+          filter, and no unresolved/running card. It uses Archive chat or Archive session from the
+          host action, including existing busy, confirmation, and failure behavior. Pulse adds “It
+          has no unfinished work.” Verified with 52 focused tests, UI type-checking, and the
+          reloaded live plugin; live open-work/running-card suppression behaved correctly.
+      - timestamp: '2026-12-31T17:03:31.953Z'
+        by: agent:copilot/7533157d-6a8d-47d8-aab5-6fa03d690bd9
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T17:26:09.671Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-165453-3dc77a
+    parentKey: i-20261231-165453-416e10
+    title: Set the archive rule and presentation
+    description: >-
+      Design the precise conditions for offering chat archival, review edge cases across views and
+      hosts, and mock up the empty-state action for David's approval.
+    status: done
+    createdAt: '2026-12-31T16:54:53.428Z'
+    createdBy: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T17:26:09.671Z'
+    history:
+      - timestamp: '2026-12-31T16:54:53.428Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: created
+      - timestamp: '2026-12-31T16:54:53.428Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T16:56:44.520Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: note
+        text: >-
+          Recommended rule for review:
+
+
+          Offer the host archive action in an empty view only when a person or chat scope resolves
+          to a known, unarchived Host Chat; the host supplied an archive handler; every item in that
+          chat's inherited branch is effectively done or archived; and the chat has no unresolved or
+          running cards. Search and item-subtree filters suppress the offer because their emptiness
+          is local. State toggles and view choice do not affect eligibility. A busy chat may show
+          the action disabled with the existing reason. Use the host-aware label: Archive chat for a
+          nested chat, Archive session for a main chat; never substitute collaborator-only Archive.
+          Keep Show everything as the secondary recovery action. Pulse may add the factual line “It
+          has no unfinished work.” so the archive action does not follow merely from “No recent
+          changes.” Existing whole-session confirmation remains responsible for nested chats and
+          worktree consequences.
+      - timestamp: '2026-12-31T16:56:47.965Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T17:26:09.671Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-165922-bcef65
+    parentKey: i-20261231-165453-416e10
+    title: Add archive to empty chat views
+    description: >-
+      Implement the approved eligibility rule and presentation in the shared empty-state UI, reuse
+      host-aware archive behavior, and verify terminal, filtered, busy, and main-session cases.
+    status: done
+    createdAt: '2026-12-31T16:59:22.661Z'
+    createdBy: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T17:26:09.671Z'
+    history:
+      - timestamp: '2026-12-31T16:59:22.661Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: created
+      - timestamp: '2026-12-31T16:59:22.661Z'
+        by: agent:copilot/84960874-9259-4aee-811d-117d350559cd
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T17:03:28.602Z'
+        by: agent:copilot/7533157d-6a8d-47d8-aab5-6fa03d690bd9
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T17:26:09.671Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-183020-58c972
+    parentKey: null
+    title: >-
+      for the palettes aroudn the outside of the noggin UI hovering over them causes them to
+      open/fly out -- we need a dwell delay
+    status: done
+    createdAt: '2026-12-31T18:30:20.920Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:08:24.298Z'
+    history:
+      - timestamp: '2026-12-31T18:30:20.920Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-31T18:30:52.716Z'
+        by: agent:copilot/dba702c3-2888-40cc-9c7c-27c5d9e6b4bb
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T18:34:09.166Z'
+        by: agent:copilot/194bfeda-2961-4806-a713-c0e61baeaca2
+        kind: note
+        text: >-
+          The Views, Tools, States, and Global actions palettes now open only after the pointer
+          rests on them for 500 ms (was 110 ms, even while passing over). It's the same wait the
+          hover cards use. Clicking an icon before the palette opens keeps it closed; keyboard focus
+          still opens it at once.
+
+
+          The change is in ui/src/internal/useHoverExpandPalette.ts, with a new test in
+          NogginStack.test.tsx. Typecheck and that test file pass. Views, Global actions, and States
+          were also checked with a real mouse in Chromium. Not committed, and the plugin bundle
+          hasn't been rebuilt, so the live panel doesn't have it yet.
+
+
+          Not changed: the older state rail in the standalone tree (desktop app and docs), whose
+          flyouts still open instantly.
+      - timestamp: '2026-12-31T20:08:22.512Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:08:24.298Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-200447-aa7a7f
+    parentKey: i-20261223-162957-3612d6
+    title: Show only the icon on the notification card tab
+    description: >-
+      David asked to hide the collaborator title on the notification card's bottom tab while keeping
+      the title available on hover. This is a focused presentation adjustment to the
+      notification-card identity behavior.
+    status: done
+    createdAt: '2026-12-31T20:04:47.728Z'
+    createdBy: agent:copilot/4292d74a-cc1b-4790-aed8-b71313a73177
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:07:07.976Z'
+    history:
+      - timestamp: '2026-12-31T20:04:47.728Z'
+        by: agent:copilot/4292d74a-cc1b-4790-aed8-b71313a73177
+        kind: created
+      - timestamp: '2026-12-31T20:04:47.728Z'
+        by: agent:copilot/4292d74a-cc1b-4790-aed8-b71313a73177
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-31T20:05:11.359Z'
+        by: agent:copilot/4292d74a-cc1b-4790-aed8-b71313a73177
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T20:07:07.976Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-203535-e6e69b
+    parentKey: null
+    title: Remove the old code that flew chat icons between rows
+    description: >-
+      Simple now uses the same animation framework as Neuron, Living cell, and Droplet, so the older
+      code in `ui/src/NogginTree.tsx` that flew a chat's icon between rows, and to and from the
+      strip, never runs. `isStill` there is always true: either nothing should move, or
+      `usesJourneyFramework` is. It can go, along with the `.noggin-attention-flight-chip` styles
+      and `data-flying`. Keep the two `.noggin-attention-flight-layer` elements, because the new
+      framework draws in them. Found while fixing two tests that still expected the old code to run;
+      `moments.test.tsx` now covers those movements.
+    status: pending
+    createdAt: '2026-12-31T20:35:35.396Z'
+    createdBy: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
+    lastChangedBy: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
+    lastChangedAt: '2026-12-31T20:35:35.396Z'
+    history:
+      - timestamp: '2026-12-31T20:35:35.396Z'
+        by: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
+        kind: created
+    attachments:
+      - target: ui/src/NogginTree.tsx
+      - target: ui/src/internal/effects/moments.ts
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null

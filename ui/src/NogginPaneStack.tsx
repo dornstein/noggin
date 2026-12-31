@@ -35,6 +35,7 @@ import { isInternalTreeDragActive } from './internal/attachments';
 import { copyText } from './internal/clipboard';
 import { openDropped, renameNoggin } from './internal/nogginWork';
 import { NogginPaneToolsContext } from './internal/paneToolsContext';
+import { noteSkillLaunch } from './internal/effects/launches';
 import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
 import {
   displayLocationLabel,
@@ -422,7 +423,10 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
 
   const paneSkillEntries = useMemo(() => {
     const entries: TreeContextMenuEntry[] = onRunSkill
-      ? buildSkillMenuEntries(paneSkills, (skill, mode) => { void onRunSkill(skill, mode); })
+      ? buildSkillMenuEntries(paneSkills, (skill, mode, from) => {
+        if (from) noteSkillLaunch(noggin?.location ?? uri, from);
+        void onRunSkill(skill, mode);
+      })
       : [];
     if (onManageSkills) {
       if (entries.length > 0) entries.push({ kind: 'separator', key: 'sep-manage-skills' });
@@ -435,7 +439,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
       });
     }
     return entries;
-  }, [paneSkills, onRunSkill, onManageSkills, noggin]);
+  }, [paneSkills, onRunSkill, onManageSkills, noggin, uri]);
 
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false);
 

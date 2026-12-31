@@ -149,6 +149,10 @@ function CardOwner({ noggin, by, name, icon, color, controls }: {
     >
       <RailCollaborator
         {...look}
+        noggin={noggin}
+        showName={false}
+        role="img"
+        tabIndex={0}
         {...(controls ? { showPresence: true, 'data-collaborator-tab-id': by } : {})}
       />
     </CollaboratorHoverCard>

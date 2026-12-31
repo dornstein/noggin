@@ -109,7 +109,7 @@ export function appliesToLabels(appliesTo: SkillAppliesTo | undefined): string[]
 /** Build layer-grouped menu entries (`header` + `skill-split`) for a list of skills. */
 export function buildSkillMenuEntries(
   skills: readonly NogginSkillOption[],
-  onSelect: (skill: NogginSkillOption, mode: NogginSkillRunMode) => void,
+  onSelect: (skill: NogginSkillOption, mode: NogginSkillRunMode, from?: Element) => void,
   target?: NogginSkillItemTarget,
 ): TreeContextMenuEntry[] {
   const entries: TreeContextMenuEntry[] = [];
@@ -123,7 +123,7 @@ export function buildSkillMenuEntries(
         key: `skill:${skill.name}`,
         skill,
         ...(target ? { target } : {}),
-        onRun: (mode) => onSelect(skill, mode),
+        onRun: (mode, from) => onSelect(skill, mode, from),
       });
     }
   }

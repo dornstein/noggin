@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ReactElement } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
@@ -243,6 +242,124 @@ describe('<NogginCollaborators>', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Restore Without chat' }));
     await waitFor(() => expect(noggin.collaborators.find((c) => c.id === 'agent:copilot/cli')!.archived).toBeUndefined());
+  });
+
+  it('renames a chat from its card, which stays open until the pointer has left and the name is in', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const by = 'agent:copilot/plan';
+    await verbs.add(noggin, { by, byName: 'Plan party', title: 'Cake' });
+    const onRenameChat = vi.fn(async () => {});
+    render(
+      <CollaboratorPresenceProvider presence={null} sessions={new Map([[by, { isMain: false }]])} onRenameChat={onRenameChat}>
+        <CollaboratorHoverCard noggin={noggin} by={by} name="Plan party" icon="copilot" color={0} presence="active" scope={{ kind: 'all' }} openDelay={0} closeDelay={0}>
+          <button type="button">Chip</button>
+        </CollaboratorHoverCard>
+      </CollaboratorPresenceProvider>,
+    );
+    const card = () => document.querySelector<HTMLElement>('.noggin-collab-card');
+    await user.hover(screen.getByRole('button', { name: 'Chip' }));
+    await waitFor(() => expect(card()).not.toBeNull());
+    await user.dblClick(within(card()!).getByText('Plan party'));
+    await user.unhover(card()!);
+    await user.keyboard('Bake cake');
+    expect(card()).not.toBeNull();
+    await user.keyboard('{Enter}');
+    expect(onRenameChat).toHaveBeenCalledWith(by, 'Bake cake', noggin, expect.anything());
+    await waitFor(() => expect(card()).toBeNull());
+  });
+
+  it('keeps the card a name is being changed on, as it was, when the pointer crosses other rows of the menu it came from', async () => {
+    const user = userEvent.setup();
+    const [cake, balloons] = ['agent:copilot/cake', 'agent:copilot/balloons'];
+    const then = '2026-01-01T12:00:00.000Z';
+    const noggin = await openMemoryNoggin({
+      initialDocument: {
+        schemaVersion: 1,
+        collaborators: [{ id: cake, name: 'Cake chat', color: 0 }, { id: balloons, name: 'Balloon chat', color: 1 }],
+        items: [{
+          key: 'i-1', parentKey: null, title: 'Bake the cake', status: 'pending', createdAt: then, createdBy: cake,
+          lastChangedBy: cake, lastChangedAt: then, history: [{ timestamp: then, by: cake, kind: 'created' }],
+        }],
+      },
+    });
+    render(
+      <CollaboratorPresenceProvider presence={null} sessions={new Map([[cake, {}], [balloons, {}]])} onRenameChat={async () => {}}>
+        <NogginCollaborators noggin={noggin} />
+      </CollaboratorPresenceProvider>,
+    );
+    const onlyCard = () => {
+      const cards = document.querySelectorAll<HTMLElement>('.noggin-collab-card');
+      expect(cards).toHaveLength(1);
+      return within(cards[0]!);
+    };
+    await user.click(screen.getByRole('button', { name: '+2 inactive' }));
+    await user.click(screen.getByRole('menuitem', { name: /Cake chat/ }));
+    await waitFor(() => onlyCard().getByText('Bake the cake'));
+    await user.dblClick(onlyCard().getByText('Cake chat'));
+    await user.hover(screen.getByRole('menuitem', { name: /Balloon chat/ }));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, COLLABORATOR_HOVER_OPEN_DELAY_MS + 200); }));
+
+    expect(screen.getByRole('textbox', { name: 'Chat name' })).toBeInTheDocument();
+    expect(onlyCard().getByText('Bake the cake')).toBeInTheDocument();
+  });
+
+  it('renames a chat from its pill, but not a person, an archived chat, or anything where the app can\'t', async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const by = 'agent:copilot/plan';
+    const old = 'agent:copilot/old';
+    await verbs.add(noggin, { by, byName: 'Plan party', title: 'Cake' });
+    await verbs.add(noggin, { by: old, byName: 'Old chat', title: 'Balloons' });
+    await verbs.add(noggin, { by: 'user', byName: 'David', title: 'Candles' });
+    let finish: { resolve: () => void; reject: (error: Error) => void };
+    const onRenameChat = vi.fn((_id: string, _name: string) => new Promise<void>((resolve, reject) => { finish = { resolve, reject }; }));
+    const ui = (canRename: boolean) => (
+      <CollaboratorPresenceProvider
+        presence={null}
+        sessions={new Map([[by, { isMain: false }], [old, { isMain: false, isArchived: true }]])}
+        onRenameChat={canRename ? (id, name) => onRenameChat(id, name) : undefined}
+      >
+        <NogginCollaborators noggin={noggin} />
+      </CollaboratorPresenceProvider>
+    );
+    const { rerender } = render(ui(true));
+    const field = () => screen.queryByRole<HTMLInputElement>('textbox', { name: 'Chat name' });
+
+    for (const name of ['David', 'Old chat']) {
+      await user.dblClick(screen.getByText(name));
+      expect(field()).toBeNull();
+    }
+
+    await user.dblClick(screen.getByText('Plan party'));
+    expect(field()).toHaveValue('Plan party');
+    await user.keyboard('Something else{Escape}');
+    expect(field()).toBeNull();
+    await user.dblClick(screen.getByText('Plan party'));
+    await user.keyboard('   {Enter}');
+    expect(field()).toBeNull();
+    expect(onRenameChat).not.toHaveBeenCalled();
+
+    // The new name shows at once, and the old one comes back if it's refused.
+    await user.dblClick(screen.getByText('Plan party'));
+    await user.keyboard(' Bake cake {Enter}');
+    expect(onRenameChat).toHaveBeenCalledWith(by, 'Bake cake');
+    expect(screen.queryByText('Plan party')).toBeNull();
+    expect(screen.getByText('Bake cake')).toBeInTheDocument();
+    await act(async () => finish.reject(new Error('VS Code said no')));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Renaming chat failed. VS Code said no');
+    expect(screen.getByText('Plan party')).toBeInTheDocument();
+
+    // Leaving the field saves too.
+    await user.dblClick(screen.getByText('Plan party'));
+    await user.keyboard('Order cake');
+    await user.click(document.body);
+    expect(onRenameChat).toHaveBeenLastCalledWith(by, 'Order cake');
+    await act(async () => finish.resolve());
+
+    rerender(ui(false));
+    await user.dblClick(screen.getByText('Plan party'));
+    expect(field()).toBeNull();
   });
 
   it('disables archiving a collaborator the app says it can\'t, with its reason', async () => {
@@ -627,173 +744,6 @@ describe('<NogginCollaborators>', () => {
     const readerList = await screen.findByRole('list', { name: 'Activity' });
     expect(readerList).toHaveTextContent('Read');
     expect(readerList).toHaveTextContent('Item B');
-  });
-
-  it('animates the attention chip across rows via the flight overlay and hides the destination chip until landing', async () => {
-    const noggin = await openMemoryNoggin(ticking());
-    const first = await noggin.add({ by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 1' });
-    const second = await noggin.add({ by: 'agent:copilot/s1', byName: 'Pilot', title: 'Row 2' });
-
-    const origAnimate = HTMLElement.prototype.animate;
-    const origRect = HTMLElement.prototype.getBoundingClientRect;
-    let lastAnim: { onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> } | null = null;
-    const animateSpy = vi.fn().mockImplementation(() => {
-      lastAnim = { onfinish: null, oncancel: null, cancel: vi.fn() };
-      return lastAnim as unknown as Animation;
-    });
-    HTMLElement.prototype.animate = animateSpy;
-    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
-      if (this.classList.contains('noggin-attention-flight-layer')) {
-        return { left: 0, top: 0, right: 500, bottom: 200, width: 500, height: 200, x: 0, y: 0, toJSON() {} } as DOMRect;
-      }
-      const row = this.getAttribute('data-attention-row');
-      if (row === second.targetKey) {
-        return { left: 120, top: 44, right: 200, bottom: 61, width: 80, height: 17, x: 120, y: 44, toJSON() {} } as DOMRect;
-      }
-      if (row === first.targetKey) {
-        return { left: 100, top: 10, right: 180, bottom: 27, width: 80, height: 17, x: 100, y: 10, toJSON() {} } as DOMRect;
-      }
-      return origRect.call(this);
-    };
-
-    try {
-      const { container, rerender } = render(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={createNogginActions(noggin)}
-          activity={projectItemActivity(noggin).activity}
-          onSelect={() => {}}
-          listWidth={500}
-          listHeight={200}
-        />,
-      );
-      expect(animateSpy).not.toHaveBeenCalled();
-
-      // Move agent attention from Row 2 up to Row 1 via a targeted read.
-      const livePresence = new Map([['agent:copilot/s1', readingNow(noggin, first.targetKey!)]]);
-      rerender(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={createNogginActions(noggin)}
-          activity={projectItemActivity(noggin, Date.now(), { livePresence }).activity}
-          onSelect={() => {}}
-          listWidth={500}
-          listHeight={200}
-        />,
-      );
-
-      expect(animateSpy).toHaveBeenCalledTimes(1);
-      const [keyframes] = animateSpy.mock.calls[0] as [Keyframe[]];
-      expect(keyframes).toEqual([
-        { transform: 'translate3d(120px, 44px, 0)' },
-        { transform: 'translate3d(100px, 10px, 0)' },
-      ]);
-      const destChip = container.querySelector('[data-attention-by="agent:copilot/s1"]') as HTMLElement;
-      expect(destChip.getAttribute('data-flying')).toBe('true');
-      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(1);
-
-      // Completing the animation removes the flying clone and reveals the destination chip.
-      act(() => { lastAnim?.onfinish?.(); });
-      expect(destChip.getAttribute('data-flying')).toBeNull();
-      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(0);
-    } finally {
-      HTMLElement.prototype.animate = origAnimate;
-      HTMLElement.prototype.getBoundingClientRect = origRect;
-    }
-  });
-
-  it('flies a collaborator down from the top Collaborators tab on entry and back up to park on exit', async () => {
-    const noggin = await openMemoryNoggin();
-    const item = await verbs.add(noggin, { by: 'user', title: 'Party item' });
-    // Agent starts recorded on the top tab (not yet in the tree).
-    await verbs.show(noggin, { by: 'agent:copilot/park-1', byName: 'Parker' });
-    const livePresence = new Map([['agent:copilot/park-1', readingNow(noggin, item.targetKey!)]]);
-    const present = (tree: ReactElement) => <CollaboratorPresenceProvider presence={livePresence}>{tree}</CollaboratorPresenceProvider>;
-
-    const origAnimate = HTMLElement.prototype.animate;
-    const origRect = HTMLElement.prototype.getBoundingClientRect;
-    const anims: Array<{ onfinish: (() => void) | null; oncancel: (() => void) | null; cancel: ReturnType<typeof vi.fn> }> = [];
-    const animateSpy = vi.fn().mockImplementation(() => {
-      const a = { onfinish: null, oncancel: null, cancel: vi.fn() };
-      anims.push(a);
-      return a as unknown as Animation;
-    });
-    HTMLElement.prototype.animate = animateSpy;
-    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
-      if (this.classList.contains('noggin-attention-flight-layer--root')) {
-        return { left: 0, top: 0, right: 600, bottom: 240, width: 600, height: 240, x: 0, y: 0, toJSON() {} } as DOMRect;
-      }
-      if (this.classList.contains('noggin-attention-flight-layer')) {
-        return { left: 0, top: 32, right: 600, bottom: 240, width: 600, height: 208, x: 0, y: 32, toJSON() {} } as DOMRect;
-      }
-      if (this.getAttribute('data-collaborator-tab-id') === 'agent:copilot/park-1') {
-        return { left: 260, top: 6, right: 340, bottom: 23, width: 80, height: 17, x: 260, y: 6, toJSON() {} } as DOMRect;
-      }
-      if (this.getAttribute('data-attention-by') === 'agent:copilot/park-1') {
-        return { left: 110, top: 64, right: 190, bottom: 81, width: 80, height: 17, x: 110, y: 64, toJSON() {} } as DOMRect;
-      }
-      return origRect.call(this);
-    };
-
-    try {
-      const { container, rerender } = render(present(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={createNogginActions(noggin)}
-          activity={new Map()}
-          onSelect={() => {}}
-          listWidth={600}
-          listHeight={240}
-        />,
-      ));
-      expect(animateSpy).not.toHaveBeenCalled();
-
-      // Agent visits the item -> flies down from its top-tab seat (260, 6) to the row (110, 64).
-      const activeMap = projectItemActivity(noggin, Date.now(), { livePresence }).activity;
-      rerender(present(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={createNogginActions(noggin)}
-          activity={new Map([['agent:copilot/park-1', activeMap.get('agent:copilot/park-1')!]])}
-          onSelect={() => {}}
-          listWidth={600}
-          listHeight={240}
-        />,
-      ));
-
-      expect(animateSpy).toHaveBeenCalledTimes(1);
-      const [enterKeyframes] = animateSpy.mock.calls[0] as [Keyframe[]];
-      expect(enterKeyframes).toEqual([
-        { transform: 'translate3d(260px, 6px, 0)', opacity: 0.85 },
-        { transform: 'translate3d(110px, 64px, 0)', opacity: 1 },
-      ]);
-      act(() => { anims[0]?.onfinish?.(); });
-
-      // Agent clears from tree (e.g. becomes inactive) -> flies back up from (110, 64) to park at (260, 6).
-      rerender(present(
-        <NogginTree
-          nodes={projectTree(noggin)}
-          actions={createNogginActions(noggin)}
-          activity={new Map()}
-          onSelect={() => {}}
-          listWidth={600}
-          listHeight={240}
-        />,
-      ));
-
-      expect(animateSpy).toHaveBeenCalledTimes(2);
-      const [parkKeyframes] = animateSpy.mock.calls[1] as [Keyframe[]];
-      expect(parkKeyframes).toEqual([
-        { transform: 'translate3d(110px, 64px, 0)', opacity: 1 },
-        { transform: 'translate3d(260px, 6px, 0)', opacity: 0.92, offset: 0.85 },
-        { transform: 'translate3d(260px, 6px, 0)', opacity: 0 },
-      ]);
-      act(() => { anims[1]?.onfinish?.(); });
-      expect(container.querySelectorAll('.noggin-attention-flight-chip')).toHaveLength(0);
-    } finally {
-      HTMLElement.prototype.animate = origAnimate;
-      HTMLElement.prototype.getBoundingClientRect = origRect;
-    }
   });
 
   it('water-fills collaborator label widths, prioritizes labels over static toolbar chrome, and drops them all when crowded', async () => {

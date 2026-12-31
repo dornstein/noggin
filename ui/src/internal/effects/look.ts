@@ -19,6 +19,7 @@ export interface RowLook extends Placed {
   addingTo: string | null;
   /** Where its words start and end. */
   words: { x0: number; x1: number };
+  titleBox: Box | null;
   icon: Box | null;
   /** A copy of its icon, for once the page shows another. */
   iconCopy: HTMLElement | null;
@@ -77,8 +78,11 @@ export class Page {
   constructor(readonly root: HTMLElement, readonly layer: HTMLElement) {}
 
   box(el: Element | null | undefined): Box | null {
-    if (!el?.isConnected) return null;
-    const r = el.getBoundingClientRect();
+    return el?.isConnected ? this.boxAt(el.getBoundingClientRect()) : null;
+  }
+
+  /** Somewhere in the window. */
+  boxAt(r: DOMRect): Box | null {
     if (r.width <= 0 || r.height <= 0) return null;
     const o = this.layer.getBoundingClientRect();
     return { x0: r.left - o.left, x1: r.right - o.left, y0: r.top - o.top, y1: r.bottom - o.top };
@@ -170,6 +174,10 @@ export class Page {
     return this.find('button[data-state-filter]', (el) => el.dataset.stateFilter === state && this.box(el) !== null);
   }
 
+  title(row: HTMLElement): HTMLElement | null {
+    return row.querySelector('.noggin-item-title-anchor > .title, :scope > .title, .noggin-slice-title');
+  }
+
   words(row: HTMLElement, box: Box): { x0: number; x1: number } {
     const title = row.querySelector('.noggin-item-title-anchor > .title')
       ?? row.querySelector('.title, .noggin-slice-title')
@@ -210,7 +218,7 @@ export class Page {
       }
       rows.push({
         el, box, chips, id: idOfRow(el), key: el.dataset.itemKey ?? '', entry: entryOfRow(el), addingTo: addingTo(el),
-        words: this.words(el, box), icon: this.box(this.icon(el)), iconCopy: this.copyOfIcon(el),
+        words: this.words(el, box), titleBox: this.box(this.title(el)), icon: this.box(this.icon(el)), iconCopy: this.copyOfIcon(el),
         isOpen: el.closest('[role="treeitem"]')?.getAttribute('aria-expanded') === 'true',
       });
     }
@@ -223,7 +231,7 @@ export class Page {
       const known = rows.find((row) => row.el === el);
       const chips = new Map([...(known?.chips ?? []), [chip.dataset.attentionBy!, { el: chip, box: chipBox }]]);
       if (known) known.chips = chips;
-      else rows.push({ el, box, chips, id: '', key: '', entry: '', addingTo: null, words: box, icon: null, iconCopy: null, isOpen: false });
+      else rows.push({ el, box, chips, id: '', key: '', entry: '', addingTo: null, words: box, titleBox: null, icon: null, iconCopy: null, isOpen: false });
     }
     rows.sort((a, b) => a.box.y0 - b.box.y0);
     const strip = new Map<string, Placed>();

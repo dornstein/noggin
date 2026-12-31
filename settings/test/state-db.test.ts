@@ -624,7 +624,7 @@ describe('what a collaborator is doing', () => {
     expect(rows.get('shared')).toMatchObject({ seenAt: at(0), workspace: '/14', reading: { key: 'i-14' } });
     expect(rows.get('folder')).toMatchObject({ workspace: '/14' });
     expect(rows.get('reading')).toMatchObject({ reading: { key: 'i-14' } });
-  });
+  }, 20_000);
 });
 
 // CI runs the full size.

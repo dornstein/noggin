@@ -836,7 +836,7 @@ export function freezeDocument(doc: NogginDocument): NogginDocument;
 export function diffDocuments(prev: NogginDocument, next: NogginDocument): (ItemChange | DocumentChange)[];
 
 /**
- * @internal Make a key for a new item: `ctx.newKey`'s if it has one.
+ * @public Make a key for a new item: `ctx.newKey`'s if it has one.
  */
 export function newKey(ctx?: VerbContext): string;
 

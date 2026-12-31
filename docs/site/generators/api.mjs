@@ -138,9 +138,9 @@ const PAGES = [
   },
   {
     slug: 'api/verbs/verb-context/',
-    title: 'VerbContext',
-    intro: '# `VerbContext`\n\nOptional context for one call of a verb\'s free function: a `signal` that can stop the change, a function that\'s told what was saved, and a fixed clock and keys for tests.\n',
-    symbols: [{ module: 'noggin-api', name: 'VerbContext' }],
+    title: 'VerbContext and newKey',
+    intro: '# `VerbContext` and `newKey`\n\nOptional context for one call of a verb\'s free function: a `signal` that can stop the change, a function that\'s told what was saved, and a clock and keys to use instead of the engine\'s own.\n\n`newKey` makes a key the way the engine does, for a caller that needs an item\'s key before it\'s saved.\n',
+    symbols: [{ module: 'noggin-api', name: 'VerbContext' }, { module: 'noggin-api', name: 'newKey' }],
   },
   {
     slug: 'api/verbs/copy-result/',

@@ -500,6 +500,7 @@ collaborators:
     name: Artifacts on collaborator cards
     color: 2
     icon: team
+    archived: true
   - id: agent:copilot/1d3d9ec6-30b5-4465-b228-60ba3d217ff8
     name: '[status] Noggin skills'
     color: 1
@@ -20098,7 +20099,7 @@ items:
     createdAt: '2026-12-30T13:45:36.182Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
     lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T23:30:26.526Z'
+    lastChangedAt: '2026-12-31T00:47:59.684Z'
     history:
       - timestamp: '2026-12-30T13:45:36.182Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -20236,6 +20237,12 @@ items:
           come back into sight, or go into or out of a folded item. In Flow, an item slides to its
           new group when its state changes, in every style. Simple also no longer misses the first
           change after opening Flow, or changes after scrolling.
+      - timestamp: '2026-12-31T00:47:59.684Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Shipped in [v0.27.0](https://github.com/dornstein/noggin/releases/tag/v0.27.0) through
+          [#23](https://github.com/dornstein/noggin/pull/23), with everything else that was pending.
     after:
       - i-20261230-144657-eec93d
   - key: i-20261230-174425-22d4e7

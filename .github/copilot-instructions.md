@@ -234,6 +234,14 @@ in designs, comments, and code.
   state buttons, or sizing so Playwright CT tests are verified locally
   too. Note that `engine/test/` spawns `cli/noggin.mjs`, so CLI flag or
   error-message edits can break `engine` tests.
+- **When shipping, update the noggin before the commit, not after.** Mark
+  finished items done and add any notes first, so `.noggin.yaml` goes out
+  with the work it describes. After that, don't record the shipping itself
+  (the PR, the version, "released") in the noggin, even though noggin's own
+  guidance says to update items as you finish. Report it in chat and with
+  `noggin_notify`, which doesn't change the file. If something new turns up
+  that's worth keeping, such as a flaky test, still add it, and tell the
+  user it's uncommitted.
 
 ## When suggesting code
 

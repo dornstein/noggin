@@ -568,6 +568,36 @@ collaborators:
     name: Commit workspace changes
     color: 1
     icon: layers
+    archived: true
+  - id: agent:copilot/c17efea1-6753-4827-af8f-cda8d845f9c5
+    name: '[status] Release v0.26.0'
+    color: 1
+    icon: rocket
+    archived: true
+  - id: agent:copilot/2a7f2051-3689-460e-861d-2a14a083001f
+    name: '[status] Choose the animation in settings: Off, Simple, Neuron, Living cell, or Droplet'
+    color: 1
+    icon: gear
+    archived: true
+  - id: agent:copilot/260d2101-3c45-4426-9220-bbd3dde8645c
+    name: test item
+    color: 3
+    icon: flask
+    archived: true
+  - id: agent:copilot/03226a0e-987f-4192-ba8d-4c1f40f70f6d
+    name: '[status] Choose the animation in settings: Off, Simple, Neuron, Living cell, or Droplet'
+    color: 1
+    icon: palette
+    archived: true
+  - id: agent:copilot/637dddc1-9528-4c78-8a95-3a0d02c9fa8e
+    name: simple test
+    color: 1
+    icon: flask
+    archived: true
+  - id: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    name: Animation types explained
+    color: 1
+    icon: wand
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -10607,8 +10637,8 @@ items:
     status: done
     createdAt: '2026-12-17T16:27:29.655Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
-    lastChangedAt: '2026-12-24T18:45:00.449Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T16:27:29.655Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -10700,6 +10730,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261217-185445-9ed6a9
     parentKey: i-20261217-185445-08d8fd
     title: Design Quick Add surface and capture behavior
@@ -10846,8 +10881,8 @@ items:
     status: done
     createdAt: '2026-12-17T19:11:59.765Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedAt: '2026-12-17T19:11:59.765Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T19:11:59.765Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -10856,14 +10891,19 @@ items:
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
         kind: status
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261217-191159-5e5862
     parentKey: i-20261217-162729-346236
     title: Teach all skill launches and built-in skills to use noggin_notify
     status: done
     createdAt: '2026-12-17T19:11:59.765Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedAt: '2026-12-18T04:36:56.509Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T19:11:59.765Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -10883,6 +10923,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261217-191159-1beb1d
     parentKey: i-20261217-162729-346236
     title: Verify live cross-session actions (send_message, archive_chat) and Turn-0 nested identity
@@ -10890,7 +10935,7 @@ items:
     createdAt: '2026-12-17T19:11:59.765Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
     lastChangedBy: user
-    lastChangedAt: '2026-12-18T15:28:38.570Z'
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T19:11:59.765Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -10942,6 +10987,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261217-191159-1cb9b8
     parentKey: i-20261217-162729-346236
     title: Surface hidden or stranded item-linked notifications (collapsed branches, Pulse, Markdown)
@@ -10949,7 +10999,7 @@ items:
     createdAt: '2026-12-17T19:11:59.765Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
     lastChangedBy: user
-    lastChangedAt: '2026-12-19T17:20:36.674Z'
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T19:11:59.765Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -11000,6 +11050,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261217-191159-4e3406
     parentKey: i-20261217-162729-346236
     title: Auto-clear stale notifications when handled in chat or when session/item closes
@@ -11007,7 +11062,7 @@ items:
     createdAt: '2026-12-17T19:11:59.765Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
     lastChangedBy: user
-    lastChangedAt: '2026-12-19T17:33:28.869Z'
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-17T19:11:59.765Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -11025,6 +11080,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     description: >-
       Auto-clear pending collaborator-linked notifications (`kind: 'notification'`) when they become
       stale across three triggers:
@@ -11054,6 +11113,7 @@ items:
 
       - Never clear non-Agent-Host notifications (CLI / basic MCP without an `agent-host-session:` /
       `ahp-session:` `sessionLink`) merely because they are absent from VS Code's `list_sessions`.
+    archived: true
   - key: i-20261217-191159-1cec7e
     parentKey: i-20261217-162729-346236
     title: Wire local notification store into Electron Desktop app
@@ -11110,8 +11170,8 @@ items:
     status: done
     createdAt: '2026-12-18T04:50:31.531Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedAt: '2026-12-18T04:57:24.537Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T04:50:31.531Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -11125,14 +11185,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261218-045031-bb4f33
     parentKey: i-20261217-162729-346236
     title: Show live "Running…" indicator card when a skill starts and clear it on stop
     status: done
     createdAt: '2026-12-18T04:50:31.531Z'
     createdBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedBy: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
-    lastChangedAt: '2026-12-18T04:57:27.887Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T04:50:31.531Z'
         by: agent:copilot/37bdc4cf-12e5-4187-9d86-5515fd629c3c
@@ -11146,14 +11211,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261218-153707-c84221
     parentKey: i-20261217-191159-4e3406
     title: Add batch dismiss and pure item-staleness matcher in @noggin/settings
     status: done
     createdAt: '2026-12-18T15:37:07.616Z'
     createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedAt: '2026-12-19T17:23:34.326Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T15:37:07.616Z'
         by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
@@ -11189,11 +11259,16 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: settings/src/notifications.ts
         label: Notification model & pure reducers
       - target: settings/src/index.ts
         label: Settings package exports
+    archived: true
   - key: i-20261218-153707-71b93c
     parentKey: i-20261217-191159-4e3406
     title: >-
@@ -11202,8 +11277,8 @@ items:
     status: done
     createdAt: '2026-12-18T15:37:07.616Z'
     createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedAt: '2026-12-19T17:26:47.861Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T15:37:07.616Z'
         by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
@@ -11234,6 +11309,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261218-153707-c84221
     attachments:
@@ -11243,14 +11322,15 @@ items:
         label: Copilot canvas HTTP/SSE server
       - target: mcp/tools.mjs
         label: Shared MCP/Copilot tool handlers
+    archived: true
   - key: i-20261218-153707-5c75a7
     parentKey: i-20261217-191159-4e3406
     title: Auto-clear notifications when handled in chat or when Host Chat/Session archives or deletes
     status: done
     createdAt: '2026-12-18T15:37:07.616Z'
     createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedAt: '2026-12-19T17:26:50.962Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T15:37:07.616Z'
         by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
@@ -11287,6 +11367,10 @@ items:
         kind: status
         from: pending
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261218-153707-c84221
     attachments:
@@ -11296,14 +11380,15 @@ items:
         label: Session hooks (onUserPromptSubmitted)
       - target: copilot/chat-title.mjs
         label: Host Chat / list_sessions metadata helpers
+    archived: true
   - key: i-20261218-153707-c1e7a2
     parentKey: i-20261217-191159-4e3406
     title: Add unit tests and verify live stale-notification auto-clearing
     status: done
     createdAt: '2026-12-18T15:37:07.616Z'
     createdBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedBy: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
-    lastChangedAt: '2026-12-19T17:32:09.942Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-18T15:37:07.616Z'
         by: agent:copilot/be99cd9f-fbd7-4387-bbac-f0b9c1d15d08
@@ -11367,6 +11452,10 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261218-153707-71b93c
       - i-20261218-153707-5c75a7
@@ -11375,6 +11464,7 @@ items:
         label: Notification store unit tests
       - target: copilot/canvas-server.test.mjs
         label: Canvas server tests
+    archived: true
   - key: i-20261218-153735-e1bc67
     parentKey: i-20261217-191159-1cec7e
     title: Add notifications.* RPC methods and remote client helper to @noggin/rpc
@@ -11555,8 +11645,8 @@ items:
     status: done
     createdAt: '2026-12-21T15:11:40.317Z'
     createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
-    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedAt: '2026-12-21T15:16:51.867Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-21T15:11:40.317Z'
         by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
@@ -11577,14 +11667,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261221-151140-22d750
     parentKey: i-20261217-162729-346236
     title: Probe unverified VS Code Host session-archiving behaviors
     status: done
     createdAt: '2026-12-21T15:11:40.317Z'
     createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
-    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedAt: '2026-12-21T15:36:23.655Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-21T15:11:40.317Z'
         by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
@@ -11629,16 +11724,21 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261221-151140-55610f
+    archived: true
   - key: i-20261221-151140-2064ed
     parentKey: i-20261217-162729-346236
     title: Finalize skill invocation & 1-click cleanup architecture
     status: done
     createdAt: '2026-12-21T15:11:40.317Z'
     createdBy: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
-    lastChangedBy: agent:copilot/07995613-4033-4096-8e27-8ed36b838536
-    lastChangedAt: '2026-12-24T16:38:40.671Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-21T15:11:40.317Z'
         by: agent:copilot/cd5c8c4e-1976-42b7-be0d-80396b2ac1fc
@@ -11698,16 +11798,21 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261221-151140-22d750
+    archived: true
   - key: i-20261221-160450-1627b4
     parentKey: i-20261221-151140-2064ed
     title: Add Start new session item button & simplify skills to Nested / Current
     status: done
     createdAt: '2026-12-21T16:04:50.334Z'
     createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedBy: agent:copilot/2c4b2c2e-461e-4a13-8d6a-e8835e020beb
-    lastChangedAt: '2026-12-24T19:33:07.501Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-21T16:04:50.334Z'
         by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
@@ -11737,6 +11842,11 @@ items:
           second click does nothing, and a right-click card stays open until then.
 
           Tests cover the option sent and the spinner. Not yet tried live.
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261221-160450-1bb9dd
     parentKey: i-20261221-151140-2064ed
     title: >-
@@ -11854,8 +11964,8 @@ items:
     status: done
     createdAt: '2026-12-22T19:35:15.392Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T23:30:54.396Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T19:35:15.392Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -11997,6 +12107,11 @@ items:
         kind: renamed
         from: 'One status card per chat on an item: working and needs-you, from any request tied to it'
         to: Show on an item what each chat is doing about it
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-233055-bc3bc8
     parentKey: i-20261221-151140-2064ed
     title: Test chat status cards on every path, including failures
@@ -12014,8 +12129,8 @@ items:
     status: done
     createdAt: '2026-12-22T23:30:55.097Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-23T00:52:18.540Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T23:30:55.097Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12040,14 +12155,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261221-162711-92391f
     parentKey: i-20261221-151140-2064ed
     title: Unify item inline strip and right-click card into one DRY component
     status: done
     createdAt: '2026-12-21T16:27:11.900Z'
     createdBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedBy: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
-    lastChangedAt: '2026-12-21T16:27:11.900Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-21T16:27:11.900Z'
         by: agent:copilot/96d0538e-ec43-46d2-9c01-4323cb18a9ee
@@ -12063,14 +12183,19 @@ items:
           Unified right-click and selected-item controls into DRY ItemContextCard + ItemRowActions
           across Natural, Flow, Orient, Pulse, HierarchyPanel, and RelatedPanel (Radix Popover with
           virtual cursor anchor + modal=false nested dropdowns).
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-005646-f7576e
     parentKey: i-20261221-151140-2064ed
     title: Reorganize the item card into Item, State, and Agent zones
     status: done
     createdAt: '2026-12-22T00:56:46.512Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T16:24:37.085Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T00:56:46.512Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12219,14 +12344,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-005646-90aabe
     parentKey: i-20261221-151140-2064ed
     title: Fix two failing automatic-folding tests in NogginTree.test.tsx
     status: done
     createdAt: '2026-12-22T00:56:46.512Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
-    lastChangedAt: '2026-12-22T18:32:11.915Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T00:56:46.512Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12266,14 +12396,19 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-183211-8630cf
     parentKey: i-20261221-151140-2064ed
     title: 'Clear the remaining ui pre-ship failures: Attachments.test.tsx and four type errors'
     status: done
     createdAt: '2026-12-22T18:32:11.095Z'
     createdBy: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
-    lastChangedBy: agent:copilot/6816077c-6d37-4c9f-bd6c-ba3de20c51a6
-    lastChangedAt: '2026-12-22T18:40:58.295Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T18:32:11.095Z'
         by: agent:copilot/c2fb1bc3-c651-441e-8d33-1afcda610556
@@ -12335,6 +12470,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-145955-9c539d
     parentKey: i-20261209-180429-7f8dfa
     title: Let item skills declare which items they apply to, by status and flags
@@ -12431,8 +12571,8 @@ items:
     status: done
     createdAt: '2026-12-22T18:33:30.298Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-22T18:40:46.566Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T18:33:30.298Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12455,6 +12595,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-184045-db0c48
     parentKey: i-20261221-151140-2064ed
     title: Remove the unreachable Pulse code in NogginTree.tsx, then delete ItemRowActions.tsx
@@ -12465,8 +12610,8 @@ items:
     status: done
     createdAt: '2026-12-22T18:40:45.805Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
-    lastChangedAt: '2026-12-22T18:58:23.182Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T18:40:45.805Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12496,6 +12641,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-185822-cbc62d
     parentKey: i-20261221-151140-2064ed
     title: Update five NogginTree browser tests that still expect the pre-item-card layout
@@ -12520,8 +12670,8 @@ items:
     status: done
     createdAt: '2026-12-22T18:58:22.337Z'
     createdBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
-    lastChangedBy: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
-    lastChangedAt: '2026-12-22T19:30:25.223Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-22T18:58:22.337Z'
         by: agent:copilot/6e5a26af-276a-4d12-a4a0-57a495188df6
@@ -12554,6 +12704,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261222-190316-ff77d6
     parentKey: null
     title: Check that lockfiles only link to the public npm registry, before a release fails on it
@@ -13823,7 +13978,7 @@ items:
     createdAt: '2026-12-23T14:13:30.775Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
     lastChangedBy: user
-    lastChangedAt: '2026-12-23T17:10:43.479Z'
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-23T14:13:30.775Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -14094,6 +14249,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261223-154544-dfe18b
     parentKey: i-20261221-151140-2064ed
     title: Keep each collaborator archived exactly when its chat is
@@ -14116,8 +14276,8 @@ items:
     status: done
     createdAt: '2026-12-23T15:45:44.954Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
-    lastChangedAt: '2026-12-23T17:33:33.318Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-23T15:45:44.954Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -14194,6 +14354,11 @@ items:
         by: agent:copilot/dec63972-5f43-4b29-b41b-19dc6eb4389b
         kind: note
         text: 'Released in v0.19.0 (PR #15).'
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261223-142700-3e1b2e
     parentKey: null
     title: Explore one noggin panel shared by all chats
@@ -14325,8 +14490,8 @@ items:
     status: done
     createdAt: '2026-12-23T16:29:57.365Z'
     createdBy: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
-    lastChangedBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedAt: '2026-12-25T17:47:58.303Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-23T16:29:57.365Z'
         by: agent:copilot/9276f51e-122f-4a77-8227-4488b24cc54f
@@ -14383,6 +14548,11 @@ items:
           an item's history use the same header. ✦ skill shows below the header only when the skill
           ran in a chat that was already open; a chat started for a skill has it in its title.
           That's saved on the card as startedForSkill, so no title is ever read for it. Uncommitted.
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261223-223246-6c496c
     parentKey: null
     title: Add View source to the noggin properties popover
@@ -14561,8 +14731,8 @@ items:
     status: done
     createdAt: '2026-12-24T14:47:59.594Z'
     createdBy: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
-    lastChangedBy: agent:copilot/67e65689-fdd3-4be7-88aa-b961e9ff5c82
-    lastChangedAt: '2026-12-24T15:24:47.096Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-24T14:47:59.594Z'
         by: agent:copilot/83a588d4-6db0-4ffe-8595-801f62b85a63
@@ -14599,6 +14769,11 @@ items:
           main chat sent the card. On a nested chat's card they say just "the chat that sent this",
           since nothing can be nested under it. The retry card shown when archiving fails also says
           "archive chat" for a nested chat, not "archive session".
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-215523-a6e364
     parentKey: i-20261217-162729-346236
     title: Only warn about what archiving a session will really do
@@ -14616,8 +14791,8 @@ items:
     status: done
     createdAt: '2026-12-29T21:55:23.972Z'
     createdBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
-    lastChangedBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
-    lastChangedAt: '2026-12-29T21:59:12.482Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:31.474Z'
     history:
       - timestamp: '2026-12-29T21:55:23.972Z'
         by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
@@ -14631,6 +14806,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:31.474Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261224-185200-e6a8e3
     parentKey: null
     title: Can we replace or monitor the vscode question asking tool?
@@ -17752,11 +17932,11 @@ items:
       own list, so each chat saves only its own. The list is saved in the computer's database with
       the other live chat details, not in the noggin, in a form that Codex and Claude can fill in
       later too.
-    status: in_progress
+    status: done
     createdAt: '2026-12-28T00:55:31.454Z'
     createdBy: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
-    lastChangedBy: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
-    lastChangedAt: '2026-12-29T15:01:27.561Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:37.113Z'
     history:
       - timestamp: '2026-12-28T00:55:31.454Z'
         by: agent:copilot/07c57c35-3694-4180-9e1c-28a32a17a702
@@ -17924,12 +18104,97 @@ items:
 
           - **Still open after decision 2:** the exact saved form (decision 9), then David's
           go-ahead to build.
-    paused: true
+      - timestamp: '2026-12-29T22:18:43.943Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: paused
+        paused: false
+      - timestamp: '2026-12-29T22:41:54.637Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Built. Each VS Code chat's card now lists its artifacts and references as links, newest
+          first. Every automatic check passes, and all but one of the plan's real-life steps were
+          done: a chat from before this was built hasn't been tried, because that means messaging
+          one of David's old chats. No link has been opened for real from a card in VS Code either;
+          the check stopped at handing over the right address. Nothing is committed. Results are in
+          docs/plans/2026-12-chat-artifacts-on-collaborators.md, under "What happened when we tried
+          it".
+      - timestamp: '2026-12-29T22:41:55.110Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T22:54:34.997Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Files on the card now go by their file name, as in VS Code, with the label in the tooltip.
+          David asked for this after seeing two different names for the same file.
+      - timestamp: '2026-12-30T17:36:37.113Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: docs/plans/2026-12-chat-artifacts-on-collaborators.md
         label: 'Plan: chat artifacts on collaborator cards'
     after:
       - i-20261228-151556-b7d337
+    archived: true
+  - key: i-20261229-225224-96ca46
+    parentKey: null
+    title: Give each type of artifact and reference its own look on a chat's card
+    description: >-
+      David asked for this on 29 December 2026, after seeing the plain bulleted list of links on a
+      chat's card. It covers how pull requests, issues, commits, websites, files, and anything else
+      look there, so that you can tell at a glance what each one is and where it lives. It starts
+      with mockups for him to choose from; nothing gets built until he picks one.
+    status: done
+    createdAt: '2026-12-29T22:52:24.588Z'
+    createdBy: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:16.300Z'
+    history:
+      - timestamp: '2026-12-29T22:52:24.588Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: created
+      - timestamp: '2026-12-29T22:52:24.588Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-29T22:54:34.561Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          Three mockups shown to David in chat: A, one line per entry; B, two lines per entry; C,
+          grouped by type. All use the same parts: an icon for the type, the name as a link, grey
+          text for where it lives, and the eye the card already uses for "Read" on things the chat
+          only looked at. A is the suggestion. Counted across the 71 chats that have a list (213
+          entries): 113 files, 76 pull requests, 20 websites, 2 issues, 1 commit, 1 other. Most
+          lists have one to three entries; the longest has 24. Whether a pull request is open or
+          merged isn't in what VS Code gives us, so no mockup shows it. Nothing is built.
+      - timestamp: '2026-12-29T23:06:45.692Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          David chose a variation of C: every entry is a pill with its icon at the front, and each
+          type gets its own line, which wraps. The order in time doesn't matter to him.
+      - timestamp: '2026-12-29T23:09:09.823Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-30T01:49:09.351Z'
+        by: agent:copilot/4997bd5e-0d16-4449-926a-3c7b1e6647e1
+        kind: note
+        text: >-
+          David decided on 29 December: icons come only from our own types, never from a file's
+          extension or a web address. Every file has the same icon, and an item's own attachments
+          keep their globe or file icon.
+      - timestamp: '2026-12-30T17:36:16.300Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261228-182731-75d077
     parentKey: null
     title: Offer an optional description in quick add
@@ -19283,8 +19548,8 @@ items:
     status: done
     createdAt: '2026-12-29T16:45:16.922Z'
     createdBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
-    lastChangedBy: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
-    lastChangedAt: '2026-12-29T21:51:04.750Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:34.433Z'
     history:
       - timestamp: '2026-12-29T16:45:16.922Z'
         by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
@@ -19468,6 +19733,11 @@ items:
         kind: status
         from: in_progress
         to: done
+      - timestamp: '2026-12-30T17:36:34.433Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261229-220524-4a1404
     parentKey: null
     title: Animations that show what just changed
@@ -19477,11 +19747,11 @@ items:
       After video mockups he chose Neuron as the favorite, with Living cell and Droplet as
       alternatives, and dropped Thought and Impulse. On 2026-12-29 he said "build it all". You pick
       one animation for everything in settings, or turn animations off.
-    status: in_progress
+    status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
     lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    lastChangedAt: '2026-12-30T16:05:35.671Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19490,17 +19760,35 @@ items:
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
         kind: status
         to: in_progress
+      - timestamp: '2026-12-29T23:14:33.410Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-30T16:05:35.671Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Decision (David): noggin never turns animations off by itself. Only the user does, in
+          settings. Hidden rules that guess for the user break the principle of least astonishment
+          and add mental load.
+
+
+          Removed: the check that turned them off until reload when drawing seemed slow, and the
+          same for a single drawing error or one failed start. A slow computer now draws them more
+          slowly. Simple still stands in where the computer has no WebGL 2, and only for as long as
+          that's true.
   - key: i-20261229-220524-7c62e6
     parentKey: i-20261229-220524-4a1404
     title: 'Choose the animation in settings: Off, Simple, Neuron, Living cell, or Droplet'
     description: >-
       One setting for all noggins, in the Display section, working in both the plugin panel and the
       desktop app. Simple is the motion noggin has today. Off turns movement off completely.
-    status: in_progress
+    status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
     lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    lastChangedAt: '2026-12-29T23:14:21.179Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19509,6 +19797,17 @@ items:
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
         kind: status
         to: in_progress
+      - timestamp: '2026-12-29T23:03:09.042Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Neuron is the default, since it was David's favorite. A machine that can't draw it, or
+          can't keep up, gets Simple.
+      - timestamp: '2026-12-29T23:14:21.179Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261229-220524-2e9d09
     parentKey: i-20261229-220524-4a1404
     title: Draw Neuron, Living cell, and Droplet over the real list
@@ -19516,11 +19815,11 @@ items:
       The three effects move from the mockup into the shared UI as self-contained pieces, played for
       the moments noggin already animates: a chat starting, moving, or leaving, and items being
       added or deleted. Falls back to Simple where the effects can't run or run slowly.
-    status: in_progress
+    status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
     lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    lastChangedAt: '2026-12-29T23:14:21.650Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
@@ -19529,6 +19828,11 @@ items:
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
         kind: status
         to: in_progress
+      - timestamp: '2026-12-29T23:14:21.650Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
   - key: i-20261229-220524-a1588d
     parentKey: i-20261229-220524-4a1404
     title: Animate the moments that have no animation yet
@@ -19536,13 +19840,698 @@ items:
       Finishing one item frees others, done items tuck away into their filter button, one item
       becomes several, and an item starts a chat. Came from the mockups David liked; each has to
       work with every effect.
-    status: pending
+    status: done
     createdAt: '2026-12-29T22:05:24.635Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
     lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-29T22:05:24.635Z'
+    lastChangedAt: '2026-12-30T03:31:12.428Z'
     history:
       - timestamp: '2026-12-29T22:05:24.635Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-29T23:01:02.580Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-29T23:03:06.580Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          What animates: a chat going to, between, and from items; a new item coming from whoever
+          added it; typed text becoming an item; a removed item gathering up; items going into and
+          out of a state's button; a finished item linking to the ones it frees; a question coming
+          from its chat and its answer going back; a new chat leaving the item it was started from.
+          Timeline only shows new items, because it has no chats on its rows and keeps removed items
+          struck through. Orient's rows don't slide, because its groups change shape.
+      - timestamp: '2026-12-29T23:14:22.154Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-29T23:44:39.489Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-29T23:57:51.101Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          David reported that the card shown after clicking a skill appeared with no animation until
+          the chat showed up. Running cards had been left out. Rule now: a card comes from wherever
+          it was started. Started from an item, it comes out of that item; put up by a chat itself,
+          it comes from that chat. If the item jumps elsewhere in the list (Orient moves it to
+          Today), the animation starts where it was clicked and leads to its new place, or off the
+          edge if that's out of sight.
+      - timestamp: '2026-12-29T23:58:01.685Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-30T02:41:25.881Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-30T03:21:08.011Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Fixed: "Add as child" and "Add as peer" seemed to have no animation. The panel shows a new
+          item at once, then used to swap it for the saved one, which cut the animation off; a new
+          item now keeps the same key from the start.
+
+
+          Rule: something the user adds always shows where it went. If the new item is out of sight
+          (folded parent, hidden state), the words go to whatever holds it. The "New child item…"
+          field under an item now animates too.
+
+
+          Checked in all four views on a copy of this noggin. Not committed.
+      - timestamp: '2026-12-30T03:21:10.500Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-30T03:21:32.267Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: done
+        to: in_progress
+      - timestamp: '2026-12-30T03:31:12.017Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          A chat's cards and new items now come from the closest place in the list that shows that
+          chat, and its cards go back there: in Pulse, the group heading above the item; in the
+          other views, the chat's chip on a row. The closest one above wins, then the closest below.
+          The list of people is only used when the chat isn't in sight anywhere in the list.
+      - timestamp: '2026-12-30T03:31:12.428Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261230-141359-12c8ee
+    parentKey: null
+    title: Play short demos of noggin inside the panel
+    description: >-
+      Pick a short demo from a small bar at the bottom of the panel, press Run, and watch noggin
+      really do it. David asked for it so he could judge the 25 animation cases by seeing each one
+      live, but it's meant as a general way to show how anything in noggin works, a bit like
+      prebuilt tests that are really demos.
+
+
+      The agreed line: **the framework decides when a demo's code runs. What that code does is
+      entirely the demo's business.**
+
+
+      - **Framework:** the list of demos, and Run, Stop, and Start over. It knows nothing about
+      items, chats, buttons, or animations.
+
+      - **Helpers:** ordinary shared functions, such as "the sample noggin" or "click this in an
+      item's menu". They have no special powers, and anyone can add one.
+
+      - **Demos:** their own code, plus any helpers they want.
+
+
+      Get two or three simple demos right before building the rest.
+    status: in_progress
+    createdAt: '2026-12-30T14:13:59.615Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T21:28:42.209Z'
+    history:
+      - timestamp: '2026-12-30T14:13:59.615Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T14:13:59.615Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-30T14:46:56.659Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: description
+      - timestamp: '2026-12-30T17:54:10.138Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Added a **Slow** button to the demo bar, as David asked. While it's on, demos and every
+          animation in the panel run at half speed, including for things the user does. A demo's
+          pauses stretch to match; its getting-ready part doesn't. It isn't remembered: it's off
+          again after a reload or once the bar is gone. Measured in the real panel: drawings 1.4 s →
+          2.8 s, row slides 0.47 s → 0.89 s. Not committed.
+      - timestamp: '2026-12-30T21:28:42.209Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          David asked for previous and next buttons on the demo bar. Added next to the picker, in
+          the picker's order. They're off at either end of the list and while a demo plays, like the
+          picker. The bar now wraps onto a second line on a narrow panel. Installed in the live
+          panel, not committed.
+  - key: i-20261229-224752-f780ac
+    parentKey: null
+    title: Release v0.26.0
+    description: >-
+      David asked for all pending changes from every chat to be committed, put through a PR, and
+      fully released. PR #22 carried them to `main` on December 29, 2026.
+
+
+      The main changes are streams in Orient, the noggin opening by itself in new chats, and
+      **Export to Markdown…** replacing the Markdown view. The full list is in `CHANGELOG.md` under
+      v0.26.0.
+    status: done
+    createdAt: '2026-12-29T22:47:52.015Z'
+    createdBy: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T17:36:17.835Z'
+    history:
+      - timestamp: '2026-12-29T22:47:52.015Z'
+        by: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+        kind: created
+      - timestamp: '2026-12-29T22:47:52.015Z'
+        by: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+        kind: status
+        to: done
+      - timestamp: '2026-12-29T22:47:52.015Z'
+        by: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+        kind: note
+        text: >-
+          Published: the GitHub release with the Windows installer, and the docs site. The release
+          log shows npm accepted noggin-cli and noggin-mcp 0.26.0. They couldn't be seen on npm from
+          David's machine, because the Microsoft npm proxy it uses still listed 0.17.0 as the
+          newest.
+      - timestamp: '2026-12-29T22:47:52.015Z'
+        by: agent:copilot/31fdf3f6-d526-4a9b-83cf-34e7bd0bfacb
+        kind: note
+        text: >-
+          Unexplained: `engine/test/safe-file.test.mjs` hung once for over five minutes during the
+          local checks before the PR, while other checks ran beside it. It passed when rerun, and
+          the engine tests passed in CI. The cause wasn't found. The engine tests have no time
+          limit, so a repeat would run until someone stops it.
+      - timestamp: '2026-12-30T17:36:17.835Z'
+        by: user
+        kind: archived
+        archived: true
+    attachments:
+      - target: https://github.com/dornstein/noggin/releases/tag/v0.26.0
+        label: Release v0.26.0
+      - target: https://github.com/dornstein/noggin/pull/22
+        label: 'PR #22'
+    archived: true
+  - key: i-20261229-233935-8e33b4
+    parentKey: null
+    title: test item
+    status: pending
+    createdAt: '2026-12-29T23:39:35.030Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-29T23:39:35.030Z'
+    history:
+      - timestamp: '2026-12-29T23:39:35.030Z'
+        by: user
+        kind: created
+  - key: i-20261230-023929-cd2a09
+    parentKey: null
+    title: simple test
+    status: pending
+    createdAt: '2026-12-30T02:39:29.302Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T02:43:42.782Z'
+    history:
+      - timestamp: '2026-12-30T02:39:29.302Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-30T02:43:42.782Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261230-024019-0c137c
+    parentKey: i-20261230-023929-cd2a09
+    title: second test
+    status: pending
+    createdAt: '2026-12-30T02:40:19.135Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T02:43:33.558Z'
+    history:
+      - timestamp: '2026-12-30T02:40:19.135Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-30T02:43:33.558Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261230-134536-4e6335
+    parentKey: i-20261229-220524-4a1404
+    title: Make every animation start and end where the user expects
+    description: >-
+      Animations keep coming from odd places. For example, "Add below" on an item's menu draws the
+      new item from the bottom of the panel, not from the item whose menu was used. The user asked
+      for a table of every case with its start and end, to audit together, and then for each one to
+      be corrected to what a person would find most natural. Covers every view and everything that
+      animates.
+    status: in_progress
+    createdAt: '2026-12-30T13:45:36.182Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T23:30:26.526Z'
+    history:
+      - timestamp: '2026-12-30T13:45:36.182Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T13:45:36.182Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: in_progress
+      - timestamp: '2026-12-30T14:05:19.289Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Audit delivered: 25 cases, 5 wrong from reading the code (Add above/below/inside, Escape
+          out of a blank item, your own edits making your icon fly, pasting a link, running a skill
+          on the whole noggin). Not fixed yet: David wants to judge every case by watching it in the
+          live noggin first. His idea is a small bar at the bottom with a picker and Run, possibly
+          growing into short demos of anything in noggin. My proposal is to play them on a sample
+          noggin inside the panel; waiting for his answer.
+      - timestamp: '2026-12-30T14:15:06.986Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: prerequisites
+        added:
+          - i-20261230-141359-12c8ee
+      - timestamp: '2026-12-30T14:47:00.350Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: prerequisites
+        added:
+          - i-20261230-144657-eec93d
+        removed:
+          - i-20261230-141359-12c8ee
+      - timestamp: '2026-12-30T16:15:12.580Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Case 1 fixed (demo `add-below`; uncommitted): an item added with Add above, below, inside,
+          first, or last now grows out of the item whose menu or key was used. Before, the user's
+          icon flew there from whatever they'd changed last ("Announce it" in the sample). Waiting
+          for David to judge it in the demo. The other four wrong cases aren't touched yet: Escape
+          out of a blank item, rename/note/state/delete, pasting a link, and a skill on the whole
+          noggin.
+      - timestamp: '2026-12-30T17:43:01.367Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Add inside: the field now arrives out of the item it's added to, and on Enter it turns
+          into the finished item where it is (new "replace" animation, all three effects). Escape
+          closes it up in place. The same replace plays when naming a new item added above, below,
+          or last. Checked on film in all four views; in Pulse the item lands at the top under you,
+          so the words fly there. The Add inside demo now also plays in Orient and Pulse. Installed,
+          not committed. Next: David judges Escape on a blank item from Add above/below (it still
+          flies your icon back to where you were).
+      - timestamp: '2026-12-30T17:54:10.634Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          David agreed: Escape on a new blank item just closes it up where it is, and nothing flies.
+          Done for every way of adding a blank item. What closes up is the field the user saw, not a
+          flash of "(untitled)". Tried keeping the field until the item was deleted, but the
+          keyboard then lost its place in the list, so that was undone. Demo: `cancel-add`. Not
+          committed.
+      - timestamp: '2026-12-30T19:17:26.795Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          David agreed (2026-12-30) that his own icon should never fly to where he acts. Done in
+          every style, including Simple, which had its own copy of the flight: his icon just fades
+          in on the item he changed. Chats still travel between items. Filmed at half speed with the
+          demos "Rename an item", "Start an item", and "Delete an item": nothing flies, and delete
+          only closes the item up.
+
+
+          Side effect: pasting a link used to fly his icon to the original item. Now nothing is
+          drawn for it. Open question for David: should the new link come out of the original item?
+
+
+          Loaded into his panel. Not committed.
+      - timestamp: '2026-12-30T19:24:12.826Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Case 4 done. David agreed a pasted link should come out of the original item. It now does
+          in Natural and Flow; if the original is scrolled out of sight, the link comes from that
+          edge of the list. In Simple it slides in like any new item. Before, a new link drew
+          nothing, because noggin took it for the original. The same fix means removing a link now
+          closes it up. Orient and Pulse don't show links as rows, so nothing is drawn there. Test
+          added, filmed in Natural and Flow (Neuron) and Natural (Simple), installed in the live
+          panel, not committed. Next is case 5, a skill on the whole noggin; waiting on David for
+          where its card should come from.
+      - timestamp: '2026-12-30T21:43:32.492Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          An item's state icon now plays the "replace" animation whenever its state changes, in
+          Natural, Flow, Orient and Pulse. If a chat is on its way to the item, the icon waits for
+          it. When finishing an item frees another, the freed item's icon changes as the thread
+          reaches it. In Simple the new icon pops. Not covered: the details pane, Related panel and
+          dialogs. Installed, not committed.
+      - timestamp: '2026-12-30T22:25:59.377Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Case 15, moving an item, was listed as right ("it slides there") but it never animates:
+          measured in Natural (Neuron and Simple) and Flow, the rows jump in one step. The slide
+          that makes room for new items and closes gaps is never started when only the order
+          changes. Not fixed yet; waiting for David's go-ahead.
+      - timestamp: '2026-12-30T23:00:07.126Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Three changes, installed and not committed.
+
+
+          - **Moving an item:** the item slides to its new place with everything inside it, and the
+          others make room. When you drag, the item you dropped doesn't slide, because you already
+          carried it there.
+
+          - **Chats going between items:** only the chat's chip moves. It gathers up, travels, and
+          opens out on the other item. Neither row is touched, apart from the light tint an item
+          gets while a chat is on it. The whole row still animates when a chat adds or deletes an
+          item, because the item itself appears or disappears.
+
+          - **The "Delete an item" demo:** the link demo leaves a second row for the same item, and
+          the move demo then puts the original below it. Later demos picked the link's row, which
+          has no Delete. Demos now always use the item's own row.
+
+
+          Known gaps: in Simple, an item that moves to or from out of sight, or into a folded item,
+          still appears or disappears at once. In Flow, a state change moves an item to another
+          group and it jumps there.
+      - timestamp: '2026-12-30T23:30:26.526Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Both gaps are fixed and installed. In Simple, items now slide when they go out of sight,
+          come back into sight, or go into or out of a folded item. In Flow, an item slides to its
+          new group when its state changes, in every style. Simple also no longer misses the first
+          change after opening Flow, or changes after scrolling.
+    after:
+      - i-20261230-144657-eec93d
+  - key: i-20261230-174425-22d4e7
+    parentKey: i-20261229-220524-4a1404
+    title: Define the types of animation in an engineering doc
+    description: >-
+      David likes having the types of animation formally defined, and suggested keeping them in an
+      engineering doc for future reference (2026-12-30).
+
+
+      Today they're only implied by the code. There are three basic moves (leave, arrive, replace),
+      leave and arrive together make a move, and slide and react support them. The doc says what
+      each type means, what it needs (a start and an end, one place, or just the thing itself), and
+      which cases use it. The code should use the same names; today replace is called `turn`, and
+      react is `pop` and `bump`.
+
+
+      React also covers highlighting: drawing attention to something that changed where it is. Today
+      it only plays when something arrives at or leaves a thing, so it needs to be able to play by
+      itself, and to suit a whole row as well as an icon.
+
+
+      The names need David's agreement before they go in `docs/words.md`.
+    status: pending
+    createdAt: '2026-12-30T17:44:25.122Z'
+    createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    history:
+      - timestamp: '2026-12-30T17:44:25.122Z'
+        by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+        kind: created
+  - key: i-20261230-174425-9ab4e5
+    parentKey: i-20261229-220524-4a1404
+    title: Play the Simple animations through the same framework as the others
+    description: >-
+      Simple is older, separate code in `ui/src/NogginTree.tsx`: rows glide in and out with a fading
+      tint, and icons fly. David wants nothing left outside the framework (2026-12-30), and to get
+      to this soon after the run-through of the demos is finished and they're all right.
+
+
+      When it's done, Simple is one more style that draws the same types of animation, with the same
+      starts and ends as Neuron, Living cell, and Droplet, and the older code is gone. That includes
+      the part of it that still runs for a new row being typed into when another style is chosen.
+
+
+      Simple is also what plays on a computer without WebGL 2, so it can't depend on the drawing
+      code the other styles use. The framework currently assumes every style does.
+    status: pending
+    createdAt: '2026-12-30T17:44:25.122Z'
+    createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    history:
+      - timestamp: '2026-12-30T17:44:25.122Z'
+        by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+        kind: created
+    after:
+      - i-20261230-134536-4e6335
+  - key: i-20261230-174425-7e1e42
+    parentKey: i-20261229-220524-4a1404
+    title: Play the rename animation through the framework
+    description: >-
+      When someone else renames an item, the old title rolls out, the new one rolls in, and a tint
+      fades. That's older code in `ui/src/NogginTree.tsx`, and it plays the same way whichever style
+      is chosen. David wants nothing left outside the framework (2026-12-30), and to get to this
+      soon after the run-through of the demos is finished and they're all right.
+
+
+      In the framework's terms it's a replace plus a react. When it's done, each style draws it in
+      its own way, there's a demo for it, and the older code is gone.
+    status: pending
+    createdAt: '2026-12-30T17:44:25.122Z'
+    createdBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedBy: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+    lastChangedAt: '2026-12-30T17:44:25.122Z'
+    history:
+      - timestamp: '2026-12-30T17:44:25.122Z'
+        by: agent:copilot/2b4de6db-e5fe-4a02-b32b-da16ebe97f0b
+        kind: created
+    after:
+      - i-20261230-134536-4e6335
+  - key: i-20261230-144657-6150b7
+    parentKey: i-20261230-141359-12c8ee
+    title: Agree where the framework ends and a demo begins
+    description: >-
+      The design David agreed to on 2026-12-30.
+
+
+      **Recorded for each demo:** id, label (shown in the picker), description (one sentence on what
+      you'll see), group (picker heading), setup, and play.
+
+
+      ```ts
+
+      interface Demo<T> {
+        id: string; label: string; description: string; group: string;
+        setup(stage: Stage): Promise<T>;               // get everything ready
+        play(stage: Stage, ready: T): Promise<void>;   // the part you watch
+      }
+
+
+      interface Stage {
+        app: App;                           // everything this window can see, do, or ask for
+        undo(fn: () => unknown): void;      // how to put something back on Start over
+        cannotPlay(reason: string): never;  // can't be shown here, and why
+        wait(ms: number): Promise<void>;    // pacing; ends at once on Stop
+        stopped: AbortSignal;               // for other slow work, so Stop works
+      }
+
+      ```
+
+
+      **The one rule for setup:** when it finishes, what the demo needs is true, and if it was
+      already true, it changed nothing. Setup can run any code: put items in a noggin, make a noggin
+      on disk, or only check something and say why the demo can't play.
+
+
+      **Sharing:** when two demos need the same setup, it becomes a helper. The sample noggin is
+      just one helper, so there can be several samples, or none.
+
+
+      **Chaining:** the framework puts nothing back between demos, so each setup continues from
+      what's there. Start over runs every undo, newest first.
+
+
+      **Accepted costs:** the framework can't promise that nothing is saved, so a demo that creates
+      a file must register its own undo, and a crash could leave the file behind. A demo can only do
+      what its window can do: the panel can ask for a noggin to be created in the workspace folder,
+      but not deleted.
+    status: done
+    createdAt: '2026-12-30T14:46:57.049Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T14:46:57.049Z'
+    history:
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        to: done
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          Ruled out: having the framework itself find or make the items and chats a demo needs. It
+          was too tied to the animation demos. Finding or making something is now just how some
+          helpers work.
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: note
+        text: >-
+          From a rough trial outside the repo, using that earlier design: three demos ran in all six
+          orders, twice each on the same noggin, in Natural without a failure. In Orient only the
+          question demo played, because the menu button sits outside the item's row and a waiting
+          item isn't shown there. Flow and Pulse have no results. Noggin also holds its animations
+          still for 0.8 seconds after the animation setting changes, so a demo has to wait that out
+          before it plays.
+  - key: i-20261230-144657-b0f048
+    parentKey: i-20261230-141359-12c8ee
+    title: Choose the words people see in the demo bar
+    description: >-
+      "Demo", "Run", "Stop", and "Start over" are working names, and docs/words.md has no entry for
+      any of them. David has to agree to the words before they go on screen, and the document is
+      updated in the same change.
+    status: done
+    createdAt: '2026-12-30T14:46:57.049Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T14:56:04.432Z'
+    history:
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T14:48:24.067Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-30T14:56:04.432Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+  - key: i-20261230-144657-b161e2
+    parentKey: i-20261230-141359-12c8ee
+    title: Build the demo framework and its bar
+    description: >-
+      The list of demos, the picker, Run, Stop, and Start over, following the agreed interface. It
+      must work without knowing anything about items, chats, buttons, or animations.
+    status: done
+    createdAt: '2026-12-30T14:46:57.049Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T15:26:48.175Z'
+    history:
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T14:56:04.859Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-30T15:26:48.175Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261230-144657-6150b7
+      - i-20261230-144657-b0f048
+  - key: i-20261230-144657-0fb7e0
+    parentKey: i-20261230-141359-12c8ee
+    title: Build the first three demos and the helpers they need
+    description: >-
+      Three simple demos that test different parts of the design before any more are built:
+
+
+      - **Add an item below another**, from its menu: only the person acts, using the real controls.
+
+      - **A chat finishes an item another is waiting for:** only a chat acts, and setup needs two
+      related items.
+
+      - **A chat asks a question and you answer it:** both act.
+
+
+      To check chaining, play them in random order on the same noggin, from a fresh start and from
+      each other's leftovers. David judges these before the rest go ahead.
+    status: done
+    createdAt: '2026-12-30T14:46:57.049Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T15:26:48.708Z'
+    history:
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T15:02:00.775Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-30T15:26:48.708Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261230-144657-b161e2
+  - key: i-20261230-144657-eec93d
+    parentKey: i-20261230-141359-12c8ee
+    title: Build a demo for every animation case
+    description: >-
+      One demo for each of the 25 cases in the animation table, so David can watch each one live and
+      say whether it starts and ends in the right place. Only after he's happy with the first three
+      demos.
+    status: done
+    createdAt: '2026-12-30T14:46:57.049Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T16:51:11.851Z'
+    history:
+      - timestamp: '2026-12-30T14:46:57.049Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-30T16:22:01.666Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-30T16:51:11.851Z'
+        by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261230-144657-0fb7e0
+  - key: i-20261230-152647-e080f9
+    parentKey: null
+    title: Add above, below, and inside leave a blank item in Orient and Pulse
+    description: >-
+      Found while checking the demos in every view (105.4). In Orient and Pulse, choosing Add above,
+      Add below, or Add inside from an item's menu makes a blank "(untitled)" item but gives you
+      nowhere to type its name. Natural and Flow open the name for typing. The two views were never
+      given the "start naming this item" wiring that the other two have. Either let you type there,
+      or leave those choices out of the menu in those views. David hasn't decided which.
+    status: pending
+    createdAt: '2026-12-30T15:26:47.664Z'
+    createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+    lastChangedAt: '2026-12-30T15:26:47.664Z'
+    history:
+      - timestamp: '2026-12-30T15:26:47.664Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
         kind: created
 deleted:
@@ -20937,4 +21926,49 @@ deleted:
         to: in_progress
       - timestamp: '2026-12-29T21:51:05.420Z'
         by: agent:copilot/6f8a9c12-309c-4ddb-9776-660042ea53db
+        kind: deleted
+  - key: i-20261230-133809-1e2260
+    parentKey: i-20261229-220524-a1588d
+    title: again
+    status: pending
+    createdAt: '2026-12-30T13:38:10.336Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T13:39:04.915Z'
+    history:
+      - timestamp: '2026-12-30T13:38:10.336Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-30T13:39:04.915Z'
+        by: user
+        kind: deleted
+  - key: i-20261230-133751-06546a
+    parentKey: i-20261229-220524-a1588d
+    title: another
+    status: pending
+    createdAt: '2026-12-30T13:37:51.964Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T13:39:11.212Z'
+    history:
+      - timestamp: '2026-12-30T13:37:51.964Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-30T13:39:11.212Z'
+        by: user
+        kind: deleted
+  - key: i-20261230-133720-60731b
+    parentKey: i-20261229-220524-a1588d
+    title: test 123
+    status: pending
+    createdAt: '2026-12-30T13:37:21.350Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-30T13:39:16.175Z'
+    history:
+      - timestamp: '2026-12-30T13:37:21.350Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-30T13:39:16.175Z'
+        by: user
         kind: deleted

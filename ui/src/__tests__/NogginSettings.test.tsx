@@ -24,7 +24,7 @@ function memoryStorage(): Storage {
 }
 
 const ALL_APP_SETTINGS: readonly AppSettingId[] = [
-  'skills.runIn', 'agentTodos.enabled', 'noggin.openInNewChats',
+  'skills.runIn', 'agentTodos.enabled', 'demos.enabled', 'noggin.openInNewChats',
   'agent.sessionStartContext', 'agent.promptContext', 'agent.midTurnNudge', 'agent.progressReminder', 'agent.stopCheck',
   'agent.nextPromptReminder', 'agent.changeSummary', 'agent.subagentContext', 'agent.replaceAskUser',
 ];
@@ -113,6 +113,15 @@ describe('<NogginSettings>', () => {
     expect(document.documentElement.dataset.nogginIgnoreReducedMotion).toBe('true');
     await user.selectOptions(screen.getByLabelText('Theme'), 'dark');
     expect(store.get('theme')).toBe('dark');
+    const animations = screen.getByLabelText('Animations');
+    expect(within(animations).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['Off', 'Simple', 'Neuron', 'Living cell', 'Droplet']);
+    expect(document.documentElement.dataset.nogginAnimations).toBeUndefined();
+    await user.selectOptions(animations, 'off');
+    expect(store.get('ui.animations')).toBe('off');
+    expect(document.documentElement.dataset.nogginAnimations).toBe('off');
+    await user.selectOptions(animations, 'cell');
+    expect(document.documentElement.dataset.nogginAnimations).toBeUndefined();
 
     // Per-noggin settings live in PerNogginSettings, not Global settings.
     expect(screen.queryByLabelText('Title prefix')).not.toBeInTheDocument();

@@ -328,6 +328,7 @@ export function NogginPulse({
                               icon={agent.icon}
                               color={agent.color}
                               presence={presence}
+                              data-changes-by={agent.by}
                             />
                           </CollaboratorHoverCard>
                         ) : (

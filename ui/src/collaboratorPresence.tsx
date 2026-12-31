@@ -4,8 +4,12 @@
 // hover popovers without persisting non-noggin activity to `.noggin.yaml`.
 
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
+import type { Attachment } from '@noggin/engine';
 import type { LiveCollaboratorActivity, LiveCollaboratorPresenceMap } from './activity';
 import { ArchiveSessionProvider, type SessionHandler } from './internal/ArchiveSession';
+import type { WorkOptions } from './work.js';
+
+type AttachmentOpener = (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
 
 /** @public Metadata describing the connected Host Chat (or CLI Host conversation). */
 export interface ConnectedSessionInfo {
@@ -37,6 +41,7 @@ const EMPTY_SESSIONS: ReadonlyMap<string, ConnectedSessionInfo> = new Map();
 const CollaboratorPresenceContext = createContext<LiveCollaboratorPresenceMap>(EMPTY_PRESENCE);
 const ConnectedSessionContext = createContext<ConnectedSessionInfo | null>(null);
 const CollaboratorSessionsContext = createContext<ReadonlyMap<string, ConnectedSessionInfo>>(EMPTY_SESSIONS);
+const AttachmentOpenerContext = createContext<AttachmentOpener | undefined>(undefined);
 
 /** @public Props for {@link CollaboratorPresenceProvider}. */
 export interface CollaboratorPresenceProviderProps {
@@ -58,6 +63,11 @@ export interface CollaboratorPresenceProviderProps {
    * another app looks after its chat. The button is disabled and says so.
    */
   readonly archiveDisabledReason?: (collaboratorId: string, action: 'archive' | 'restore') => string | undefined;
+  /**
+   * Opens one of a collaborator's attachments from its card, which shows that
+   * it's waiting, or that it failed. Without it, only web addresses open.
+   */
+  readonly onOpenAttachment?: (attachment: Attachment, opts: WorkOptions) => Promise<unknown>;
   readonly children: ReactNode;
 }
 
@@ -69,6 +79,7 @@ export function CollaboratorPresenceProvider({
   onArchiveSession,
   onOpenSession,
   archiveDisabledReason,
+  onOpenAttachment,
   children,
 }: CollaboratorPresenceProviderProps): ReactElement {
   return (
@@ -82,7 +93,9 @@ export function CollaboratorPresenceProvider({
             onOpenSession={onOpenSession}
             archiveDisabledReason={archiveDisabledReason}
           >
-            {children}
+            <AttachmentOpenerContext.Provider value={onOpenAttachment}>
+              {children}
+            </AttachmentOpenerContext.Provider>
           </ArchiveSessionProvider>
         </CollaboratorSessionsContext.Provider>
       </ConnectedSessionContext.Provider>
@@ -99,6 +112,11 @@ export function useCollaboratorPresence(): LiveCollaboratorPresenceMap {
 export function useCollaboratorLiveActivity(by: string | undefined): LiveCollaboratorActivity | undefined {
   const map = useContext(CollaboratorPresenceContext);
   return by ? map.get(by) : undefined;
+}
+
+/** How the app opens a collaborator's attachments, if it can. */
+export function useAttachmentOpener(): AttachmentOpener | undefined {
+  return useContext(AttachmentOpenerContext);
 }
 
 /** @public Read the currently connected host session metadata, if any. */

@@ -181,6 +181,7 @@ function OrientIcons({
               color={cursor.color}
               presence={cursor.phase}
               actionKind={cursor.kind}
+              data-attention-by={cursor.by}
             />
           </CollaboratorHoverCard>
         );

@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { openNoggin as engineOpenNoggin } from '../engine/noggin-api.mjs';
 import '../engine/providers/http.mjs'; // registers http:// and https:// (read-only)
+import '../engine/providers/memory.mjs'; // registers memory://, for the sample noggin demos use
 import { createFileNoggin, normalizeAttachmentTarget, resolveAttachmentTarget } from '../engine/providers/file.mjs';
 import { createNogginRpcServer } from '../rpc/src/index.ts';
 import { discoverWorkspaceNoggins } from './host-state.mjs';

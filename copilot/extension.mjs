@@ -52,7 +52,7 @@ import { createNotificationActions } from './notification-actions.mjs';
 import { createRefusedReplies } from './refused-replies.mjs'; // vscode#351856
 import { createNotificationReconciler } from './notification-reconciler.mjs';
 import { createOwnChatFinder } from './own-chat.mjs';
-import { createOwnDetails, createOwnFolder } from './own-details.mjs';
+import { createOwnAttachments, createOwnDetails, createOwnFolder } from './own-details.mjs';
 import { createQuestionWaiter } from './question-waiter.mjs';
 import {
   SKILL_COMMAND_DESCRIPTION,
@@ -148,11 +148,24 @@ function hostName() {
   return hostKnown || isWithoutHost ? 'copilot-cli' : undefined;
 }
 
+const ownAttachments = createOwnAttachments({
+  read: () => vscode.readOwnAttachments(lookupLimit()),
+  log: logWarning,
+});
+
 const ownDetails = createOwnDetails({
   getStore: () => stateDb().collaborators,
   getChat: () => {
     const { path: workspace, isWorktree: worktree, branch } = ownFolder.get();
-    return { id: activeCollaboratorId(), host: hostName(), workspace, worktree, branch };
+    return {
+      id: activeCollaboratorId(),
+      host: hostName(),
+      workspace,
+      worktree,
+      branch,
+      // Without the Host Chat, `id` isn't the one its card goes by.
+      attachments: hostChatId ? ownAttachments.get() : undefined,
+    };
   },
 });
 
@@ -383,6 +396,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       vscodeWait.asked();
       try {
         const hostSession = await readOwnHostSession();
+        if (isAgentHost) void ownAttachments.refresh().then(() => ownDetails.mayHaveChanged());
         if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {});
         const titleUpdates = new Map();
         const ownChat = ownChatFinder.known(hostSession, hostChatId);
@@ -433,7 +447,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       }
       await requestTracker.identified();
       broadcastSession();
-      ownDetails.folderMayHaveChanged();
+      ownDetails.mayHaveChanged();
       return describeOwnChat(convId);
     })().finally(() => { hostRefresh = undefined; });
   }
@@ -574,6 +588,8 @@ const nogginHooks = createNogginHooks({
     if (!hostChatId) {
       void resolveHostChat(harnessConversationId);
     }
+    // What the turn made has just been recorded, and VS Code can stop the chat 10 seconds from now.
+    if (!busy) void Promise.resolve(hostRefresh).then(() => runHostRefresh(harnessConversationId));
     broadcastSession();
   },
   waitingCards: (prompt) => {
@@ -1428,7 +1444,7 @@ copilot.on('session.context_changed', (ev) => {
   if (nextRoot === lastWorkspacePath) {
     if (nextBranch) {
       broadcastSession();
-      ownDetails.folderMayHaveChanged();
+      ownDetails.mayHaveChanged();
     }
     return;
   }

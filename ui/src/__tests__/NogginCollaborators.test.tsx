@@ -1269,6 +1269,60 @@ describe('<NogginCollaborators>', () => {
     await noggin.dispose();
   });
 
+  it('lists what a chat made or looked at on its card, a line for each type, and shows a failed opening on that entry', async () => {
+    const user = userEvent.setup();
+    const by = 'agent:copilot/a';
+    const noggin = await openMemoryNoggin({
+      initialDocument: { schemaVersion: 1, collaborators: [{ id: by, name: 'Chat A', color: 1 }], items: [] },
+    });
+    const cardWith = (attachments: LiveCollaboratorActivity['attachments'], onOpenAttachment?: () => Promise<unknown>) => (
+      <CollaboratorPresenceProvider presence={new Map([[by, { ...activeAgo(2), attachments }]])} onOpenAttachment={onOpenAttachment}>
+        <CollaboratorHoverCard noggin={noggin} by={by} name="Chat A" icon="copilot" color={1} presence="active" scope={{ kind: 'all' }} open>
+          <button type="button">Trigger</button>
+        </CollaboratorHoverCard>
+      </CollaboratorPresenceProvider>
+    );
+    const attachments = [
+      { kind: 'other', target: 'vscode://x/y', label: 'Panel' },
+      { kind: 'file', target: 'file:///c:/work/spec.md', label: 'Login spec', role: 'reference' },
+      { kind: 'pull_request', target: 'https://dev.azure.com/octo/app/_git/app/pullrequest/34?_a=files', label: 'PR 34: Add tests' },
+      { kind: 'commit', target: '0123abcdef', label: 'Add a test' },
+      { kind: 'file', target: 'c:\\work\\Shot.PNG' },
+      { kind: 'pull_request', target: 'https://github.com/octo/app/pull/12', label: 'Fix login', role: 'output' },
+    ] as const;
+    const open = vi.fn(async () => { throw new Error('The file is gone.'); });
+    const { rerender } = render(cardWith(attachments, open));
+
+    const card = screen.getByRole('group', { name: 'Attachments' });
+    const names = (role: string) => within(card).queryAllByRole(role).map((el) => el.textContent);
+    expect(within(card).getAllByRole('list').map((line) => within(line).getAllByRole('listitem').map((li) => [
+      ...[...li.querySelectorAll('.codicon')].map((icon) => icon.className.match(/codicon-([\w-]+)/)![1]), li.textContent,
+    ]))).toEqual([
+      [['git-pull-request', 'PR 34: Add tests'], ['git-pull-request', 'Fix login#12']],
+      [['git-commit', 'Add a test0123abc']],
+      [['file', 'eye', 'spec.md'], ['file', 'Shot.PNG']],
+      [['link', 'Panel']],
+    ]);
+    expect(names('button')).toEqual(['PR 34: Add tests', 'Fix login#12', 'spec.md', 'Shot.PNG', 'Panel']);
+
+    const file = within(card).getByRole('button', { name: /spec\.md/ });
+    expect(file).toHaveAttribute('title', 'Login spec\nfile:///c:/work/spec.md');
+    await user.click(file);
+    expect(open).toHaveBeenCalledWith({ target: 'file:///c:/work/spec.md', label: 'Login spec' }, expect.anything());
+    await user.click(await within(file).findByRole('button', { name: 'Opening the attachment failed' }));
+    expect(await screen.findByText('The file is gone.')).toBeInTheDocument();
+    expect(open).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.getByRole('group', { name: 'Attachments' })).toBeInTheDocument();
+
+    // Without a way to open files, only web addresses are links.
+    rerender(cardWith(attachments));
+    expect(names('button')).toEqual(['PR 34: Add tests', 'Fix login#12']);
+
+    rerender(cardWith([]));
+    expect(screen.queryByRole('group', { name: 'Attachments' })).toBeNull();
+    await noggin.dispose();
+  });
   it('opens the appearance popover when clicking the hover card avatar, persists custom color and semantic icon, and resets to default', async () => {
     const noggin = await openMemoryNoggin();
     await verbs.add(noggin, { by: 'agent:copilot/s1', byName: 'Release prep', title: 'Ship v1' });

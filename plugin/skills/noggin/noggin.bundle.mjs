@@ -383,6 +383,7 @@ __export(noggin_api_exports, {
   freezeDocument: () => freezeDocument,
   isAssociatedWith: () => isAssociatedWith,
   isLink: () => isLink,
+  newKey: () => newKey,
   normalizeDocument: () => normalizeDocument,
   normalizeHistoryEntry: () => normalizeHistoryEntry,
   normalizeItemHistory: () => normalizeItemHistory,

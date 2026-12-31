@@ -140,7 +140,7 @@ function nowIso(ctx) {
   return d.toISOString();
 }
 
-function newKey(ctx) {
+export function newKey(ctx) {
   if (ctx && typeof ctx.newKey === 'function') return ctx.newKey();
   const d = new Date();
   const pad = (n, w = 2) => String(n).padStart(w, '0');

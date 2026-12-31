@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from 'react';
 import { isLink, type ChangeEvent, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
-import { nogginSettingsKey, type CollaboratorReading } from '@noggin/settings';
+import { nogginSettingsKey, type CollaboratorAttachment, type CollaboratorReading } from '@noggin/settings';
 import type { NogginNode } from './types';
 
 /** Formal collaborator presence tiers, ordered from most to least recent. */
@@ -95,6 +95,8 @@ export interface LiveCollaboratorActivity {
   readonly workspace?: string;
   readonly worktree?: boolean;
   readonly branch?: string;
+  /** What its session made or looked at, newest first. Given only for sessions of this app. */
+  readonly attachments?: readonly CollaboratorAttachment[];
 }
 
 /** Collaborator ID -> in-memory live activity state. */

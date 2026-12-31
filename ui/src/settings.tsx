@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { SETTINGS, type SettingId, type SettingValue, type SettingsStore } from '@noggin/settings';
+import { toAnimations } from './internal/animations';
 import { startWork } from './work.js';
 
 const SettingsContext = createContext<SettingsStore | null>(null);
@@ -18,9 +19,11 @@ export interface NogginSettingsProviderProps {
   children?: ReactNode;
 }
 
-/** Sync global motion preference onto `<html>` so CSS `@media (prefers-reduced-motion)` rules respect it. */
+/** Sync the global motion settings onto `<html>` so CSS animations and `@media (prefers-reduced-motion)` rules respect them. */
 function MotionPreferenceBridge() {
   const [ignoreReducedMotion] = useSetting('ui.ignoreReducedMotion');
+  const [animations] = useSetting('ui.animations');
+  const off = toAnimations(animations) === 'off';
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -30,15 +33,27 @@ function MotionPreferenceBridge() {
       delete root.dataset.nogginIgnoreReducedMotion;
     };
   }, [ignoreReducedMotion]);
+  useEffect(() => {
+    if (!off || typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.dataset.nogginAnimations = 'off';
+    return () => {
+      delete root.dataset.nogginAnimations;
+    };
+  }, [off]);
   return null;
 }
 
+/** Inside another provider, whose settings the page as a whole follows. */
+const IsNested = createContext(false);
+
 /** @public Supplies the {@link SettingsStore} that {@link useSetting} reads and writes. */
 export function NogginSettingsProvider({ store, children }: NogginSettingsProviderProps) {
+  const isNested = useContext(IsNested);
   return (
     <SettingsContext.Provider value={store}>
-      <MotionPreferenceBridge />
-      {children}
+      {!isNested && <MotionPreferenceBridge />}
+      <IsNested.Provider value>{children}</IsNested.Provider>
     </SettingsContext.Provider>
   );
 }

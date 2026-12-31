@@ -21,6 +21,7 @@ import { Icon } from '../Icon';
 import { folderDisplayName, normalizeWorkspacePath } from '../nogginStackStore';
 import { ActivityEntryRow } from './ActivityEntryRow';
 import { CollaboratorAppearancePopover } from './CollaboratorAppearancePopover';
+import { CollaboratorAttachments } from './CollaboratorAttachments';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
 import { projectHistoryEvents } from './timelineView';
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
@@ -340,6 +341,7 @@ export function CollaboratorHoverCard({
             )}
           </header>
           {works.length > 0 && <div className="noggin-collab-card-work"><WorkDetails works={works} /></div>}
+          <CollaboratorAttachments attachments={live?.attachments} />
 
           <div className="noggin-collab-card-body">
             {shownEvents.length === 0 && !activeRead ? (

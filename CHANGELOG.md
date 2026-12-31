@@ -68,6 +68,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.27.0] - 2026-12-30
+
+### Added
+
+- **Animations show what just changed.** Items slide when they move or go to
+  another group, a finished item shows what it frees up, and a chat's work
+  flows out of that chat. Choose **Neuron** (the default), **Living cell**,
+  **Droplet**, **Simple**, or **Off** under **Animations** in Global settings.
+- **Demos** play noggin's features by themselves in the panel, on a sample
+  noggin that never touches yours. Turn on **Show demos** in Global settings.
+  **Slow** runs them, and every other animation, at half speed.
+- **A chat's card lists what it made or looked at:** pull requests, issues,
+  commits, websites, and files, each a link. An eye marks what it only looked
+  at. Older chats show theirs after they next run.
+
+### Fixed
+
+- A new item no longer changes identity for a moment as it's saved.
+
 ## [v0.26.0] - 2026-12-29
 
 ### Added

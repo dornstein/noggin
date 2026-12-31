@@ -9,6 +9,7 @@ import { displayLocationLabel } from './nogginStackStore';
 import { SETTINGS_SPOT, settingWork, useSavedSetting, useSetting } from './settings';
 import { WorkButton, WorkIndicator } from './WorkIndicator';
 import { nogginSpot, type WorkOptions } from './work.js';
+import { ANIMATION_OPTIONS } from './internal/animations';
 import { useViewSource } from './internal/nogginWork';
 import {
   nogginInstructionsWork,
@@ -56,7 +57,7 @@ type BooleanSettingId = {
 }[SettingId];
 
 /** @public A setting only some apps use, shown by {@link NogginSettings} when the app says it uses it. */
-export type AppSettingId = 'skills.runIn' | 'agentTodos.enabled' | 'noggin.openInNewChats' | (typeof AGENT_SETTINGS)[number]['id'];
+export type AppSettingId = 'skills.runIn' | 'agentTodos.enabled' | 'noggin.openInNewChats' | 'demos.enabled' | (typeof AGENT_SETTINGS)[number]['id'];
 
 /** @public Props for {@link NogginSettings}. */
 export interface NogginSettingsProps {
@@ -107,10 +108,16 @@ export function NogginSettings({
   const showOpenInNewChats = appSettings.includes('noggin.openInNewChats') && matchesTokens(tokens, [
     'Display', 'noggin.openInNewChats', 'Open the noggin in new chats', SETTINGS['noggin.openInNewChats'].description,
   ]);
+  const showAnimations = matchesTokens(tokens, [
+    'Display', 'ui.animations', 'Animations', SETTINGS['ui.animations'].description, ...ANIMATION_OPTIONS.flat(),
+  ]);
   const showIgnoreReducedMotion = matchesTokens(tokens, [
     'Display', 'ui.ignoreReducedMotion', 'Ignore Windows prefers-reduced-motion controls', SETTINGS['ui.ignoreReducedMotion'].description,
   ]);
-  const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showOpenInNewChats || showIgnoreReducedMotion;
+  const showDemos = appSettings.includes('demos.enabled') && matchesTokens(tokens, [
+    'Display', 'demos.enabled', 'Show demos', SETTINGS['demos.enabled'].description,
+  ]);
+  const showDisplaySection = showTheme || showStateColoredTitles || showWordWrap || showAutoCollapse || showOpenInNewChats || showAnimations || showIgnoreReducedMotion || showDemos;
 
   const visibleAgentSettings = useMemo(
     () => AGENT_SETTINGS.filter(({ id, label }) => appSettings.includes(id) && matchesTokens(tokens, [
@@ -207,11 +214,25 @@ export function NogginSettings({
                     description={SETTINGS['noggin.openInNewChats'].description}
                   />
                 )}
+                {showAnimations && (
+                  <ChoiceSetting
+                    id="ui.animations"
+                    label="Animations"
+                    options={ANIMATION_OPTIONS}
+                  />
+                )}
                 {showIgnoreReducedMotion && (
                   <BooleanSetting
                     id="ui.ignoreReducedMotion"
                     label="Ignore Windows prefers-reduced-motion controls"
                     description={SETTINGS['ui.ignoreReducedMotion'].description}
+                  />
+                )}
+                {showDemos && (
+                  <BooleanSetting
+                    id="demos.enabled"
+                    label="Show demos"
+                    description={SETTINGS['demos.enabled'].description}
                   />
                 )}
               </NogginSection>
@@ -501,7 +522,7 @@ function BooleanSetting({ id, noggin, label, description }: {
 }
 
 function ChoiceSetting({ id, noggin, label, description, options }: {
-  id: 'theme' | 'skills.runIn';
+  id: 'theme' | 'skills.runIn' | 'ui.animations';
   noggin?: string;
   label: string;
   description?: string;

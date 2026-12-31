@@ -836,6 +836,11 @@ export function freezeDocument(doc: NogginDocument): NogginDocument;
 export function diffDocuments(prev: NogginDocument, next: NogginDocument): (ItemChange | DocumentChange)[];
 
 /**
+ * @internal Make a key for a new item: `ctx.newKey`'s if it has one.
+ */
+export function newKey(ctx?: VerbContext): string;
+
+/**
  * @internal For providers: run a `transact` plan on a frozen document, without saving.
  */
 export function runTransactionPlan<R = void>(

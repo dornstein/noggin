@@ -7761,6 +7761,13 @@ var SETTINGS = {
     default: false,
     description: "Keep noggin animations running even when the OS or RDP reports prefers-reduced-motion."
   },
+  "ui.animations": {
+    id: "ui.animations",
+    kind: "global",
+    type: "string",
+    default: "neuron",
+    description: "How noggin shows what just changed: 'off', 'simple', 'neuron', 'cell', or 'droplet'. The last three use 'simple' where WebGL 2 isn't available."
+  },
   "theme": {
     id: "theme",
     kind: "global",
@@ -7809,6 +7816,13 @@ var SETTINGS = {
     type: "string[]",
     default: [],
     description: "Statuses the Agent todos panel filters out: any of 'ready', 'in_progress', 'done', 'paused', 'waiting', 'unknown'."
+  },
+  "demos.enabled": {
+    id: "demos.enabled",
+    kind: "global",
+    type: "boolean",
+    default: false,
+    description: "Show a bar at the bottom for playing short demos of how noggin works."
   },
   "agent.instructions": {
     id: "agent.instructions",
@@ -9129,18 +9143,25 @@ import path4 from "node:path";
 
 // settings/src/collaborators.ts
 var isNewer = (at, than) => than === void 0 || Date.parse(at) > Date.parse(than);
+var isSameList = (a, b) => a.length === b.length && a.every((entry, i) => ["kind", "target", "label", "role"].every((field2) => entry[field2] === b[i][field2]));
 function applyCollaboratorChanges(rows, id, changes) {
   const before = rows.find((row) => row.id === id);
   if (!before && !changes.seenAt) return rows;
   const after = before ? { ...before } : { id, seenAt: changes.seenAt };
   if (changes.seenAt && isNewer(changes.seenAt, before?.seenAt)) after.seenAt = changes.seenAt;
   if (changes.reading && isNewer(changes.reading.at, before?.reading?.at)) after.reading = changes.reading;
-  if (changes.workspace) {
-    const isSameFolder = before?.workspace === changes.workspace && before.host === changes.host;
+  if ((changes.workspace || changes.attachments) && before?.host !== changes.host) {
     after.host = changes.host;
+    after.workspace = after.worktree = after.branch = after.attachments = void 0;
+  }
+  if (changes.workspace) {
+    const isSameFolder = after.workspace === changes.workspace;
     after.workspace = changes.workspace;
-    after.worktree = (changes.worktree ?? (isSameFolder && before.worktree)) || void 0;
-    after.branch = changes.branch || (isSameFolder ? before.branch : void 0);
+    after.worktree = (changes.worktree ?? (isSameFolder && after.worktree)) || void 0;
+    after.branch = changes.branch || (isSameFolder ? after.branch : void 0);
+  }
+  if (changes.attachments && !isSameList(changes.attachments, after.attachments ?? [])) {
+    after.attachments = changes.attachments.length > 0 ? changes.attachments : void 0;
   }
   const isSame = before && Object.keys(after).every((field2) => after[field2] === before[field2]);
   if (isSame) return rows;
@@ -10150,6 +10171,140 @@ import os4 from "node:os";
 import path7 from "node:path";
 import { fileURLToPath, pathToFileURL as pathToFileURL2 } from "node:url";
 
+// engine/providers/memory.mjs
+var memoryProvider = {
+  scheme: "memory",
+  async open(location, opts) {
+    const label = String(location || "") || "in-memory";
+    const noggin = new MemoryNoggin(label, opts);
+    await noggin._init();
+    return noggin;
+  }
+};
+providers.register(memoryProvider);
+var MemoryNoggin = class {
+  constructor(label, opts = {}) {
+    this.location = `memory://${label}`;
+    this.readOnly = false;
+    this._label = label;
+    this._initial = opts.initialDocument || null;
+    this._verbCtx = opts.now || opts.newKey ? { now: opts.now, newKey: opts.newKey } : void 0;
+    this._doc = { schemaVersion: SCHEMA_VERSION, items: [] };
+    this._changeListeners = /* @__PURE__ */ new Set();
+    this._errorListeners = /* @__PURE__ */ new Set();
+    this._disposed = false;
+    this._tail = Promise.resolve();
+    this.onDidChange = (handler) => {
+      this._changeListeners.add(handler);
+      return { dispose: () => this._changeListeners.delete(handler) };
+    };
+    this.onDidError = (handler) => {
+      this._errorListeners.add(handler);
+      return { dispose: () => this._errorListeners.delete(handler) };
+    };
+    bindNogginVerbs(this);
+  }
+  async _init() {
+    const seed = this._initial ? normalizeDocument(structuredClone(this._initial)) : { schemaVersion: SCHEMA_VERSION, items: [] };
+    this._doc = freezeDocument(seed);
+  }
+  // ── Read accessors ──────────────────────────────────────────────────
+  get items() {
+    return this._doc.items;
+  }
+  get roots() {
+    return childrenOf({ items: this._doc.items }, null);
+  }
+  get title() {
+    return this._doc.title ?? "";
+  }
+  get instructions() {
+    return this._doc.instructions ?? "";
+  }
+  get skills() {
+    return this._doc.skills ?? [];
+  }
+  get collaborators() {
+    return this._doc.collaborators ?? [];
+  }
+  get deleted() {
+    return this._doc.deleted ?? [];
+  }
+  findByKey(k) {
+    return k ? findByKey4(this._doc.items, k) : null;
+  }
+  childrenOf(k) {
+    return childrenOf({ items: this._doc.items }, k ?? null);
+  }
+  pathOf(item) {
+    return pathOf({ items: this._doc.items }, item);
+  }
+  resolvePath(p) {
+    return resolvePath({ items: this._doc.items }, p);
+  }
+  tryResolvePath(p) {
+    return tryResolvePath({ items: this._doc.items }, p);
+  }
+  // ── The only mutator ────────────────────────────────────────────────
+  /**
+   * Execute an atomic read-plan-apply transaction. Serialized through
+   * the tail-promise so concurrent callers never interleave.
+   */
+  transact(plan, { signal } = {}) {
+    if (this._disposed) {
+      return Promise.reject(new NogginError("memory: noggin disposed", { code: "disposed", exitCode: 2 }));
+    }
+    if (typeof plan !== "function") {
+      return Promise.reject(new NogginError("transact requires a plan function", { code: "invalid-op", exitCode: 2 }));
+    }
+    const run = async () => {
+      signal?.throwIfAborted();
+      const done = runTransactionPlan(this._doc, plan);
+      this._doc = done.after;
+      if (done.changes.length > 0) this._fireChange(done.changes);
+      return done;
+    };
+    const next = this._tail.then(run);
+    this._tail = next.catch(() => {
+    });
+    return next;
+  }
+  async dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    try {
+      await this._tail;
+    } catch {
+    }
+    this._changeListeners.clear();
+    this._errorListeners.clear();
+  }
+  describe() {
+    return this.location;
+  }
+  _fireChange(event) {
+    for (const h of [...this._changeListeners]) {
+      try {
+        h(event);
+      } catch (err) {
+        this._fireError(err);
+      }
+    }
+  }
+  _fireError(err) {
+    for (const h of [...this._errorListeners]) {
+      try {
+        h(err);
+      } catch {
+      }
+    }
+  }
+};
+function findByKey4(items, key) {
+  for (const it of items) if (it.key === key) return it;
+  return null;
+}
+
 // rpc/src/envelope.ts
 function isRequest(msg) {
   return msg.type === "request";
@@ -10555,12 +10710,12 @@ function createNogginRpcServer(opts) {
   for (const verb of Object.keys(verbs)) {
     if (verb === "show" || verb === "copy") continue;
     const run = verbs[verb];
-    server.on(`verb.${verb}`, ({ sessionId, opts: opts2, clientOpId }, { signal }) => {
+    server.on(`verb.${verb}`, ({ sessionId, opts: opts2, clientOpId, newKeys }, { signal }) => {
       const entry = requireSession(sessions, sessionId);
       return entry.verbQueue.run(async () => {
         entry.activeClientOpId = clientOpId;
         try {
-          return await run(entry.noggin, opts2, { signal });
+          return await run(entry.noggin, opts2, { signal, ...newKeys?.length ? { newKey: repeating(newKeys) } : {} });
         } finally {
           entry.activeClientOpId = void 0;
         }
@@ -10706,6 +10861,10 @@ function cloneHistoryEntry2(entry) {
     };
   }
   return { ...entry };
+}
+function repeating(keys) {
+  let next = 0;
+  return () => keys[next++ % keys.length];
 }
 function requireSession(sessions, sessionId) {
   const entry = sessions.get(sessionId);
@@ -12059,6 +12218,34 @@ function parseSessions(rawText) {
     if (info?.id) out.push(info);
   }
   return out;
+}
+var NO_ATTACHMENTS = "No artifacts or references recorded for this chat.";
+var ATTACHMENT = /^\S+ \((\w+), (artifact|reference)\) (.*)$/;
+var ATTACHMENT_TARGET = /^(?:[a-z][a-z\d+.-]+:\/\/.+|[a-z][a-z\d+.-]+:\S+|[a-z]:[\\/].+|(?:~|\.{1,2})?[\\/].+|[\da-f]{7,64})$/i;
+var ATTACHMENT_KINDS = { pullRequest: "pull_request", issue: "issue", commit: "commit", website: "page", file: "file" };
+function parseAttachments(rawText) {
+  let text = rawText.trim();
+  if (text === NO_ATTACHMENTS) return [];
+  if (!ATTACHMENT.test(text.split(/\r?\n/, 1)[0])) text = readOffloadedToolText(rawText)?.trim() ?? "";
+  const entries = [];
+  for (const line of text.split(/\r?\n/)) {
+    const [, type, role, rest] = line.match(ATTACHMENT) ?? [];
+    if (type) entries.push({ type, role, rest });
+    else if (entries.length > 0) entries.at(-1).rest += ` ${line}`;
+    else throw new Error("VS Code's list of artifacts and references isn't in the form noggin knows");
+  }
+  return entries.reverse().flatMap(({ type, role, rest }) => {
+    const dash = rest.lastIndexOf(" \u2014 ");
+    const target = dash < 0 ? "" : rest.slice(dash + 3).trim();
+    if (!ATTACHMENT_TARGET.test(target)) return [];
+    const label = cleanTitle(rest.slice(0, dash));
+    return [{
+      kind: Object.hasOwn(ATTACHMENT_KINDS, type) ? ATTACHMENT_KINDS[type] : "other",
+      target,
+      ...label ? { label } : {},
+      role: role === "artifact" ? "output" : "reference"
+    }];
+  });
 }
 function mergeSessions(sessions) {
   const byId = /* @__PURE__ */ new Map();
@@ -13532,6 +13719,24 @@ function createOwnFolder() {
     }
   };
 }
+function createOwnAttachments({ read, log = console.error }) {
+  let known;
+  let lastError;
+  return {
+    /** Undefined until it's been read. */
+    get: () => known,
+    /** Never throws. */
+    async refresh() {
+      try {
+        known = await read();
+        lastError = void 0;
+      } catch (error) {
+        if (error.message !== lastError) log(`noggin: couldn't read this chat's artifacts and references: ${error.message}`);
+        lastError = error.message;
+      }
+    }
+  };
+}
 function createOwnDetails({ getStore, getChat, log = console.error }) {
   let lastError;
   async function save(id, changes) {
@@ -13543,17 +13748,21 @@ function createOwnDetails({ getStore, getChat, log = console.error }) {
       lastError = error.message;
     }
   }
-  const folder = ({ host, workspace, worktree, branch }) => host && workspace ? { host, workspace, ...worktree === void 0 ? {} : { worktree }, ...branch ? { branch } : {} } : null;
+  const fromHost = ({ host, workspace, worktree, branch, attachments }) => host && (workspace || attachments) ? {
+    host,
+    ...workspace ? { workspace, ...worktree === void 0 ? {} : { worktree }, ...branch ? { branch } : {} } : {},
+    ...attachments ? { attachments } : {}
+  } : null;
   return {
     /** @param {CollaboratorChanges} activity  What a tool call did. */
     used(activity) {
       const chat = getChat();
-      if (chat.id) void save(chat.id, { ...activity, ...folder(chat) });
+      if (chat.id) void save(chat.id, { ...activity, ...fromHost(chat) });
     },
-    /** Call whenever the folder or branch may have changed. Doesn't count as activity. */
-    folderMayHaveChanged() {
+    /** Call whenever the folder, branch, or attachments may have changed. Doesn't count as activity. */
+    mayHaveChanged() {
       const chat = getChat();
-      const changes = folder(chat);
+      const changes = fromHost(chat);
       if (chat.id && changes) void save(chat.id, changes);
     }
   };
@@ -14453,6 +14662,12 @@ function createVsCodeBridge({ callTool, importHost, graceMs }) {
     /** The session this chat is in, with its chats. */
     readSession: async (options) => parseSession(await callTool("get_current_session", {}, options)),
     /**
+     * What this chat made or looked at, such as pull requests and files, newest
+     * first. VS Code gives a chat only its own list. Fails when VS Code can't
+     * say, rather than saying there are none.
+     */
+    readOwnAttachments: async (options) => parseAttachments(await callTool("list_artifacts_and_references", {}, options)),
+    /**
      * Every chat that isn't archived, in any workspace, plus the archived ones
      * of `workspace` unless `includeArchived` is false. Fails when VS Code
      * can't say which chats there are, rather than saying there are none.
@@ -14619,11 +14834,23 @@ function hostName() {
   if (isAgentHost) return "vscode";
   return hostKnown || isWithoutHost ? "copilot-cli" : void 0;
 }
+var ownAttachments = createOwnAttachments({
+  read: () => vscode.readOwnAttachments(lookupLimit()),
+  log: logWarning
+});
 var ownDetails = createOwnDetails({
   getStore: () => stateDb().collaborators,
   getChat: () => {
     const { path: workspace, isWorktree: worktree, branch } = ownFolder.get();
-    return { id: activeCollaboratorId(), host: hostName(), workspace, worktree, branch };
+    return {
+      id: activeCollaboratorId(),
+      host: hostName(),
+      workspace,
+      worktree,
+      branch,
+      // Without the Host Chat, `id` isn't the one its card goes by.
+      attachments: hostChatId ? ownAttachments.get() : void 0
+    };
   }
 });
 function buildSessionSnapshot(fallbackHarnessConversationId) {
@@ -14837,6 +15064,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       vscodeWait.asked();
       try {
         const hostSession = await readOwnHostSession();
+        if (isAgentHost) void ownAttachments.refresh().then(() => ownDetails.mayHaveChanged());
         if (!hostChatId && convId) await stateDb().chat(convId).whenRead(STATE_WAIT_MS).catch(() => {
         });
         const titleUpdates = /* @__PURE__ */ new Map();
@@ -14889,7 +15117,7 @@ async function runHostRefresh(fallbackHarnessConversationId) {
       }
       await requestTracker.identified();
       broadcastSession();
-      ownDetails.folderMayHaveChanged();
+      ownDetails.mayHaveChanged();
       return describeOwnChat(convId);
     })().finally(() => {
       hostRefresh = void 0;
@@ -15011,6 +15239,7 @@ var nogginHooks = createNogginHooks({
     if (!hostChatId) {
       void resolveHostChat(harnessConversationId);
     }
+    if (!busy) void Promise.resolve(hostRefresh).then(() => runHostRefresh(harnessConversationId));
     broadcastSession();
   },
   waitingCards: (prompt) => {
@@ -15726,7 +15955,7 @@ copilot.on("session.context_changed", (ev) => {
   if (nextRoot === lastWorkspacePath) {
     if (nextBranch) {
       broadcastSession();
-      ownDetails.folderMayHaveChanged();
+      ownDetails.mayHaveChanged();
     }
     return;
   }

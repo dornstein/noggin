@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { openStateDb } from '../settings/src/state-db.ts';
-import { createOwnDetails, createOwnFolder } from './own-details.mjs';
+import { createOwnAttachments, createOwnDetails, createOwnFolder } from './own-details.mjs';
 
 const ID = 'agent:copilot/chat-1';
 const READING = { nogginUri: 'file:///c:/work/.noggin.yaml', key: 'i-1', at: '2026-12-28T10:00:00.000Z' };
@@ -56,7 +56,7 @@ describe('the folder this chat works in', () => {
 
     folder.chatIsIn('C:\\notes', null);
     folder.hostSays(FIX);
-    details.folderMayHaveChanged();
+    details.mayHaveChanged();
     await vi.waitFor(() => expect(rows()).toEqual([{ id: ID, ...USED, host: 'vscode', workspace: 'C:\\notes' }]));
   });
 });
@@ -79,28 +79,61 @@ describe('saving what this chat is doing', () => {
   it('saves a new branch without the chat looking active', async () => {
     const chat = { id: ID, host: 'vscode', workspace: 'C:\\work', branch: 'main' };
     const details = detailsOf(chat);
-    details.folderMayHaveChanged();
+    details.mayHaveChanged();
     await settle();
     expect(rows()).toEqual([]);
 
     details.used(USED);
     chat.branch = 'fix';
-    details.folderMayHaveChanged();
+    details.mayHaveChanged();
     await vi.waitFor(() => expect(rows()[0]?.branch).toBe('fix'));
     expect(rows()[0].seenAt).toBe(USED.seenAt);
   });
 
-  it('writes nothing for an idle chat, however often the folder is checked', async () => {
-    const details = detailsOf({ id: ID, host: 'vscode', workspace: 'C:\\work', branch: 'main' });
+  it('writes nothing for an idle chat, however often it is checked', async () => {
+    const chat = { id: ID, host: 'vscode', workspace: 'C:\\work', branch: 'main' };
+    const details = createOwnDetails({
+      getStore: () => state.collaborators,
+      getChat: () => ({ ...chat, attachments: [{ kind: 'page', target: 'https://example.com', role: 'output' }] }),
+    });
     details.used(USED);
     await vi.waitFor(() => expect(rows()).toHaveLength(1));
     const changed = vi.fn();
     state.collaborators.onDidChange(changed);
     const { mtimeMs } = fs.statSync(state.path);
-    for (let i = 0; i < 5; i += 1) details.folderMayHaveChanged();
+    for (let i = 0; i < 5; i += 1) details.mayHaveChanged();
     await settle();
     expect(changed).not.toHaveBeenCalled();
     expect(fs.statSync(state.path).mtimeMs).toBe(mtimeMs);
+  });
+
+  it('saves what was made before noggin was first used, once the chat is known', async () => {
+    const attachments = [{ kind: 'page', target: 'https://example.com', role: 'output' }];
+    const chat = { id: ID, host: 'vscode', attachments: undefined };
+    const details = detailsOf(chat);
+    chat.attachments = attachments;
+    details.mayHaveChanged();
+    await settle();
+    expect(rows()).toEqual([]);
+
+    details.used(USED);
+    await vi.waitFor(() => expect(rows()).toEqual([{ id: ID, ...USED, host: 'vscode', attachments }]));
+    chat.attachments = undefined;
+    details.mayHaveChanged();
+    chat.attachments = [];
+    details.mayHaveChanged();
+    await vi.waitFor(() => expect(rows()).toEqual([{ id: ID, ...USED, host: 'vscode' }]));
+  });
+
+  it('keeps the last list when reading it fails, and says so once', async () => {
+    const list = [{ kind: 'page', target: 'https://example.com', role: 'output' }];
+    const read = vi.fn().mockRejectedValue(new Error('no such tool')).mockResolvedValueOnce(list);
+    const log = vi.fn();
+    const attachments = createOwnAttachments({ read, log });
+    expect(attachments.get()).toBeUndefined();
+    for (let i = 0; i < 3; i += 1) await attachments.refresh();
+    expect(attachments.get()).toBe(list);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 
   it('never throws, and says once that it can’t save', async () => {

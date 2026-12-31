@@ -37,7 +37,7 @@ const skillOnItem = demo({
 const skillOnNoggin = demo({
   id: 'skill-on-noggin',
   label: 'Run a skill on the whole noggin',
-  description: 'Watch where the card that shows it running comes from.',
+  description: 'The card that shows it running comes out of the skill you picked in the menu.',
   group,
   setup: (stage) => onSample(stage, async ({ cards }) => cards.clear()),
   async play(stage) {

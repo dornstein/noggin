@@ -163,9 +163,12 @@ describe('NogginOrient', () => {
     expect(nextRow).not.toBeNull();
     expect(within(nextRow).getByText('unblocks 1')).toBeInTheDocument();
 
-    // The heading is labeled for the whole stream, then the groups inside for Active and Next.
+    const waitingRow = within(list).getByText('Run tests').closest('[data-orient-role="waiting"]') as HTMLElement;
+    expect(within(waitingRow).getByText('waiting on 4.2')).toHaveAttribute('title', 'Waiting on 4.2 Build parser');
+
+    // The heading is labeled for the whole stream, then the groups inside for Active, Next, and Waiting.
     const labels = Array.from(list.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
-    expect(labels).toEqual(['Active', 'Active', 'Next']);
+    expect(labels).toEqual(['Active', 'Active', 'Next', 'Waiting']);
 
     // A stream with nothing inside has no arrow. Clicking or pressing Enter on it selects it.
     expect(arrowOf(options[1]!)).toBeNull();
@@ -399,7 +402,7 @@ describe('NogginOrient', () => {
     expect(store.get('tree.view', location)).toBe('timeline');
   });
 
-  it('keeps Next and Paused under one shared parent hierarchy in outline order with compacted scaffold rows', async () => {
+  it('keeps Next, Waiting, and Paused under one shared parent hierarchy in outline order with compacted scaffold rows', async () => {
     const noggin = await openMemoryNoggin();
     opened.push(noggin);
     const store = settingsStore();
@@ -443,7 +446,7 @@ describe('NogginOrient', () => {
 
     expect(screen.queryByRole('listbox', { name: 'Streams' })).toBeNull();
 
-    // Shared root scaffold appears ONCE above both Next phases and the Paused group!
+    // Shared root scaffold appears ONCE above the Next phases and the Waiting and Paused groups!
     const list = screen.getByRole('list', { name: 'Stream items' });
     expect(within(list).getAllByText('Plan as Noggin')).toHaveLength(1);
     const listText = list.textContent ?? '';
@@ -453,9 +456,10 @@ describe('NogginOrient', () => {
     expect(listText.indexOf('Item description')).toBeLessThan(listText.indexOf('Later container'));
     expect(listText.indexOf('Paused first')).toBeLessThan(listText.indexOf('Paused second'));
 
-    // Gutter prints Next once and Paused once across the unified tree.
+    // Gutter prints each label once across the unified tree.
     const labels = Array.from(list.querySelectorAll('.noggin-orient-gutter-label')).map((el) => el.textContent).filter(Boolean);
-    expect(labels).toEqual(['Next', 'Paused']);
+    expect(labels).toEqual(['Next', 'Waiting', 'Paused']);
+    expect(within(list).getAllByText(/^waiting on/).map((el) => el.textContent)).toEqual(['waiting on 3 items', 'waiting on 1.2.1, 1.2']);
 
     const singleScaffoldRow = within(list).getByText('Plan as Noggin').closest('.noggin-slice-row') as HTMLElement;
     expect(within(singleScaffoldRow).queryByRole('group', { name: 'Recommended actions' })).toBeNull();
@@ -629,6 +633,7 @@ describe('NogginOrient', () => {
     const next = await add('Send labels', root);
     const waiting = await add('Check the site', root);
     await noggin.edit({ by, key: waiting, addPrerequisites: [next] });
+    const insideWaiting = await add('Check the links', waiting);
     await noggin.note({ by, key: next, text: 'Up next' });
 
     let read: (key: string) => void = () => {};
@@ -668,13 +673,15 @@ describe('NogginOrient', () => {
 
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Send labels');
 
-    // Orient doesn't list waiting items, so the icon goes to the parent's row,
-    // or to the stream's heading once the parent has no row of its own.
-    act(() => read(waiting));
+    // Orient doesn't list what's inside a waiting item, so the icon goes to the waiting item's row.
+    act(() => read(insideWaiting));
+    expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Check the site');
+    // The stream's own item has a row until something inside it is active, then only the heading.
+    act(() => read(root));
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Combine people');
     await act(() => noggin.edit({ by, key: next, status: 'in_progress' }));
     expect(onlyIcon().closest('.noggin-slice-row')).toHaveTextContent('Send labels');
-    act(() => read(waiting));
+    act(() => read(root));
     expect(onlyIcon().closest('.noggin-orient-solo-header')).toHaveTextContent('Combine people');
 
     act(() => read(done));

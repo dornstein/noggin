@@ -41,7 +41,9 @@ API reference, UI components, contributor pages) use the code words.
 | A whole VS Code session: a main chat and any chats nested under it | **session** | Host Session | Same word, made precise |
 | AI in general, as in "Instructions for agents" | **agent** | agent | Same |
 | A piece of work that's under way: an item with something active in it, plus everything under it. It stays through the day after its active work is done | **stream**; not "work stream" | stream | Same |
+| An item that can't start until other items are done | **Waiting**, and "waiting on" those items; not "blocked" | `waiting`: worked out from `after`, never saved | Same |
 | The movement that shows what just changed, such as a chat moving to another item | **Animations**, chosen from **Off**, **Simple**, **Neuron**, **Living cell**, and **Droplet** | `ui.animations`: `off`, `simple`, `neuron`, `cell`, `droplet`. The last three are effects | "Cell" alone says too little on screen |
+| What an animation shows: something is gone, is new, has gone somewhere else, is now something else, has a new place in the list, or had something happen to it | *never shown* | The animation types, in that order: **leave**, **arrive**, **travel**, **replace**, **slide**, **react** | Users see the movement, and needn't know its type |
 | A short example that plays by itself in the real noggin panel, to show how one thing works | **demo**; not "tour", "example", or "simulation" | `Demo` | Same |
 | Playing the chosen demo | **Run** | `run`: the demo's `setup`, then its `play` | Setup is part of it, and users needn't know |
 | Ending a demo partway | **Stop** | `stop` | Same |
@@ -54,6 +56,9 @@ API reference, UI components, contributor pages) use the code words.
 - **Never use "session" for a single chat.** A session can hold several.
 - **"Agent" has one exception in code.** An ID like `agent:copilot/…` means one
   particular chat. Those IDs are saved in noggin files, so they stay.
+- **Never call a travel a "move".** Moving an item is something users do, and it
+  plays a slide. Each animation type is defined in
+  [animation-types.md](site/pages/contributors/animation-types.md).
 - Noggin's own parts, such as `$shared-ui`, are named in
   [architecture-boundaries.md](architecture-boundaries.md).
 

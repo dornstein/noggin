@@ -96,6 +96,7 @@ const NAV = [
   { group: 'Contributors', items: [
     { slug: 'contributors/', title: 'Overview' },
     { slug: 'contributors/testing/', title: 'Testing strategy' },
+    { slug: 'contributors/animation-types/', title: 'Animation types' },
   ]},
   { group: 'Project', items: [
     { slug: 'changelog/', title: 'Changelog' },

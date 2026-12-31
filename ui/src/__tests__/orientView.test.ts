@@ -29,10 +29,10 @@ async function makeNoggin() {
 }
 
 describe('projectOrientation', () => {
-  it('anchors each active stream at the tightest enclosing active node (Option A) and separates dormant siblings', async () => {
+  it('heads each stream with its top-level item once started, or else the sub-item with the work, leaving the rest to the backlog', async () => {
     const noggin = await makeNoggin();
 
-    // Umbrella root with 3 subtrees where only Phase 0 is active -> anchors at Phase 0, not root
+    // In-progress root where only Phase 0 is active -> the root is the heading, with every phase in it
     const umbrella = (await noggin.add({ by: 'user', title: 'Markdown plans' })).targetKey!;
     await noggin.edit({ by: 'user', key: umbrella, status: 'in_progress' });
     const phase0 = (await noggin.add({ by: 'user', title: 'Phase 0', placement: { kind: 'into', anchor: umbrella } })).targetKey!;
@@ -45,14 +45,13 @@ describe('projectOrientation', () => {
     const phase2 = (await noggin.add({ by: 'user', title: 'Phase 2', placement: { kind: 'into', anchor: umbrella } })).targetKey!;
     await noggin.edit({ by: 'user', key: phase2, addPrerequisites: [phase1Task] });
 
-    // Non-in-progress umbrella root with a single active child leaf -> anchors at that child leaf
+    // Not-started root with a single active child -> that child is the heading
     const research = (await noggin.add({ by: 'user', title: 'Research improvements' })).targetKey!;
-    await noggin.add({ by: 'user', title: 'Cold return', status: 'draft', placement: { kind: 'into', anchor: research } });
+    const coldReturn = (await noggin.add({ by: 'user', title: 'Cold return', status: 'draft', placement: { kind: 'into', anchor: research } })).targetKey!;
     const parallel = (await noggin.add({ by: 'agent:copilot/s2', title: 'Parallel threads', placement: { kind: 'into', anchor: research } })).targetKey!;
     await noggin.edit({ by: 'agent:copilot/s2', key: parallel, status: 'in_progress' });
 
-    // Focused in-progress root with active child + draft "Future plans" subtree -> stays anchored at root,
-    // collapsing the nested draft subtree to its single draft head in Next.
+    // A nested draft subtree collapses to its single draft head in Next.
     const gh = (await noggin.add({ by: 'user', title: 'GitHub Issues provider' })).targetKey!;
     await noggin.edit({ by: 'user', key: gh, status: 'in_progress' });
     const ghDesign = (await noggin.add({ by: 'user', title: 'Design provider', placement: { kind: 'into', anchor: gh } })).targetKey!;
@@ -65,14 +64,14 @@ describe('projectOrientation', () => {
     await noggin.done({ by: 'user', key: doneRoot });
 
     const proj = projectOrientation(noggin, projectTree(noggin), { now: Date.now() + 5_000 });
-    expect(proj.streams.slice(0, 3).map((s) => s.anchorKey).sort()).toEqual([phase0, parallel, gh].sort());
+    expect(proj.streams.slice(0, 3).map((s) => s.anchorKey).sort()).toEqual([umbrella, parallel, gh].sort());
     expect(proj.streams.slice(3).map((s) => s.anchorKey)).toEqual([doneRoot]);
 
-    const phase0Stream = proj.streams.find((s) => s.anchorKey === phase0)!;
-    expect(phase0Stream.title).toBe('Phase 0');
-    expect(phase0Stream.now.map((n) => n.key)).toEqual([parserSpike]);
-    expect(phase0Stream.next.map((n) => n.key)).toEqual([phase0Next]);
-    expect(phase0Stream.actors.map((a) => a.identity.by)).toContain('agent:copilot/s1');
+    const umbrellaStream = proj.streams.find((s) => s.anchorKey === umbrella)!;
+    expect(umbrellaStream.title).toBe('Markdown plans');
+    expect(umbrellaStream.now.map((n) => n.key)).toEqual([parserSpike]);
+    expect(umbrellaStream.next.map((n) => n.key)).toEqual([phase0Next, phase1Task]);
+    expect(umbrellaStream.actors.map((a) => a.identity.by)).toContain('agent:copilot/s1');
 
     const parallelStream = proj.streams.find((s) => s.anchorKey === parallel)!;
     expect(parallelStream.title).toBe('Parallel threads');
@@ -82,21 +81,51 @@ describe('projectOrientation', () => {
     expect(ghStream.title).toBe('GitHub Issues provider');
     expect(ghStream.now.map((n) => n.key)).toEqual([ghDesign]);
     expect(ghStream.next.map((n) => n.key)).toEqual([ghFuture]);
-    // Future plans stays inside the gh stream rather than leaking into Other & backlog
-    expect(proj.backlog.next.map((n) => n.key)).not.toContain(ghFuture);
-
-    // Dormant sibling bottleneck under `umbrella` stays claimed by its in_progress root
-    // (preventing active-project phases from spilling into Other & backlog).
-    expect(proj.backlog.next.map((n) => n.key)).not.toContain(phase1Task);
-    expect(proj.hasBacklog).toBe(true);
+    expect(proj.backlog.next.map((n) => n.key)).toEqual([coldReturn]);
   });
 
-  it('clamps deep anchors to depth 1 and excludes paused subtrees from active streams and Next', async () => {
+  it('lists what is closest to the active work first in Next, and never the parent of active work', async () => {
+    let clock = new Date(2026, 5, 17, 8).getTime();
+    const noggin = await openMemoryNoggin({ now: () => new Date(clock) });
+    opened.push(noggin);
+    const add = async (title: string, status: 'draft' | 'pending' | 'in_progress', parent?: string) => (
+      await noggin.add({ by: 'user', title, status, ...(parent ? { placement: { kind: 'into', anchor: parent } } : {}) })
+    ).targetKey!;
+    const root = await add('Root', 'in_progress');
+    const ready = await add('Ready', 'pending', root);
+    const unblocker = await add('Unblocks something', 'pending', root);
+    const waiting = await add('Waiting', 'pending', root);
+    await noggin.edit({ by: 'user', key: waiting, addPrerequisites: [unblocker] });
+    const phase = await add('Phase', 'pending', root);
+    const group = await add('Group', 'pending', phase);
+    const step = await add('Step', 'in_progress', group);
+    const inPhase = await add('In the same phase', 'pending', phase);
+    const inGroup = await add('Idea in the same group', 'draft', group);
+    const alone = await add('Phase with nothing else in it', 'pending', root);
+    const aloneStep = await add('Its only step', 'in_progress', alone);
+
+    const project = (options: Parameters<typeof projectOrientation>[2] = {}) =>
+      projectOrientation(noggin, projectTree(noggin), { now: clock, ...options });
+    const closestFirst = [inGroup, inPhase, unblocker, ready];
+    expect(project().streams.map((s) => s.anchorKey)).toEqual([root]);
+    expect(project().streams[0]!.next.map((n) => n.key)).toEqual(closestFirst);
+    expect(project({ scopedKey: root }).scoped!.next.map((n) => n.key)).toEqual(closestFirst);
+
+    // Once the active work is finished, what's near the last of it still comes first.
+    await noggin.edit({ by: 'user', key: root, status: 'pending' });
+    await noggin.done({ by: 'user', key: aloneStep });
+    clock += 60_000;
+    await noggin.done({ by: 'user', key: step });
+    const [finished] = project().streams;
+    expect([finished!.anchorKey, finished!.finished]).toEqual([phase, true]);
+    expect(finished!.next.map((n) => n.key)).toEqual([inGroup, inPhase]);
+  });
+
+  it('never heads a stream with anything deeper than a direct child of the top level, and excludes paused subtrees from active streams and Next', async () => {
     const noggin = await makeNoggin();
 
-    // Deep active leaf inside Phase 2 -> Blockers clamps anchor to depth-1 Phase 2 (not generic Blockers)
+    // Deep active leaf inside Phase 2 -> Blockers: Phase 2 is the heading until the root is started
     const root = (await noggin.add({ by: 'user', title: 'Entra migration' })).targetKey!;
-    await noggin.edit({ by: 'user', key: root, status: 'in_progress' });
     const phase1 = (await noggin.add({ by: 'user', title: 'Phase 1', placement: { kind: 'into', anchor: root } })).targetKey!;
     await noggin.done({ by: 'user', key: phase1 });
     const phase2 = (await noggin.add({ by: 'user', title: 'Phase 2: Sidecar', placement: { kind: 'into', anchor: root } })).targetKey!;
@@ -120,6 +149,8 @@ describe('projectOrientation', () => {
     expect(proj.streams[0]!.now.map((n) => n.key)).toEqual([leaf]);
     // Sibling completion Phase 1 appears in the stream's Recent without echoing Phase 2 / Blockers
     expect(proj.streams[0]!.recent.map((r) => r.key)).toEqual([phase1]);
+    await noggin.edit({ by: 'user', key: root, status: 'in_progress' });
+    expect(projectOrientation(noggin, projectTree(noggin)).streams.map((s) => s.anchorKey)).toEqual([root]);
     expect(proj.backlog.next.map((n) => n.key)).not.toContain(readyUnderPaused);
     expect(proj.backlog.paused.map((p) => p.key)).toEqual([pausedRoot]);
   });
@@ -216,6 +247,8 @@ describe('projectOrientation', () => {
       await noggin.add({ by: 'user', title, status, ...(parent ? { placement: { kind: 'into', anchor: parent } } : {}) })
     ).targetKey!;
     const pause = (key: string) => noggin.edit({ by: 'user', key, paused: true });
+    const prerequisite = await add('Prerequisite', 'pending');
+    const wait = (key: string) => noggin.edit({ by: 'user', key, addPrerequisites: [prerequisite] });
     const finishTwo = async (parent: string) => {
       await add('Finished', 'done', parent);
       await add('Finished too', 'done', parent);
@@ -243,6 +276,16 @@ describe('projectOrientation', () => {
     await finishTwo(nested);
     await pause(await add('Paused', 'pending', await add('Group', 'pending', nested)));
 
+    const waiting = await add('Only waiting and paused left', 'pending');
+    await finishTwo(waiting);
+    await pause(await add('Paused', 'pending', waiting));
+    await wait(await add('Waiting', 'pending', await add('Group', 'pending', waiting)));
+
+    const gated = await add('Waiting itself', 'pending');
+    await finishTwo(gated);
+    await add('Not started', 'pending', gated);
+    await wait(gated);
+
     const done = await add('Done', 'in_progress');
     await add('Finished', 'done', done);
     const leftover = await add('Left unfinished', 'pending', done);
@@ -257,10 +300,104 @@ describe('projectOrientation', () => {
       'Only itself left': 'next',
       'Only paused left': 'paused',
       'Only paused left, deeper': 'paused',
+      'Only waiting and paused left': 'waiting',
+      'Waiting itself': 'waiting',
       Done: 'recent',
     });
     expect(roles({ search: 'Finished' })).toMatchObject({ 'Something not started': 'next', 'Only paused left': 'paused' });
     expect(roles({ cardTimes: new Map([[leftover, Date.now()]]) })).toMatchObject({ 'Left unfinished': 'now' });
+  });
+
+  it('keeps in-progress work under a finished item in an active stream, with the rest of that item', async () => {
+    let clock = new Date(2026, 5, 10, 9).getTime();
+    const now = new Date(2026, 5, 17, 9).getTime();
+    const noggin = await openMemoryNoggin({ now: () => new Date(clock) });
+    opened.push(noggin);
+    const add = async (title: string, status: 'pending' | 'in_progress' | 'done', parent?: string) => (
+      await noggin.add({ by: 'user', title, status, ...(parent ? { placement: { kind: 'into', anchor: parent } } : {}) })
+    ).targetKey!;
+
+    const finished = await add('Finished', 'in_progress');
+    const step = await add('Finished step', 'done', finished);
+    await noggin.done({ by: 'user', key: finished });
+    const followUp = await add('Follow-up', 'in_progress', finished);
+    const later = await add('Later follow-up', 'pending', finished);
+    const paused = await add('Paused', 'in_progress', finished);
+    await add('Inside paused', 'in_progress', paused);
+    await noggin.edit({ by: 'user', key: paused, paused: true });
+
+    const project = () => projectOrientation(noggin, projectTree(noggin), { now });
+    const { streams, hasBacklog } = project();
+    expect(streams.map((s) => [s.anchorKey, s.state, s.role, s.finished])).toEqual([[finished, 'done', 'now', false]]);
+    const [stream] = streams;
+    expect(stream!.now.map((n) => n.key)).toEqual([followUp]);
+    expect(stream!.next.map((n) => n.key)).toEqual([later]);
+    expect(stream!.recent.map((r) => r.key)).toEqual([step]);
+    expect(stream!.paused.map((p) => p.key)).toEqual([paused]);
+    expect(hasBacklog).toBe(false);
+    expect(activeStreamAnchorKeys(projectTree(noggin))).toEqual(new Set([finished]));
+
+    // Once only paused work is in progress, nothing in it is active.
+    clock = new Date(2026, 5, 11, 9).getTime();
+    await noggin.done({ by: 'user', key: followUp });
+    expect(project().streams).toEqual([]);
+    expect(activeStreamAnchorKeys(projectTree(noggin))).toEqual(new Set());
+  });
+
+  it('lists the highest waiting items with what they still wait on, and never makes a stream of them', async () => {
+    const noggin = await makeNoggin();
+    const add = async (title: string, parent?: string, after: string[] = []) => {
+      const key = (await noggin.add({ by: 'user', title, ...(parent ? { placement: { kind: 'into', anchor: parent } } : {}) })).targetKey!;
+      if (after.length) await noggin.edit({ by: 'user', key, addPrerequisites: after });
+      return key;
+    };
+    const edit = (key: string, change: { status?: 'in_progress'; paused?: boolean }) => noggin.edit({ by: 'user', key, ...change });
+
+    const work = await add('Work');
+    await edit(work, { status: 'in_progress' });
+    const step = await add('Step', work);
+    await edit(step, { status: 'in_progress' });
+    const finished = await add('Finished', work);
+    const ready = await add('Ready', work);
+    const top = await add('Waits on two', work, [finished, step, ready]);
+    const inside = await add('Waits inside', top, [step]);
+    const unstarted = await add('Not started inside', top);
+    const activeWaiter = await add('Waiting, with active work inside', work, [ready]);
+    await edit(await add('Prep', activeWaiter), { status: 'in_progress' });
+    const underActive = await add('Waits beside the prep', activeWaiter, [step]);
+    const paused = await add('Paused', work);
+    const underPaused = await add('Waits inside paused', paused, [step]);
+    await edit(paused, { paused: true });
+    await noggin.done({ by: 'user', key: finished });
+
+    const later = await add('Later');
+    const inBacklog = await add('Waits in the backlog', later, [step]);
+
+    const project = (options: Parameters<typeof projectOrientation>[2] = {}) =>
+      projectOrientation(noggin, projectTree(noggin), options);
+    const keys = (items: readonly { key: string }[]) => items.map((i) => i.key);
+
+    const { streams, backlog } = project();
+    expect(streams.map((s) => s.anchorKey)).toEqual([work]);
+    expect(streams[0]!.waiting.map((w) => [w.key, w.waitingOn.map((p) => p.path)])).toEqual([
+      [top, ['1.1', '1.3']],
+      [underActive, ['1.1']],
+    ]);
+    expect(keys(streams[0]!.next)).toEqual([ready]);
+    expect(keys(backlog.waiting)).toEqual([inBacklog]);
+    expect(backlog.waitingCount).toBe(1);
+
+    // A waiting item that a filter leaves out doesn't hide the one inside it.
+    expect(keys(project({ search: 'waits inside' }).streams[0]!.waiting)).toEqual([inside]);
+    const hidden = project({ hiddenStates: ['waiting'] });
+    expect([...hidden.streams.flatMap((s) => s.waiting), ...hidden.backlog.waiting]).toEqual([]);
+
+    // Filtered to an item, its own heading gives way to what's waiting inside it.
+    expect(keys(project({ scopedKey: work }).scoped!.waiting)).toEqual([top, underActive]);
+    expect(keys(project({ scopedKey: top }).scoped!.waiting)).toEqual([inside]);
+    expect(keys(project({ scopedKey: top }).scoped!.next)).toEqual([unstarted]);
+    expect(keys(project({ scopedKey: inside }).scoped!.waiting)).toEqual([inside]);
+    expect(keys(project({ scopedKey: paused }).scoped!.waiting)).toEqual([underPaused]);
   });
 
   it('uses the literal first note line without parsing and never hides plain ready items behind drafts in backlog', async () => {
@@ -477,6 +614,7 @@ describe('projectOrientation', () => {
       nodes: nodes1,
       now: s.now,
       next: s.next,
+      waiting: s.waiting,
       recent: s.recent,
       paused: s.paused,
       scopedKey: s.anchorKey,
@@ -488,8 +626,8 @@ describe('projectOrientation', () => {
     expect(streamRows[0]!.hasChildren).toBe(true);
     expect(streamRows[1]!.isLastChild).toBe(true);
 
-    // Mixed backlog branches in arbitrary outline order (Paused -> Recent -> Pure Next -> Mixed Next+Recent):
-    // must sort roots as Pure Next -> Mixed Next+Recent -> Pure Recent -> Paused and suppress duplicate gutter labels.
+    // Mixed backlog branches in arbitrary outline order (Paused -> Recent -> Mixed Next+Recent -> Pure Next -> Waiting):
+    // must sort roots as Pure Next -> Mixed Next+Recent -> Waiting -> Pure Recent -> Paused and suppress duplicate gutter labels.
     const noggin2 = await makeNoggin();
     const pausedRoot = (await noggin2.add({ by: 'user', title: 'Paused project' })).targetKey!;
     await noggin2.edit({ by: 'user', key: pausedRoot, paused: true });
@@ -513,6 +651,7 @@ describe('projectOrientation', () => {
       nodes: nodes2,
       now: [],
       next: proj2.backlog.next,
+      waiting: proj2.backlog.waiting,
       recent: proj2.backlog.recent,
       paused: proj2.backlog.paused,
       scopedKey: null,
@@ -529,7 +668,8 @@ describe('projectOrientation', () => {
       { kind: 'scaffold', key: mixedRoot, depth: 0, role: null, gutter: null },
       { kind: 'member', key: mixedDraft, depth: 1, role: 'next', gutter: null },
       { kind: 'member', key: mixedDone, depth: 1, role: 'recent', gutter: 'recent' },
-      { kind: 'member', key: doneRoot, depth: 0, role: 'recent', gutter: null },
+      { kind: 'member', key: blockerWaiter, depth: 0, role: 'waiting', gutter: 'waiting' },
+      { kind: 'member', key: doneRoot, depth: 0, role: 'recent', gutter: 'recent' },
       { kind: 'member', key: pausedRoot, depth: 0, role: 'paused', gutter: 'paused' },
     ]);
   });
@@ -554,6 +694,7 @@ describe('projectOrientation', () => {
       nodes,
       now: stage.now,
       next: stage.next,
+      waiting: stage.waiting,
       recent: stage.recent,
       paused: stage.paused,
       scopedKey: null,

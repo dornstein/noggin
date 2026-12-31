@@ -235,10 +235,17 @@ function broadcastSession(force = false) {
   }
 }
 
+let canRenameChats = false;
+async function checkCanRenameChats() {
+  canRenameChats = await vscode.canRenameChats() ?? canRenameChats;
+  broadcastCapabilities();
+}
+
 function broadcastCapabilities(force = false) {
   const caps = {
     canRunInNestedSession: skillRunner.canRunInNestedSession(),
     canStartNewSession: skillRunner.canStartNewSession(),
+    canRenameChats,
   };
   const serialized = JSON.stringify(caps);
   if (!force && serialized === lastBroadcastCapabilitiesJson) return;
@@ -316,6 +323,7 @@ function readOwnHostSession() {
       isAgentHost = true;
       skillRunner.setHostCreateSessionAvailable(true);
       broadcastCapabilities();
+      if (!canRenameChats) void checkCanRenameChats();
     }
     if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
     ownFolder.hostSays(hostSession);
@@ -974,15 +982,33 @@ async function archiveChat(target, options) {
   return chatArchiver.archive(target, options);
 }
 
+/** The chat behind a collaborator, which may be this one. */
+function requireChatLink(collaboratorId) {
+  const own = collaboratorId === activeCollaboratorId() ? currentHostChatOpenLink : null;
+  const link = own ?? findChatLink(collaboratorId);
+  if (!link) throw new Error("Couldn't find that chat in VS Code.");
+  return link;
+}
+
 /** Archive the chat behind a collaborator, for its button in the canvas. */
 async function archiveCollaboratorChat({ collaboratorId, nogginUri }, options) {
-  const chat = collaboratorId === activeCollaboratorId()
-    ? currentHostChatOpenLink ?? findChatLink(collaboratorId)
-    : findChatLink(collaboratorId);
-  if (!chat) throw new Error("Couldn't find that chat in VS Code.");
+  const chat = requireChatLink(collaboratorId);
   const outcome = await archiveChat({ chat, collaboratorId, nogginUri }, options);
   if (!outcome.archived && !outcome.pending) throw new Error(outcome.reason);
   return outcome;
+}
+
+/** Rename the chat behind a collaborator, which then goes by the name VS Code gave the chat. */
+async function renameCollaboratorChat({ collaboratorId, name }, options) {
+  const title = await vscode.renameChat(requireChatLink(collaboratorId), name, options);
+  await hostRefresh; // One already underway may bring back the old name.
+  hostChats = hostChats.map((chat) => (collaboratorIdForHostChat(chat) === collaboratorId ? { ...chat, title } : chat));
+  if (collaboratorId === activeCollaboratorId()) currentHostChatTitle = title;
+  broadcastSession();
+  await Promise.all([
+    syncCollaborators(new Map([[collaboratorId, title]])),
+    notificationsStore().patchIdentity({ matchCollaboratorIds: [collaboratorId], collaboratorName: title }).catch(() => {}),
+  ]);
 }
 
 /** Show a collaborator's chat in VS Code, which is the only place an archived one can be unarchived. */
@@ -1040,6 +1066,7 @@ function existingWorkspaceNogginUri(root) {
 const skillCapabilities = {
   canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
   canStartNewSession: () => skillRunner.canStartNewSession(),
+  canRenameChats: () => canRenameChats,
 };
 
 const visibleRefresh = createVisibleRefresh({
@@ -1082,6 +1109,7 @@ async function openInstance(instanceId, workspacePath, panel, startOnThisChat) {
     startNewSession: startCanvasItemSession,
     archiveChat: archiveCollaboratorChat,
     openChat: openCollaboratorChat,
+    renameChat: renameCollaboratorChat,
     openInEditor,
     skillCapabilities,
     notifications: notificationsAdapter,
@@ -1416,6 +1444,7 @@ await (settingsStore().get('agent.replaceAskUser') === true
 harnessConversationId = await copilot.conversationId();
 void resolveHostChat(harnessConversationId);
 void skillRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
+copilot.on('session.tools_updated', () => { void checkCanRenameChats(); });
 copilot.on('session.todos_changed', () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();

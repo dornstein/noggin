@@ -205,6 +205,7 @@ function CanvasAppInner({
   const [canRunSkills, setCanRunSkills] = useState(false);
   const [canRunInNestedSession, setCanRunInNestedSession] = useState(false);
   const [canStartNewSession, setCanStartNewSession] = useState(false);
+  const [canRenameChats, setCanRenameChats] = useState(false);
   const [startOnThisChat, setStartOnThisChat] = useState(false);
   const reloading = useIsWaiting(RELOAD_SPOT);
   const disconnectedRef = useRef(false);
@@ -456,6 +457,7 @@ function CanvasAppInner({
       app.onUpdate('capabilities', (now) => {
         if (now.canRunInNestedSession !== undefined) setCanRunInNestedSession(now.canRunInNestedSession);
         if (now.canStartNewSession !== undefined) setCanStartNewSession(now.canStartNewSession);
+        if (now.canRenameChats !== undefined) setCanRenameChats(now.canRenameChats);
       }),
       app.onUpdate('todos', setAgentTodos),
     );
@@ -483,6 +485,7 @@ function CanvasAppInner({
         setCanRunSkills(config.canRunSkills);
         setCanRunInNestedSession(config.canRunInNestedSession);
         setCanStartNewSession(config.canStartNewSession);
+        setCanRenameChats(config.canRenameChats);
         setStartOnThisChat(config.startOnThisChat);
         setWorkspacePath(config.workspacePath);
         setSessionInfo(config.session);
@@ -902,6 +905,12 @@ function CanvasAppInner({
     (collaboratorId: string, { location }: Noggin, opts: WorkOptions) => request('chat.open', { collaboratorId, nogginUri: location }, opts),
     [request],
   );
+  const renameChat = useCallback(
+    (collaboratorId: string, name: string, { location }: Noggin, opts: WorkOptions) => (
+      request('chat.rename', { collaboratorId, name, nogginUri: location }, opts)
+    ),
+    [request],
+  );
   const openChatAttachment = useCallback(
     ({ target }: Attachment, opts: WorkOptions) => request('attachment.open', { target }, opts),
     [request],
@@ -929,6 +938,7 @@ function CanvasAppInner({
       sessions={liveSessionsById}
       onArchiveSession={canRunInNestedSession ? archiveSession : undefined}
       onOpenSession={canRunInNestedSession ? openSession : undefined}
+      onRenameChat={canRenameChats ? renameChat : undefined}
       onOpenAttachment={openChatAttachment}
     >
     <NogginNotificationsProvider

@@ -6,11 +6,11 @@ import { parseHiddenStates, statesHiding } from '../collaboratorFilter';
 import { flowRowOf } from '../flowView';
 import { atPace } from '../pace';
 import { stateLabelOf, stateOf, type ItemState } from '../StateGlyph';
-import { takeChatLaunch } from './launches';
+import { takeChatLaunch, takeSkillLaunch } from './launches';
 import { aboutRow, entryOfRow, idOfRow, lineUp, Page, type Look, type Placed, type RowLook } from './look';
 import { clamp, type Box, type Color, type Point } from './math';
 import { movedKeys, movesBetween, slideAway, slideRow, SLIDE_MS, type Moves } from './moves';
-import { bump, keepFinding, leaveField, leaveGhost, leaveWords, Masks, place, pop } from './page';
+import { keepFinding, leaveField, leaveGhost, leaveWords, Masks, place, react } from './page';
 import type { Arrive, Journey, Leave, Stage } from './stage';
 
 /** What the list is showing. */
@@ -36,8 +36,8 @@ export interface CardShown {
   cardKey: string;
   by: string;
   isRunning: boolean;
-  /** The item the user started it from. */
-  startedFrom?: string | undefined;
+  /** The item the user started it from, or null when they started it on the whole noggin. */
+  startedFrom?: string | null | undefined;
 }
 
 type Player = Pick<Stage, 'play' | 'release' | 'reveal'>;
@@ -151,6 +151,7 @@ export class Moments {
   private readonly added = new Map<string, number>();
   private readonly removed = new Map<string, number>();
   private readonly moved = new Map<string, number>();
+  private readonly renamed = new Map<string, number>();
   /** The item the user just dropped somewhere else. */
   private dropped: { key: string; at: number } | null = null;
   private readonly startedAt = new Map<string, number>();
@@ -183,7 +184,14 @@ export class Moments {
     const now = performance.now();
     for (const change of event) {
       if (change.kind === 'added') this.added.set(change.key, now);
-      else if (change.kind === 'removed') this.removed.set(change.key, now);
+      else if (change.kind === 'removed') {
+        this.removed.set(change.key, now);
+        this.renamed.delete(change.key);
+      } else if (change.kind === 'updated' && change.fields.includes('title')) {
+        const item = this.scene && itemFor(this.scene.noggin, change.key);
+        if (item && item.lastChangedBy !== 'user') this.renamed.set(change.key, now);
+        else this.renamed.delete(change.key);
+      }
     }
     for (const key of movedKeys(event)) this.moved.set(key, now);
   }
@@ -269,7 +277,7 @@ export class Moments {
     if (!scene) return;
     this.shown = scene;
     const now = performance.now();
-    for (const pending of [this.added, this.removed, this.moved]) {
+    for (const pending of [this.added, this.removed, this.moved, this.renamed]) {
       for (const [key, at] of pending) if (now - at > PENDING_MS) pending.delete(key);
     }
     if (this.typed && now - this.typed.at > PENDING_MS) this.dropTyped();
@@ -284,6 +292,7 @@ export class Moments {
       this.added.clear();
       this.removed.clear();
       this.moved.clear();
+      this.renamed.clear();
       this.dropTyped();
       return;
     }
@@ -313,6 +322,10 @@ export class Moments {
     const gone = rows.filter((row) => this.removed.has(row.entry) && isGone(row.entry));
     gone.forEach((row) => this.removed.delete(row.entry));
     return gone;
+  }
+
+  takeRename(key: string): boolean {
+    return this.renamed.delete(key);
   }
 
   /** What was moved, and what the user carried somewhere. */
@@ -439,15 +452,15 @@ class Change {
     const links = isNew.filter((row) => row.entry !== row.key);
     const added = isNew.filter((row) => !links.includes(row) && !row.el.querySelector('input, textarea'));
     const newKeys = new Set(isNew.map((row) => row.entry));
-    const turned = typed && this.turnedInto(typed.key, typed.typed);
-    if (typed && !turned) newKeys.add(typed.key);
+    const replacing = typed && this.rowReplacing(typed.key, typed.typed);
+    if (typed && !replacing) newKeys.add(typed.key);
     if (blank) newKeys.add(blank.key);
     const removed = this.moments.takeRemoved(
       this.before.rows, (entry) => !this.places.has(entry) && !this.after.rows.some((row) => row.entry === entry),
     );
-    const isReflowed = newKeys.size > 0 || removed.length > 0 || turned;
+    const isReflowed = newKeys.size > 0 || removed.length > 0 || replacing;
     this.chats(added, removed);
-    if (turned) this.turnsInto(turned, typed.typed.field!);
+    if (replacing) this.replaceField(replacing, typed.typed.field!);
     else if (typed) this.itemTyped(typed.key, typed.typed);
     if (blank?.row) this.growsOutOf(blank.row, blank.from);
     if (field !== oldField) {
@@ -465,10 +478,77 @@ class Change {
     for (const key of hidden) newKeys.add(key);
     const moved = this.was.nodes === this.is.nodes ? undefined : this.itemsMoved(hidden);
     this.statesChanged(newKeys, this.itemsFreed(), moved);
+    this.titlesChanged();
     const isCarded = this.cards();
     if (isReflowed || isCarded || moved || newKeys.size > 0 || this.leavers.length > 0) {
-      const rows = turned ? [{ ...turned, box: typed.typed.field!.box }, ...this.before.rows] : this.before.rows;
+      const rows = replacing ? [{ ...replacing, box: typed.typed.field!.box }, ...this.before.rows] : this.before.rows;
       this.moments.slide({ ...this.before, rows }, (key) => newKeys.has(key), this.leavers, moved);
+    }
+  }
+
+  private titlesChanged(): void {
+    if (this.places === this.wereAt) return;
+    const names = new Map<string, string>();
+    for (const [key, { node }] of this.places) {
+      const old = this.wereAt.get(key)?.node;
+      if (old && old.title !== node.title && this.moments.takeRename(key)) {
+        names.set(key, old.title);
+      }
+    }
+
+    if (!names.size) return;
+    const before = new Map(this.before.rows.map((row) => [row.id, row.titleBox]));
+    const rows = this.after.rows.flatMap((row) => {
+      const oldBox = before.get(row.id);
+      return names.has(row.key) && oldBox && row.titleBox && !row.el.dataset.pulseItem ? [{ row, oldBox }] : [];
+    });
+    for (const { row, oldBox } of rows.slice(0, MOST_ITEMS)) {
+      const find = keepFinding(() => row.el.isConnected ? row.el : this.page.rowWithId(row.id));
+      const title = () => {
+        const el = find();
+        return el && this.page.title(el);
+      };
+      const el = title();
+      const at = this.page.box(el);
+      if (!el || !at) continue;
+      const previous = { ...at, x1: at.x0 + oldBox.x1 - oldBox.x0, y1: at.y0 + oldBox.y1 - oldBox.y0 };
+      const masks = new Masks();
+      const old = el.cloneNode(false) as HTMLElement;
+      old.textContent = names.get(row.key) || '(untitled)';
+      const style = getComputedStyle(el);
+      for (const prop of ['font', 'line-height', 'color', 'white-space', 'overflow', 'text-overflow', 'text-decoration']) {
+        old.style.setProperty(prop, style.getPropertyValue(prop));
+      }
+      const ghost = masks.keep(leaveGhost(this.layer, old, previous));
+      let reaction: Animation | undefined;
+      let started = false;
+      this.moments.play({
+        about: `title:${row.id}`, r: 5.8, color: this.colorOfRow(row),
+        replace: {
+          box: () => {
+            const box = this.page.box(title());
+            return this.page.isInSight(box) ? { ...box, x1: Math.max(box.x1, box.x0 + previous.x1 - previous.x0) } : null;
+          },
+          dur: 0.42,
+          show: (x) => {
+            const current = title();
+            const box = this.page.box(current);
+            if (!current || !box) return;
+            const dx = box.x0 - at.x0;
+            masks.clip(current, box, { L: box.x0, R: Math.max(x, box.x0) });
+            masks.clip(ghost, previous, { L: Math.max(x - dx, previous.x0), R: previous.x1 });
+            ghost.style.transform = `translate(${dx}px, ${box.y0 - at.y0}px)`;
+            if (!started && Number.isFinite(x)) {
+              started = true;
+              reaction = react(current.closest<HTMLElement>('.noggin-row-line') ?? row.el, 'tint');
+            }
+          },
+        },
+        end: () => {
+          reaction?.cancel();
+          masks.clear();
+        },
+      });
     }
   }
 
@@ -612,7 +692,7 @@ class Change {
         fly: 0.62, start: 0.14, hold: 0.06, clear: 0.34, splash: false,
         show: (v) => {
           const el = chip();
-          if (el && isNew && masks.mark(el, 'data-effect-wait', v < 0.08) && v >= 0.08) pop(el);
+          if (el && isNew && masks.mark(el, 'data-effect-wait', v < 0.08) && v >= 0.08) react(el, 'spring');
         },
       },
       end: masks.clear,
@@ -688,7 +768,7 @@ class Change {
   }
 
   /** The item, when it's right where the user typed it. */
-  private turnedInto(key: string, { field, box }: Typed): RowLook | null {
+  private rowReplacing(key: string, { field, box }: Typed): RowLook | null {
     const i = field ? this.after.rows.findIndex((r) => r.key === key) : -1;
     const row = this.after.rows[i];
     if (!row) return null;
@@ -696,8 +776,8 @@ class Change {
     return isSameSpot || this.after.rows[i - 1]?.id === field!.below ? row : null;
   }
 
-  /** The field the user typed into becomes the item, and moves with it if the rows do. */
-  private turnsInto(row: RowLook, field: NonNullable<Typed['field']>): void {
+  /** The item replaces the field the user typed it into, which moves with it if the rows do. */
+  private replaceField(row: RowLook, field: NonNullable<Typed['field']>): void {
     const masks = new Masks();
     masks.keep(field.el);
     const find = keepFinding(() => (row.el.isConnected ? row.el : this.page.rowWithId(row.id)));
@@ -708,7 +788,7 @@ class Change {
     };
     this.moments.play({
       about: aboutRow(row), r: 7.1, color: this.stateColorOf(this.places.get(row.key)),
-      turn: {
+      replace: {
         box: () => {
           const to = moved();
           return to && this.page.isInSight(to.at) ? { ...box, y0: box.y0 + to.by, y1: box.y1 + to.by } : null;
@@ -779,7 +859,7 @@ class Change {
         const icon = v >= 0 && !isIn ? this.page.icon(holder.el) : null;
         if (!icon) return;
         isIn = true;
-        bump(icon);
+        react(icon, 'swell');
       },
     };
   }
@@ -872,7 +952,7 @@ class Change {
   }
 
   /**
-   * An item's icon turns into the one for its new state. An item that was freed waits until
+   * The icon for an item's new state replaces its old one. An item that was freed waits until
    * that reaches it, and one that goes to another group until it's there.
    */
   private statesChanged(
@@ -880,7 +960,7 @@ class Change {
   ): void {
     const { places, wereAt } = this;
     if (places === wereAt) return;
-    const turning = this.after.rows.flatMap((row, i, rows) => {
+    const replacing = this.after.rows.flatMap((row, i, rows) => {
       const [old, now] = [wereAt.get(row.key)?.node, places.get(row.key)?.node];
       if (!old || !now || newKeys.has(row.entry) || stateLabelOf(old) === stateLabelOf(now)) return [];
       // In Pulse an item has a row for each time it changed, the latest one first.
@@ -895,7 +975,7 @@ class Change {
       if (had?.className === el.className && had.textContent === el.textContent) return [];
       return [{ row, icon, at, had }];
     });
-    for (const { row, icon, at, had } of turning.slice(0, MOST_POURED)) {
+    for (const { row, icon, at, had } of replacing.slice(0, MOST_POURED)) {
       const masks = new Masks();
       // Drawn over the page, the old icon would trail behind a row that slides, so it goes in the row.
       const inRow = row.el.closest<HTMLElement>('[role="treeitem"]');
@@ -908,7 +988,7 @@ class Change {
       this.moments.play({
         about: `state:${row.id}`, r: 3.6, color: this.stateColorOf(places.get(row.key)),
         delay: freedAt.get(row.entry) ?? Math.max(this.untilReached(row.key), slides ? SLIDE_MS / 1000 : 0),
-        turn: {
+        replace: {
           box: () => this.page.box(icon()),
           dur: 0.42,
           show: (x) => {
@@ -998,7 +1078,7 @@ class Change {
 
   // ─── Cards ───────────────────────────────────────────────────────
 
-  /** A card comes from where it was started: the item, or its chat. It goes back to its chat. True when one came or went. */
+  /** A card comes from where it was started: the item, the menu, or its chat. It goes back to its chat. True when one came or went. */
   private cards(): boolean {
     const { was, is } = this;
     let isMoved = false;
@@ -1016,7 +1096,8 @@ class Change {
       const box = () => this.page.box(find());
       const sender = startedFrom || !placed.isInList ? null : this.chipNear(by, placed.box, this.before.rows);
       const source = startedFrom ? this.outOfItem(startedFrom)
-        : sender ? this.outOfChip(sender, placed.box) : this.outOfStrip(by, box);
+        : (startedFrom === null && this.outOfMenu(placed.box))
+          || (sender ? this.outOfChip(sender, placed.box) : this.outOfStrip(by, box));
       if (!source) continue;
       // It's right under its item, so it comes out where the words end and hops over into the open.
       const hop = (startedFrom || sender) && (source()?.at[0] ?? 0) + 64;
@@ -1112,7 +1193,7 @@ class Change {
           if (box) masks.clip(el, box, v < 0 ? { L: box.x0, R: box.x0 } : span);
         }
         const chipEl = chip();
-        if (chipEl && masks.mark(chipEl, 'data-effect-wait', v < 0.08) && v >= 0.08) pop(chipEl);
+        if (chipEl && masks.mark(chipEl, 'data-effect-wait', v < 0.08) && v >= 0.08) react(chipEl, 'spring');
       },
     };
   }
@@ -1180,7 +1261,7 @@ class Change {
     const find = keepFinding(() => this.page.chipInStrip(by) ?? this.page.stripOverflow());
     const old = this.before.strip.get(by)?.box;
     const el = find();
-    if (el) bump(el);
+    if (el) react(el, 'swell');
     else if (!old) return null;
     return () => {
       const box = this.page.box(find()) ?? old;
@@ -1188,6 +1269,15 @@ class Change {
       const isBelow = (toward()?.y0 ?? Infinity) >= box.y0;
       return { at: [middle(box)[0], isBelow ? box.y1 - 4 : box.y0 + 4], source: box };
     };
+  }
+
+  /** What the user picked in a menu to run a skill on the whole noggin. The menu has closed by now. */
+  private outOfMenu(toward: Box): Source | null {
+    const picked = takeSkillLaunch(this.is.noggin.location);
+    const source = picked && this.page.boxAt(picked);
+    if (!source) return null;
+    const isBelow = middle(toward)[1] >= middle(source)[1];
+    return () => ({ at: [middle(source)[0], isBelow ? source.y1 - 4 : source.y0 + 4], source });
   }
 
   /** An item's row, or a link to it if that's all there is in sight, or the side of the list it's on. */
@@ -1229,7 +1319,7 @@ class Change {
 
   private outOfChip(shown: Shown, toward: Box, shift = 0): Source {
     const { chip } = shown;
-    if (chip.el.isConnected) bump(chip.el);
+    if (chip.el.isConnected) react(chip.el, 'swell');
     const isBelow = middle(toward)[1] >= middle(chip.box)[1];
     return () => {
       const source = this.boxOf(shown);
@@ -1247,7 +1337,7 @@ class Change {
       show: (v) => {
         if (v < 0 || isIn) return;
         isIn = true;
-        if (shown.chip.el.isConnected) bump(shown.chip.el);
+        if (shown.chip.el.isConnected) react(shown.chip.el, 'swell');
       },
     };
   }
@@ -1280,7 +1370,7 @@ class Change {
         const el = button();
         if (v < 0 || isIn || !el) return;
         isIn = true;
-        bump(el);
+        react(el, 'swell');
       },
     };
   }
@@ -1299,7 +1389,7 @@ class Change {
           const el = find();
           if (v < 0 || isIn || !el) return;
           isIn = true;
-          bump(el);
+          react(el, 'swell');
         },
       },
     };

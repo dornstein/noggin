@@ -68,6 +68,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.28.0] - 2026-12-31
+
+### Added
+
+- **Rename a chat from noggin.** Double-click a chat's name on its pill or its
+  card. The chat is renamed in VS Code too, and renaming a session's main chat
+  renames the session. This works only where VS Code lets noggin rename chats;
+  elsewhere, names can't be edited.
+- **Orient shows waiting items,** in their own **Waiting** group, with what each
+  one is waiting on.
+- **Archive a chat from its empty view.** When you narrow a view to a chat that
+  has no unfinished work and no cards, the view offers to archive it.
+- **Two more animations:** a title changes in place when a chat renames an item,
+  and a skill you run on the whole noggin sends its card out of the menu.
+
+### Changed
+
+- **Everything | This chat** shows which chat it is, with its icon, name, and
+  color. Pointing at it opens that chat's card.
+- Narrowing a view to one person or chat now also shows everything under the
+  items they worked on. Pulse still lists only their own changes.
+- The palettes around the edge of the panel open once the pointer rests on them,
+  not when it passes over.
+- A notification card's tab shows only the chat's icon. Point at it for the name.
+- The **Simple** animations now show the same changes as the other looks.
+
+### Fixed
+
+- Orient no longer leaves out work in progress under a finished item, or
+  not-started items beside the active work.
+
 ## [v0.27.0] - 2026-12-30
 
 ### Added

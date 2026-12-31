@@ -152,7 +152,7 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(document.querySelectorAll('[data-collaborator-tab-id="agent:copilot/nested-next"]')).toHaveLength(1);
       expect(within(nogginCard).queryByRole('button', { name: 'next' })).toBeNull();
       expect(nogginCard).toHaveAttribute('data-expanded', 'false');
-      await user.click(within(nogginCard).getByText('next'));
+      await user.click(within(nogginCard).getByRole('img', { name: 'next' }));
       expect(nogginCard).toHaveAttribute('data-expanded', 'true');
       expect(screen.getByText('Top candidate: Support drag-and-drop')).toBeInTheDocument();
       expect(document.querySelector('.noggin-collab-bell-btn')).toBeNull();
@@ -212,7 +212,8 @@ describe('Collaborator-linked notifications (B+C UI)', () => {
       expect(card.querySelector('.noggin-notif-running-spinner')).not.toBeNull();
       const status = within(card).getByRole('status');
       expect(status).toHaveTextContent(/^Working$/);
-      expect(card.querySelector('.noggin-owner-rail')).toHaveTextContent(/^go: Polish skill runner\s*\d+s$/);
+      expect(card.querySelector('.noggin-owner-rail')).toHaveTextContent(/^\d+s$/);
+      expect(within(card).getByRole('img', { name: 'go: Polish skill runner' })).toBeVisible();
 
       await user.click(within(card).getByRole('button', { name: 'Hide running indicator for go: Polish skill runner' }));
       expect(onAction).toHaveBeenCalledWith({ notification: expect.objectContaining(runningNotif), action: 'dismiss' });
@@ -1001,12 +1002,12 @@ describe('NotificationCard', () => {
     const now = new Date().toISOString();
     const live = (over: Partial<NogginNotification>) => running({ createdAt: now, updatedAt: now, ...over });
     const { rerender } = render(view([live({ startedForSkill: true, run: { origin: 'item', phase: 'starting' } })]));
-    expect(card()).toHaveTextContent(/^Starting\s*Long chat title\s*\d+s$/);
+    expect(card()).toHaveTextContent(/^Starting\s*\d+s$/);
     expect(screen.getByRole('status', { name: /^Long chat title: Starting/ })).toBeInTheDocument();
     rerender(view([live({ startedForSkill: true, summary: 'Comparing two approaches' })]));
-    expect(card()).toHaveTextContent(/^Comparing two approaches\s*Long chat title\s*\d+s$/);
+    expect(card()).toHaveTextContent(/^Comparing two approaches\s*\d+s$/);
     rerender(view([live({ skillName: undefined })]));
-    expect(card()).toHaveTextContent(/^Working\s*Long chat title\s*\d+s$/);
+    expect(card()).toHaveTextContent(/^Working\s*\d+s$/);
     rerender(view([running({ run: { origin: 'item', hidden: true } })]));
     expect(screen.queryByRole('status')).toBeNull();
   });
@@ -1029,11 +1030,11 @@ describe('NotificationCard', () => {
     expect(card()).toHaveAttribute('data-expanded', 'false');
   });
 
-  it('names the skill at the top only while expanded, with the chat still last', async () => {
+  it('names the skill at the top only while expanded, with the chat icon still last', async () => {
     const user = userEvent.setup();
     render(view([question()]));
     const bar = screen.getByRole('button', { name: /^Long chat title:/ });
-    expect(card()).toHaveTextContent(/^Split it into two\?\s*Split it\s*Long chat title/);
+    expect(card()).toHaveTextContent(/^Split it into two\?\s*Split it/);
     await user.click(bar);
     expect(card()).toHaveTextContent(/^plan\s*Split it into two\?/);
     // The skill is only text: clicking it does nothing.
@@ -1041,10 +1042,34 @@ describe('NotificationCard', () => {
     expect(card()).toHaveAttribute('data-expanded', 'true');
     expect(bar).toHaveTextContent(/^Split it into two\?$/);
     expect(card().querySelector('.noggin-notif-detail')).not.toHaveTextContent('Split it into two?');
-    expect(card().lastElementChild).toHaveTextContent(/^Long chat title/);
+    const owner = within(card()).getByRole('img', { name: 'Long chat title' });
+    expect(card().lastElementChild).toContainElement(owner);
+    expect(owner.textContent).toBe('');
     // On an item, the rail opens and closes the card like the rest of it.
-    await user.click(screen.getByText('Long chat title'));
+    await user.click(owner);
     expect(card()).toHaveAttribute('data-expanded', 'false');
+  });
+
+  it("shows the chat title on hover and lets it be renamed without expanding the card", async () => {
+    const user = userEvent.setup();
+    const noggin = await openMemoryNoggin();
+    const by = chat.collaboratorId;
+    const onRenameChat = vi.fn(async () => {});
+    render(
+      <CollaboratorPresenceProvider presence={null} sessions={new Map([[by, { isMain: false }]])} onRenameChat={onRenameChat}>
+        <NogginNotificationsProvider notifications={[question()]} onAction={async () => {}}>
+          <NotificationCard noggin={noggin} notification={toStatusCards([question()])[0]!} />
+        </NogginNotificationsProvider>
+      </CollaboratorPresenceProvider>,
+    );
+    expect(screen.queryByText('Long chat title')).not.toBeInTheDocument();
+    await user.hover(screen.getByRole('img', { name: 'Long chat title' }));
+    await user.dblClick(await screen.findByText('Long chat title'));
+    expect(card()).toHaveAttribute('data-expanded', 'false');
+    await user.keyboard('Short{Enter}');
+    expect(onRenameChat).toHaveBeenCalledWith(by, 'Short', noggin, expect.anything());
+    await user.click(document.querySelector('.noggin-owner-rail')!);
+    expect(card()).toHaveAttribute('data-expanded', 'true');
   });
 
   it("stays neutral until its chat's color is settled, so it doesn't change color twice", () => {

@@ -76,7 +76,7 @@ function readToolResult(name, result) {
 
 function isToolMissing(name, error) {
   return error?.code === -32601
-    || new RegExp(`unknown tool.*${name}|tool.*${name}.*not found|${name}.*(?:not available|unavailable|not supported)`, 'i').test(String(error?.message ?? error));
+    || new RegExp(`unknown tool.*${name}|tool.*${name}.*(?:not found|does not exist)|${name}.*(?:not available|unavailable|not supported)`, 'i').test(String(error?.message ?? error));
 }
 
 /**
@@ -255,6 +255,16 @@ export function createCopilotBridge({ joinSession, createCanvas, CanvasError, gr
           throw error?.code === -32601 || NO_SESSIONS.some((re) => re.test(message)) ? unavailable(message, error) : error;
         }
       }, { signal, graceMs });
+    },
+
+    /** Whether this chat has a tool. Undefined until its tools have loaded, or where Copilot can't say. */
+    async hasTool(name) {
+      try {
+        const { tools } = await (await joined).rpc.tools.getCurrentMetadata();
+        return tools?.some((tool) => tool.name === name);
+      } catch {
+        return undefined;
+      }
     },
 
     /**

@@ -1,5 +1,6 @@
 import type { Span } from './effect';
 import { clamp, type Box, type Color } from './math';
+import { atPace } from '../pace';
 
 let dab: CanvasRenderingContext2D | null | undefined;
 const colors = new Map<string, Color>();
@@ -68,19 +69,22 @@ export function showBetween(el: HTMLElement, box: Box, span: Span): void {
   el.style.clipPath = left + right >= width ? 'inset(0 0 0 100%)' : `inset(-6px ${right}px -6px ${left}px)`;
 }
 
-/** Something that has just arrived springs into place. */
-export function pop(el: HTMLElement): void {
-  el.animate?.(
-    [{ transform: 'scale(0.3)' }, { transform: 'scale(1)' }],
-    { duration: 320, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
-  );
-}
-
-/** Something that takes in, or gives off, something else. */
-export function bump(el: HTMLElement): void {
-  el.animate?.(
-    [{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'scale(1)' }],
-    { duration: 300, easing: 'ease-out' },
+export function react(el: HTMLElement, how: 'spring' | 'swell' | 'tint'): Animation | undefined {
+  if (how === 'spring') {
+    return el.animate?.(
+      [{ transform: 'scale(0.3)' }, { transform: 'scale(1)' }],
+      { duration: 320, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+    );
+  }
+  if (how === 'swell') {
+    return el.animate?.(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'scale(1)' }],
+      { duration: 300, easing: 'ease-out' },
+    );
+  }
+  return el.animate?.(
+    [{ backgroundColor: 'color-mix(in srgb, var(--noggin-accent-fg, #2482ed) 16%, transparent)' }, {}],
+    { duration: atPace(420), easing: 'ease-out' },
   );
 }
 

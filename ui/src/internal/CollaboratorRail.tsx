@@ -1,7 +1,9 @@
 import { forwardRef, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import type { Noggin } from '@noggin/engine';
 import { collaboratorColor, type PresenceLevel } from '../activity';
 import { cn } from '../cn';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
+import { useChatRenaming } from './RenameChat';
 
 /**
  * For the box around what a collaborator is responsible for; `className="noggin-owned"` goes with it.
@@ -35,25 +37,40 @@ export function CollaboratorRail({ who, time, controls, onClick }: {
 export interface RailCollaboratorProps extends Omit<HTMLAttributes<HTMLElement>, 'color'> {
   by: string;
   name: string;
+  /** The noggin it's a collaborator of. With it, its chat can be renamed here. */
+  noggin?: Noggin | null;
   icon: string;
   color: number | null;
   presence?: PresenceLevel;
   showPresence?: boolean;
+  showName?: boolean;
 }
 
 /** Who a `CollaboratorRail` is about. */
 export const RailCollaborator = forwardRef<HTMLSpanElement, RailCollaboratorProps>(function RailCollaborator(
-  { by, name, icon, color, presence = 'inactive', showPresence = false, className, ...rest },
+  { by, name, noggin, icon, color, presence = 'inactive', showPresence = false, showName = true, className, ...rest },
   ref,
 ) {
+  const renaming = useChatRenaming(showName ? noggin : undefined, by, name);
   return (
     <span
       {...rest}
       ref={ref}
       className={cn('noggin-owner', className)}
+      aria-label={showName ? rest['aria-label'] : renaming.name}
     >
       <CollaboratorAvatar by={by} icon={icon} color={color} presence={presence} showPresence={showPresence} />
-      <span className="noggin-owner-name">{name}</span>
+      {showName && (
+        <span
+          className="noggin-owner-name"
+          data-chat-name={renaming.canRename || undefined}
+          {...renaming.triggerProps}
+          // The rail's own click would move the name before the second one.
+          onClick={renaming.canRename ? (e) => e.stopPropagation() : undefined}
+        >
+          {renaming.name}
+        </span>
+      )}
     </span>
   );
 });

@@ -11,6 +11,7 @@ import { createBrowserSettingsStore } from '@noggin/settings/browser';
 
 import { createNogginActions } from '../actions';
 import type { Animations } from '../internal/animations';
+import { noteSkillLaunch, takeSkillLaunch } from '../internal/effects/launches';
 import type { Journey } from '../internal/effects/stage';
 import { NogginNotificationsProvider, type NogginNotification } from '../NogginNotificationsProvider';
 import { NogginTree } from '../NogginTree';
@@ -26,7 +27,7 @@ vi.mock('../internal/effects/stage', () => ({
   Stage: class {
     play(journey: Journey) {
       journey.arrive?.show?.(-Infinity, { L: 0, R: 0 });
-      journey.turn?.show(-Infinity);
+      journey.replace?.show(-Infinity);
       played.push(journey);
     }
     release() {}
@@ -61,6 +62,7 @@ function layOut(this: HTMLElement): DOMRect {
   if (this.matches('[data-changes-by]')) return rect(20, TOP + 2, 80, 16);
   if (this.matches('.noggin-tree-body, .noggin-attention-flight-layer:not(.noggin-attention-flight-layer--root)')) return rect(0, TOP, 600, HEIGHT);
   if (this.matches('[data-collaborator-tab-id]')) return rect(200, 40, 80, 17);
+  if (this.matches('[data-collaborator-overflow]')) return rect(290, 40, 60, 17);
   if (this.matches('button[data-state-filter]')) return rect(400, 70, 20, 20);
   if (this.matches('.noggin-quick-add-input')) return rect(20, TOP + HEIGHT + 20, 400, 24);
   return rect(0, 0, 600, 600);
@@ -145,22 +147,23 @@ describe('drawn animations', () => {
       played.length = 0;
       const { noggin, unmount } = await open([item('a', 'Alpha'), item('b', 'Beta')], animations);
       await act(async () => { await noggin.add({ by: AGENT, title: 'Gamma', placement: { kind: 'after', anchor: 'a' } }); });
-      const outcome = { drawn: played.length > 0, glides: document.querySelector('.noggin-item-enter-wash') !== null, moved: animate.mock.calls.length > 0 };
+      const outcome = { journey: played.length > 0, legacyGlide: document.querySelector('.noggin-item-enter-wash') !== null, moved: animate.mock.calls.length > 0 };
       unmount();
       return outcome;
     };
-    expect(await addOne('droplet')).toMatchObject({ drawn: true, glides: false });
-    expect(await addOne('simple')).toEqual({ drawn: false, glides: true, moved: true });
-    expect(await addOne('off')).toEqual({ drawn: false, glides: false, moved: false });
+    expect(await addOne('droplet')).toMatchObject({ journey: true, legacyGlide: false });
+    expect(await addOne('simple')).toEqual({ journey: true, legacyGlide: false, moved: true });
+    expect(await addOne('off')).toEqual({ journey: false, legacyGlide: false, moved: false });
     drawing.works = false;
-    expect(await addOne('neuron')).toEqual({ drawn: false, glides: true, moved: true });
+    expect(await addOne('neuron')).toEqual({ journey: true, legacyGlide: false, moved: true });
   });
 
-  it('shows a chat going from item to item, and leaves the page as it was', async () => {
-    const { noggin } = await open([item('a', 'Alpha'), item('b', 'Beta')]);
+  it.each(['neuron', 'simple'] as const)('shows a chat coming from the strip, going from item to item, and going back, and leaves the page as it was (%s)', async (animations) => {
+    const { noggin } = await open([item('a', 'Alpha'), item('b', 'Beta')], animations);
     await act(async () => { await noggin.note({ by: AGENT, key: 'a', text: 'Looking' }); });
     expect(about()).toEqual([`chat:${AGENT}`]);
     expect(played[0]!.leave).toBeUndefined();
+    expect(played[0]!.arrive!.from!()!.source).toEqual({ x0: 200, x1: 280, y0: 40, y1: 57 });
 
     ahead += 2000;
     await act(async () => { await noggin.note({ by: AGENT, key: 'b', text: 'Looking' }); });
@@ -171,6 +174,15 @@ describe('drawn animations', () => {
     expect(document.querySelectorAll('.noggin-effect-ghost')).toHaveLength(1);
     expect(isOnItsWay()).toBe(true);
 
+    act(() => { played.splice(0).forEach((journey) => journey.end()); });
+    expect(isOnItsWay()).toBe(false);
+
+    ahead += 2000;
+    await act(async () => { await noggin.archiveCollaborator({ id: AGENT }); });
+    expect(about()).toEqual([`chat:${AGENT}`]);
+    expect(played[0]!.leave!.box()).toMatchObject({ y0: TOP + ROW + 6, y1: TOP + ROW + 22 });
+    // An archived chat has no chip of its own up there.
+    expect(played[0]!.arrive!.box()).toEqual({ x0: 290, x1: 350, y0: 40, y1: 57 });
     act(() => { played.splice(0).forEach((journey) => journey.end()); });
     expect(isOnItsWay()).toBe(false);
   });
@@ -283,7 +295,7 @@ describe('drawn animations', () => {
       }
       expect(document.querySelector('[data-attention-by="user"]')).not.toBeNull();
       expect(seen).toEqual({
-        first: [], rename: [], note: [], start: animations === 'neuron' ? ['state:a'] : [], move: [], delete: animations === 'neuron' ? ['item:c'] : [],
+        first: [], rename: [], note: [], start: ['state:a'], move: [], delete: ['item:c'],
       });
       unmount();
     }
@@ -293,10 +305,10 @@ describe('drawn animations', () => {
     const { noggin, unmount } = await open([
       item('a', 'Alpha'), item('b', 'Beta', { after: ['a'] }), item('c', 'Gamma', { notes: [] }),
     ]);
-    const turns = () => played.filter((journey) => journey.turn);
+    const replaced = () => played.filter((journey) => journey.replace);
     const ghosts = () => [...document.querySelectorAll('.noggin-effect-ghost.done-icon')].map((ghost) => ghost.textContent);
     await act(async () => { await noggin.edit({ by: 'user', key: 'a', status: 'in_progress' }); });
-    expect(turns().map((journey) => [journey.about, journey.delay])).toEqual([['state:a', 0]]);
+    expect(replaced().map((journey) => [journey.about, journey.delay])).toEqual([['state:a', 0]]);
     expect(ghosts()).toEqual(['○']);
     expect(document.querySelector<HTMLElement>('[data-row-id="a"] .done-icon')!.style.clipPath).toContain('100%');
     act(() => { played.splice(0).forEach((journey) => journey.end()); });
@@ -312,17 +324,45 @@ describe('drawn animations', () => {
     expect(delays['state:b']).toBeGreaterThan(delays['freed:b']!);
     expect(ghosts()).toEqual(['◑', '⊖']);
 
-    // Nothing turns that only looks the same as it did.
+    // Nothing is replaced that only looks the same as it did.
     ahead += 2000;
     act(() => { played.splice(0).forEach((journey) => journey.end()); });
     await act(async () => { await noggin.edit({ by: 'user', key: 'c', title: 'Better' }); });
-    expect(turns()).toEqual([]);
+    expect(replaced()).toEqual([]);
     unmount();
 
     const simple = await open([item('a', 'Alpha')], 'simple');
     await act(async () => { await simple.noggin.edit({ by: 'user', key: 'a', status: 'in_progress' }); });
-    expect(animate.mock.contexts.map((el) => (el as HTMLElement).className)).toEqual([expect.stringContaining('done-icon')]);
+    expect(played.some((journey) => journey.about === 'state:a' && journey.replace)).toBe(true);
   });
+
+  it.each(['simple', 'neuron', 'cell', 'droplet', 'off'] as const)(
+    'plays another chat’s rename as a replacement with %s unless animations are off',
+    async (style) => {
+      const { noggin } = await open([item('a', 'Alpha')], style);
+      await act(async () => { await noggin.edit({ by: AGENT, key: 'a', title: 'Better' }); });
+      const title = screen.getByText('Better');
+      const journey = played.find((j) => j.about === 'title:a');
+      const ghost = () => document.querySelector('.noggin-effect-ghost.title');
+      if (style === 'off') {
+        expect(journey).toBeUndefined();
+        expect(ghost()).toBeNull();
+        return;
+      }
+      expect(ghost()).toHaveTextContent('Alpha');
+      expect(title.style.clipPath).toContain('100%');
+      const replace = journey!.replace!;
+      const box = replace.box()!;
+      replace.show((box.x0 + box.x1) / 2);
+      expect(animate).toHaveBeenCalledWith(
+        [expect.objectContaining({ backgroundColor: expect.any(String) }), {}],
+        expect.objectContaining({ duration: expect.any(Number) }),
+      );
+      journey!.end();
+      expect(ghost()).toBeNull();
+      expect(title.style.clipPath).toBe('');
+    },
+  );
 
   it('grows a link out of the item it shows, wherever that is, and closes only the link up', async () => {
     const by = 'user';
@@ -350,9 +390,11 @@ describe('drawn animations', () => {
     expect(played[0]!.arrive!.from!()!.at[1]).toBe(TOP + HEIGHT - 4);
     long.unmount();
 
+    played.length = 0;
     const simple = await open([item('a', 'Alpha'), item('b', 'Beta')], 'simple');
     await act(async () => { await simple.noggin.link({ by, key: 'a', placement: { kind: 'after', anchor: 'b' } }); });
-    expect(document.querySelectorAll('.noggin-item-enter-wash')).toHaveLength(1);
+    expect(about()).toEqual(['item:' + simple.noggin.items.find((entry) => 'linkTo' in entry)!.key]);
+    expect(document.querySelector('.noggin-item-enter-wash')).toBeNull();
   });
 
   it('brings the card for work started from an item out of that item, once', async () => {
@@ -373,6 +415,27 @@ describe('drawn animations', () => {
     ahead += 2000;
     await show(card({ collaboratorId: AGENT, collaboratorName: 'Pilot' }));
     expect(about().filter((name) => name.startsWith('card:'))).toEqual(['card:r1']);
+  });
+
+  it('brings the card for a skill on the whole noggin out of what was picked in the menu, once', async () => {
+    const { noggin, show } = await open([item('a', 'Alpha')]);
+    const card = (id: string) => ({
+      id, seq: 1, kind: 'running', nogginUri: noggin.location, summary: '', allowReply: false, skillName: 'status',
+      collaboratorId: `agent:copilot/pending-${id}`, collaboratorName: '[status]', run: { origin: 'item', phase: 'starting' },
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    }) as NogginNotification;
+    const picked = { x0: 350, x1: 550, y0: 200, y1: 224 };
+    const entry = document.createElement('div');
+    entry.getBoundingClientRect = () => rect(picked.x0, picked.y0, 200, 24);
+    noteSkillLaunch('memory://another', entry);
+    await show(card('r1'));
+    expect(played.some((journey) => journey.about === 'card:r1')).toBe(false);
+
+    ahead += 2000;
+    noteSkillLaunch(noggin.location!, entry);
+    await show(card('r1'), card('r2'));
+    expect(played.find((journey) => journey.about === 'card:r2')!.arrive!.from!()!.source).toMatchObject(picked);
+    expect(takeSkillLaunch(noggin.location)).toBeNull();
   });
 
   it('brings a chat\'s card in Pulse out of the heading it\'s under, and takes it back there', async () => {
@@ -416,8 +479,8 @@ describe('drawn animations', () => {
     expect(arrive!.to(arrive!.box()!)[1]).toBe(HEIGHT - 4 + TOP);
   });
 
-  it('turns what the user typed into the new item', async () => {
-    const { noggin } = await open([item('a', 'Alpha')]);
+  it.each(['simple', 'neuron'] as const)('turns what the user typed into the new item (%s)', async (animations) => {
+    const { noggin } = await open([item('a', 'Alpha')], animations);
     const field = screen.getByRole('textbox', { name: /add/i });
     await act(async () => { fireEvent.change(field, { target: { value: 'Typed here' } }); });
     await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
@@ -426,6 +489,7 @@ describe('drawn animations', () => {
     // The user goes nowhere: only their words do.
     expect(about()).toEqual([`item:${added.key}`]);
     expect(document.querySelector('.noggin-effect-ghost')).toHaveTextContent('Typed here');
+    expect(document.querySelector('.noggin-item-enter-wash')).toBeNull();
   });
 
   it('puts what the user typed into the folded item it went in', async () => {
@@ -471,7 +535,7 @@ describe('drawn animations', () => {
       fireEvent.change(field, { target: { value: 'Named' } });
       await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
       await waitFor(() => expect(about()).toEqual([`item:${added.key}`]));
-      expect(played[0]!.turn).toBeDefined();
+      expect(played[0]!.replace).toBeDefined();
       unmount();
     }
   });
@@ -523,7 +587,7 @@ describe('drawn animations', () => {
     await act(async () => {});
     const added = noggin.items.find((i) => 'title' in i && i.title === 'Typed here')!;
     expect(about()).toEqual([`item:${added.key}`]);
-    expect(played[0]!.turn!.box()).toMatchObject({ y0: TOP + ROW, y1: TOP + ROW * 2 });
+    expect(played[0]!.replace!.box()).toMatchObject({ y0: TOP + ROW, y1: TOP + ROW * 2 });
     expect(document.querySelectorAll('.noggin-effect-ghost')).toHaveLength(1);
     act(() => { played.splice(0).forEach((journey) => journey.end()); });
     expect(document.querySelector('.noggin-effect-ghost')).toBeNull();

@@ -11,7 +11,7 @@ type Shape5 = [number, number, number, number, number];
 export const cell: Effect = {
   pace: 1.2,
 
-  drop(p, { u, from, to, via, box, src, color, r = 12, fly: time, start = 0.08, clear: clearing = 0.42, hold: holding = 0.1, seed, spread = 0.36 }) {
+  arrive(p, { u, from, to, via, box, src, color, r = 12, fly: time, start = 0.08, clear: clearing = 0.42, hold: holding = 0.1, seed, spread = 0.36 }) {
     const fly = time * cell.pace;
     const hold = holding + 0.12;
     const end = hold + clearing + 0.1;
@@ -106,7 +106,7 @@ export const cell: Effect = {
     return { v, L, R };
   },
 
-  gather(p, { u, box, x, y, color, r = 12, dur, seed }) {
+  leave(p, { u, box, x, y, color, r = 12, dur, seed }) {
     if (u < 0) return { L: box.x0, R: box.x1 };
     if (u >= dur) return { L: x, R: x };
     const e = inOut(seg(u, dur * 0.25, dur));
@@ -133,7 +133,7 @@ export const cell: Effect = {
     return { L, R };
   },
 
-  turn(p, { u, box, color, r = 12, dur, seed }) {
+  replace(p, { u, box, color, r = 12, dur, seed }) {
     return roll(p, u, box, dur, (x, y, size) => ({ color, t: u + seed, cell: true, drops: [], nuclei: [[x, y, r * 0.5 * Math.min(1, size / 20)]] }));
   },
 };

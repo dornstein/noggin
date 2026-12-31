@@ -1,5 +1,5 @@
-// Whose items the views show: everyone's, or just those associated with one
-// collaborator.
+// Whose items the views show: everyone's, or one collaborator's directly
+// associated items and everything under them.
 
 import { useMemo } from 'react';
 import type { Noggin } from '@noggin/engine';

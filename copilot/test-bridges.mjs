@@ -6,5 +6,5 @@ import { createVsCodeBridge } from './vscode-bridge/bridge.mjs';
 export function bridgesOver(session, { graceMs, ...vscodeDeps } = {}) {
   const copilot = createCopilotBridge({ joinSession: async () => session, graceMs });
   void copilot.join();
-  return { copilot, vscode: createVsCodeBridge({ callTool: copilot.callTool, graceMs, ...vscodeDeps }) };
+  return { copilot, vscode: createVsCodeBridge({ callTool: copilot.callTool, hasTool: copilot.hasTool, graceMs, ...vscodeDeps }) };
 }

@@ -8,7 +8,7 @@
 // it's in. That error has the code `own-chat`.
 //
 // Never read another chat (`get_session_context`). Reading one wakes it and
-// starts its extensions.
+// starts its extensions. Only `renameChat` may, for a chat VS Code has unloaded.
 //
 // Knows nothing about noggins.
 
@@ -17,10 +17,13 @@ import { randomUUID } from 'node:crypto';
 import { cancelable, unavailable } from '../copilot-bridge/bridge.mjs';
 import { expandHostChats, mergeSessions, parseAttachments, parseSession, parseSessions } from './chats.mjs';
 
-/** `create_session` rejects longer titles. */
+/** `create_session` and `rename_chat` reject longer titles. */
 const MAX_TITLE_CHARS = 200;
 
 const OWN_CHAT_REFUSAL = /refusing to (?:archive|delete|send a message to the current chat)/i;
+/** What `rename_chat` says of a chat VS Code has unloaded: a nested one, then a session's main one. */
+const UNLOADED = /must target a known chat|cannot persist .* for unknown session/i;
+const RENAMED = /^Renamed chat to "(.+)"\.$/s;
 const CHAT_LINK = /agent-host-session:\/\/[^\s)"'\]>]*[^\s)"'\]>.]/i;
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
@@ -40,10 +43,11 @@ function readStartedChat(text) {
 /**
  * @param {object} deps
  * @param {(name: string, args: object, options?: { signal?: AbortSignal }) => Promise<string>} deps.callTool
+ * @param {(name: string) => Promise<boolean | undefined>} deps.hasTool
  * @param {() => Promise<{ getHost: () => object }>} deps.importHost  VS Code's own module. Rejects where there isn't one.
  * @param {number} [deps.graceMs]
  */
-export function createVsCodeBridge({ callTool, importHost, graceMs }) {
+export function createVsCodeBridge({ callTool, hasTool, importHost, graceMs }) {
   async function callOnChat(name, args, options) {
     try {
       return await callTool(name, args, options);
@@ -156,6 +160,30 @@ export function createVsCodeBridge({ callTool, importHost, graceMs }) {
     /** Archive a chat, or its whole session when it's the main one. */
     async archiveChat(chatLink, options) {
       await callOnChat('archive_chat', { chat: chatLink }, options);
+    },
+
+    /** Whether `renameChat` works here. Undefined when that isn't known yet. */
+    canRenameChats: () => hasTool('rename_chat'),
+
+    /**
+     * Rename a chat, and its session too when it's the main one. VS Code can't
+     * rename a chat it has unloaded, so this wakes that one first by reading it.
+     * That adds nothing to the chat, but starts its session's extensions.
+     *
+     * @returns {Promise<string>} The chat's name now. VS Code may tidy the one it's given.
+     */
+    async renameChat(chatLink, title, options) {
+      const rename = async () => {
+        const answer = await callTool('rename_chat', { chat: chatLink, title: title.slice(0, MAX_TITLE_CHARS) }, options);
+        return RENAMED.exec(answer.trim())?.[1] ?? title;
+      };
+      try {
+        return await rename();
+      } catch (error) {
+        if (!UNLOADED.test(`${error?.message ?? error} ${error?.toolText ?? ''}`)) throw error;
+      }
+      await callTool('get_session_context', { session: chatLink, detail: 'summary', transcriptLimit: 1 }, options);
+      return rename();
     },
 
     async deleteSession(sessionLink, options) {

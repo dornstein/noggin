@@ -43,7 +43,7 @@ running its own copy.
 | `$plugin-ui` | [`copilot/canvas/`](../copilot/canvas/) | The plugin's panel in VS Code. Puts `$shared-ui` in it, and adds what only the plugin shows |
 | `$plugin-backend` | The rest of [`copilot/`](../copilot/) | The trusted code behind that panel. Does everything specific to the plugin that needs the computer, and decides what to ask of VS Code and Copilot |
 | `$copilot-bridge` | [`copilot/copilot-bridge/`](../copilot/copilot-bridge/) | Makes every call to Copilot, and passes on every event from it: messages, questions, the panel, picking an icon. Knows how to cancel each kind |
-| `$vscode-bridge` | [`copilot/vscode-bridge/`](../copilot/vscode-bridge/) | Makes every call to VS Code: listing, starting, archiving, and messaging chats, and opening a chat or a file. Knows how to cancel each kind |
+| `$vscode-bridge` | [`copilot/vscode-bridge/`](../copilot/vscode-bridge/) | Makes every call to VS Code: listing, starting, renaming, archiving, and messaging chats, and opening a chat or a file. Knows how to cancel each kind |
 | `$desktop-ui` | [`desktop/src/renderer/`](../desktop/src/renderer/) | The desktop app's window. Puts `$shared-ui` in it, and adds what only the desktop app shows |
 | `$desktop-backend` | The rest of [`desktop/`](../desktop/) | The trusted code behind that window. Does everything specific to the desktop app that needs the computer, such as file dialogs |
 | `$cli` | [`cli/`](../cli/) | Turns a command into an `$engine` operation, and words the result |
@@ -257,7 +257,8 @@ copy. That means:
 2. A collaborator is archived exactly when its chat is.
 3. Only a user's click may archive a chat, never an agent.
 4. Never ask VS Code to read another chat just to find something out. That wakes
-   it.
+   it. The one thing noggin may wake a chat for is to rename it, when the user
+   does that in noggin.
 
 - **Drawn in:** [`collaborator-sync.mjs`](../copilot/collaborator-sync.mjs);
   [`chat-archiver.mjs`](../copilot/chat-archiver.mjs);

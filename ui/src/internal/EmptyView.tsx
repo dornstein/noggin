@@ -4,7 +4,10 @@
 import type { Noggin } from '@noggin/engine';
 import { collaboratorDisplayName } from '../activity';
 import { cn } from '../cn';
+import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import type { NogginNode } from '../types';
+import { collaboratorSpot, useIsWaiting } from '../work.js';
+import { useArchiveSession } from './ArchiveSession';
 import {
   nodeMatchesSearch,
   parseHiddenStates,
@@ -78,6 +81,24 @@ function countedState(lineage: readonly NogginNode[]): ItemState {
   return states.includes('waiting') && WAITING_GATED_STATES.has(own) ? 'waiting' : own;
 }
 
+/** True when the collaborator's inherited branches contain work that is not done or archived. */
+export function hasUnfinishedAssociatedWork(
+  nodes: readonly NogginNode[],
+  collaborator: CollaboratorFilter,
+): boolean {
+  const visit = (list: readonly NogginNode[], underArchived: boolean): boolean => {
+    for (const node of list) {
+      if (typeof node.linkTo === 'string') continue;
+      const state = stateOf(node);
+      const archived = underArchived || state === 'archived';
+      if (collaborator.hasItem(node.key) && !archived && state !== 'done') return true;
+      if (visit(node.children, archived)) return true;
+    }
+    return false;
+  };
+  return visit(nodes, false);
+}
+
 /** "Both items it worked on are archived." or "It worked on 3 items: 2 done, 1 archived." */
 function countsSentence(counts: ReadonlyMap<ItemState, number>, term: string, who: Who | null): string {
   const present = COUNT_ORDER.filter((state) => counts.has(state));
@@ -118,7 +139,7 @@ export function emptyViewMessage(
     for (const node of list) {
       if (typeof node.linkTo === 'string') continue;
       const lineage = [...above, node];
-      if (nodeMatchesSearch(node, term) && (!collaborator || collaborator.hasItem(node.key))) {
+      if (nodeMatchesSearch(node, term) && (!collaborator || collaborator.hasDirectItem(node.key))) {
         const state = countedState(lineage);
         counts.set(state, (counts.get(state) ?? 0) + 1);
         for (const hiding of statesHiding(lineage, parsed)) hiddenBy.add(hiding);
@@ -149,9 +170,40 @@ export function EmptyView({ filterActions, className, ...context }: EmptyViewCon
   filterActions?: FilterActions;
   className?: string;
 }) {
-  const { title, detail, hiddenBy } = emptyViewMessage(context, useConnectedCollaboratorId());
+  const { archiveActionFor } = useArchiveSession();
+  const scopedNotifications = useNotificationsForNoggin(context.noggin.location);
+  const collaboratorId = context.collaborator?.id;
+  const archiveAction = collaboratorId ? archiveActionFor(context.noggin, collaboratorId) : null;
+  const isArchiving = useIsWaiting(collaboratorSpot(collaboratorId ?? ''), 'archive');
+  const canOfferArchive = Boolean(
+    context.collaborator
+    && archiveAction
+    && archiveAction.label !== 'Archive'
+    && !context.search?.trim()
+    && !context.itemFilter
+    && !hasUnfinishedAssociatedWork(context.nodes, context.collaborator)
+    && (scopedNotifications.byCollaboratorId.get(context.collaborator.id)?.length ?? 0) === 0,
+  );
+  const message = emptyViewMessage(context, useConnectedCollaboratorId());
+  const detail = message.detail ?? (canOfferArchive && context.lists === 'changes' ? 'It has no unfinished work.' : undefined);
+  const { title, hiddenBy } = message;
   const { itemFilter } = context;
-  const buttons: Array<{ label: string; onClick: () => void }> = [];
+  const buttons: Array<{
+    label: string;
+    onClick: () => void;
+    primary?: boolean;
+    disabled?: boolean;
+    title?: string;
+  }> = [];
+  if (canOfferArchive && archiveAction) {
+    buttons.push({
+      label: archiveAction.label,
+      onClick: archiveAction.run,
+      primary: true,
+      disabled: isArchiving || Boolean(archiveAction.disabledReason),
+      title: archiveAction.disabledReason,
+    });
+  }
   if (context.search?.trim() && filterActions) buttons.push({ label: 'Clear search', onClick: filterActions.clearSearch });
   if (itemFilter) buttons.push({ label: 'Clear item filter', onClick: itemFilter.onClear });
   if (hiddenBy.length > 0 && filterActions) {
@@ -166,8 +218,17 @@ export function EmptyView({ filterActions, className, ...context }: EmptyViewCon
       </div>
       {buttons.length > 0 && (
         <div className="noggin-empty-view-actions">
-          {buttons.map(({ label, onClick }) => (
-            <button key={label} type="button" className="noggin-dialog-btn" onClick={onClick}>{label}</button>
+          {buttons.map(({ label, onClick, primary, disabled, title: buttonTitle }) => (
+            <button
+              key={label}
+              type="button"
+              className={cn('noggin-dialog-btn', primary && 'primary')}
+              title={buttonTitle}
+              disabled={disabled}
+              onClick={onClick}
+            >
+              {label}
+            </button>
           ))}
         </div>
       )}

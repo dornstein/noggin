@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
 import { CollaboratorPresenceProvider } from '../collaboratorPresence';
 import { collaboratorFilter } from '../internal/collaboratorFilter';
-import { emptyViewMessage, type EmptyViewContext } from '../internal/EmptyView';
+import { EmptyView, emptyViewMessage, hasUnfinishedAssociatedWork, type EmptyViewContext } from '../internal/EmptyView';
+import { NogginNotificationsProvider, type NogginNotification } from '../NogginNotificationsProvider';
 import { NogginTree } from '../NogginTree';
 import { NogginSettingsProvider } from '../settings';
 import { projectTree } from '../treeOps';
@@ -83,7 +84,17 @@ describe('why a view is empty', () => {
 });
 
 describe('ways out of an empty view', () => {
-  async function setup() {
+  async function setup({
+    hostArchive = false,
+    hasCard = false,
+    isMain = false,
+    busy = false,
+  }: {
+    hostArchive?: boolean;
+    hasCard?: boolean;
+    isMain?: boolean;
+    busy?: boolean;
+  } = {}) {
     const noggin = await openNoggin();
     await addItem(noggin, ME, 'My old task', { archived: true });
     await noggin.edit({ by: OTHER, key: await addItem(noggin, OTHER, 'Their task'), status: 'in_progress' });
@@ -95,25 +106,46 @@ describe('ways out of an empty view', () => {
       } as Storage,
     });
     const location = noggin.location!;
+    const notifications: NogginNotification[] = hasCard
+      ? [{
+          id: 'card-1',
+          seq: 1,
+          nogginUri: location,
+          collaboratorId: ME,
+          summary: 'Waiting for a decision',
+          choices: [],
+          allowReply: false,
+          createdAt: '2026-12-31T16:00:00.000Z',
+          updatedAt: '2026-12-31T16:00:00.000Z',
+        }]
+      : [];
+    const onArchiveSession = vi.fn(async (_id: string) => {});
     await store.set('tree.hiddenStates', ['draft', 'archived'], location);
     render(
       <NogginSettingsProvider store={store}>
-        <CollaboratorPresenceProvider presence={null} connectedSession={{ collaboratorId: ME }}>
-          <NogginTree
-            fileId={location}
-            nodes={projectTree(noggin)}
-            actions={mockActions({ noggin })}
-            onSelect={() => {}}
-            listWidth={640}
-            listHeight={400}
-          />
-        </CollaboratorPresenceProvider>
+        <NogginNotificationsProvider notifications={notifications}>
+          <CollaboratorPresenceProvider
+            presence={busy ? new Map([[ME, { busy: true }]]) : null}
+            connectedSession={{ collaboratorId: ME, isMain }}
+            sessions={hostArchive ? new Map([[ME, { isMain }]]) : null}
+            onArchiveSession={hostArchive ? (id) => onArchiveSession(id) : undefined}
+          >
+            <NogginTree
+              fileId={location}
+              nodes={projectTree(noggin)}
+              actions={mockActions({ noggin })}
+              onSelect={() => {}}
+              listWidth={640}
+              listHeight={400}
+            />
+          </CollaboratorPresenceProvider>
+        </NogginNotificationsProvider>
       </NogginSettingsProvider>,
     );
     const open = (view: 'orient' | 'natural' | 'flow' | 'timeline') => act(async () => {
       await store.set('tree.view', view, location);
     });
-    return { store, location, open, user: userEvent.setup() };
+    return { store, location, open, user: userEvent.setup(), onArchiveSession };
   }
   const button = (name: string) => screen.queryByRole('button', { name });
 
@@ -151,4 +183,69 @@ describe('ways out of an empty view', () => {
       expect(screen.getAllByText('My old task').length, view).toBeGreaterThan(0);
     }
   }, 15_000);
+
+  it('offers the host archive action for terminal chat scope, but not for a local search', async () => {
+    const { open, user, onArchiveSession } = await setup({ hostArchive: true });
+    await open('orient');
+    await user.click(button('This chat')!);
+
+    const archive = screen.getByRole('button', { name: 'Archive chat' });
+    expect(archive).toHaveClass('primary');
+    await user.click(archive);
+    await waitFor(() => expect(onArchiveSession).toHaveBeenCalledWith(ME));
+
+    await open('natural');
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zebra');
+    expect(screen.queryByRole('button', { name: 'Archive chat' })).toBeNull();
+  });
+
+  it('does not offer host archive while the chat has an unresolved card', async () => {
+    const { open, user } = await setup({ hostArchive: true, hasCard: true });
+    await open('orient');
+    await user.click(button('This chat')!);
+    expect(screen.queryByRole('button', { name: 'Archive chat' })).toBeNull();
+  });
+
+  it('uses the session label and disables the action while the chat is busy', async () => {
+    const { open, user } = await setup({ hostArchive: true, isMain: true, busy: true });
+    await open('orient');
+    await user.click(button('This chat')!);
+
+    expect(screen.getByRole('button', { name: 'Archive session' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Archive session' }))
+      .toHaveAttribute('title', 'It can be archived when it stops working');
+  });
+});
+
+describe('archive eligibility', () => {
+  it('finds open descendants but treats an archived ancestor as terminal', async () => {
+    const noggin = await openNoggin();
+    const root = await addItem(noggin, ME, 'Finished parent', { status: 'done' });
+    await addItem(noggin, OTHER, 'Open child', {}, root);
+    const filter = collaboratorFilter(noggin, ME, new Set());
+
+    expect(hasUnfinishedAssociatedWork(projectTree(noggin), filter)).toBe(true);
+    await noggin.edit({ by: 'user', key: root, archived: true, force: true });
+    expect(hasUnfinishedAssociatedWork(projectTree(noggin), filter)).toBe(false);
+  });
+
+  it('explains why archive is available from an empty Pulse view', async () => {
+    const noggin = await openNoggin();
+    const filter = collaboratorFilter(noggin, ME, new Set());
+    render(
+      <NogginNotificationsProvider notifications={[]}>
+        <CollaboratorPresenceProvider
+          presence={null}
+          connectedSession={{ collaboratorId: ME, isMain: false }}
+          sessions={new Map([[ME, { isMain: false }]])}
+          onArchiveSession={async () => {}}
+        >
+          <EmptyView noggin={noggin} nodes={[]} collaborator={filter} lists="changes" />
+        </CollaboratorPresenceProvider>
+      </NogginNotificationsProvider>,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('No recent changes from this chatIt has no unfinished work.');
+    expect(screen.getByRole('button', { name: 'Archive chat' })).toBeInTheDocument();
+  });
 });

@@ -5,7 +5,7 @@ import type { LiquidShape, Painter } from './painter';
 type Shape3 = [number, number, number];
 type Shape5 = [number, number, number, number, number];
 
-/** Liquid rolls over `box` from one end to the other. What it covers has turned when it's gone. */
+/** Liquid rolls over `box` from one end to the other. What it covers has been replaced when it's gone. */
 export function roll(
   p: Painter, u: number, box: Box, dur: number,
   look: (x: number, y: number, size: number) => Pick<LiquidShape, 'color' | 't' | 'drops' | 'nuclei' | 'cell'>,
@@ -32,7 +32,7 @@ export function roll(
 export const droplet: Effect = {
   pace: 1,
 
-  drop(p, { u, from, to, via, box, src, color, r = 12, fly, start = 0.1, clear = 0.42, hold = 0.1, seed, splash = true, spread = 0.34 }) {
+  arrive(p, { u, from, to, via, box, src, color, r = 12, fly, start = 0.1, clear = 0.42, hold = 0.1, seed, splash = true, spread = 0.34 }) {
     const v = u - fly;
     if (u < 0) return { v, L: to[0], R: to[0] };
     const end = hold + clear;
@@ -105,7 +105,7 @@ export const droplet: Effect = {
     return { v, L, R };
   },
 
-  gather(p, { u, box, x, y, color, r = 12, dur, seed }) {
+  leave(p, { u, box, x, y, color, r = 12, dur, seed }) {
     if (u < 0) return { L: box.x0, R: box.x1 };
     const e = inOut(seg(u, dur * 0.25, dur));
     const half = (box.y1 - box.y0) / 2;
@@ -129,7 +129,7 @@ export const droplet: Effect = {
     return { L, R };
   },
 
-  turn(p, { u, box, color, r = 12, dur, seed }) {
+  replace(p, { u, box, color, r = 12, dur, seed }) {
     return roll(p, u, box, dur, (x, y, size) => ({ color, t: u + seed, drops: [[x + size, y, r * 0.7 * Math.min(1, size / 20)]] }));
   },
 };

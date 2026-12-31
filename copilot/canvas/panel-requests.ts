@@ -61,6 +61,7 @@ export interface PanelConfig {
   canRunSkills: boolean;
   canRunInNestedSession: boolean;
   canStartNewSession: boolean;
+  canRenameChats: boolean;
   /** Start with only this chat's items showing, instead of everything. */
   startOnThisChat: boolean;
   /** How much longer to give the keyboard back, because the panel opened by itself. 0 when it didn't. */
@@ -114,6 +115,7 @@ export interface PanelRequests {
 
   'chat.archive': (params: ChatOf) => void;
   'chat.open': (params: ChatOf) => void;
+  'chat.rename': (params: ChatOf & { name: string }) => void;
 
   'notification.act': (params: Omit<NogginNotificationActionRequest, 'notification'> & {
     id: string;
@@ -134,7 +136,7 @@ export interface PanelUpdates {
   notifications: NogginNotification[];
   vscodeWait: VsCodeWait | null;
   stack: NogginStackSnapshot;
-  capabilities: { canRunInNestedSession?: boolean; canStartNewSession?: boolean };
+  capabilities: { canRunInNestedSession?: boolean; canStartNewSession?: boolean; canRenameChats?: boolean };
   /** `ensureUri` is a noggin to open along with the new workspace. */
   workspace: { workspacePath: string | null; ensureUri?: string };
   openNoggin: { uri: string };

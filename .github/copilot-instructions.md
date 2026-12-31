@@ -131,7 +131,8 @@ in designs, comments, and code.
 - **Never read other Host Chats to find your own:** `get_session_context`
   wakes the chat it reads and starts its extensions. `copilot/own-chat.mjs`
   finds the current `hostChatId` without waking any, in the background. Until
-  it has, the chat goes by its `harnessConversationId`; never guess.
+  it has, the chat goes by its `harnessConversationId`; never guess. Renaming a
+  chat, when the user asks for it in noggin, is the only thing allowed to wake it.
 - **Archived together:** a Collaborator with a Host Chat is archived exactly
   when that chat is (`copilot/collaborator-sync.mjs`). Only VS Code can
   unarchive a chat.

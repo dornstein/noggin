@@ -6,16 +6,20 @@
 // inline tree rows (NogginTree, compact size).
 
 import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import type { Noggin } from '@noggin/engine';
 import { cn } from '../cn';
 import { collaboratorColor, type PresenceLevel, type RowActivityKind } from '../activity';
 import { AttentionActionIcon } from './AttentionActionIcon';
 import { CollaboratorAvatar } from './CollaboratorAvatar';
+import { useChatRenaming } from './RenameChat';
 
 export interface CollaboratorChipProps extends Omit<HTMLAttributes<HTMLElement>, 'color' | 'title'> {
   /** Collaborator identity (`user`, `agent:copilot/...`, etc.). */
   by: string;
   /** Display label shown inside the chip. */
   name: string;
+  /** The noggin it's a collaborator of. With it, and its name showing, its chat can be renamed here. */
+  noggin?: Noggin | null;
   /** Codicon name (e.g. `copilot`, `account`, `robot`). */
   icon: string;
   /** 0-based agent palette slot, or `null` for neutral. */
@@ -46,6 +50,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
   {
     by,
     name,
+    noggin,
     icon,
     color,
     presence,
@@ -64,6 +69,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
   ref,
 ) {
   const Tag = as as 'span';
+  const renaming = useChatRenaming(showName ? noggin : undefined, by, name);
   const hasColor = color !== null;
   const colorToken = hasColor ? collaboratorColor(by, color) : undefined;
   const mergedStyle: CSSProperties | undefined = colorToken
@@ -71,6 +77,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
     : style;
   return (
     <Tag
+      {...renaming.triggerProps}
       {...rest}
       ref={ref as React.Ref<HTMLSpanElement>}
       style={mergedStyle}
@@ -85,7 +92,7 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
       data-action={actionKind}
       data-badge-anchor={showName ? 'chip' : 'avatar'}
       title={title}
-      aria-label={!showName ? name : rest['aria-label']}
+      aria-label={!showName ? renaming.name : rest['aria-label']}
     >
       <CollaboratorAvatar
         by={by}
@@ -98,9 +105,10 @@ export const CollaboratorChip = forwardRef<HTMLElement, CollaboratorChipProps>(f
       {showName && (
         <span
           className="noggin-collaborator-name"
+          data-chat-name={renaming.canRename || undefined}
           style={maxLabelWidth != null ? { maxWidth: `${maxLabelWidth}px` } : undefined}
         >
-          {name}
+          {renaming.name}
         </span>
       )}
       {actionKind && (presence === 'active' || presence === 'recent') && (

@@ -234,7 +234,7 @@ export interface DismissNotificationInput {
   readonly keepWaiting?: boolean;
 }
 
-/** @public Input for backfilling Host Chat identity on notifications posted before Turn-0 correlation completed. */
+/** @public Input for updating which chat notifications are from. The id and name replace what's there; the rest only fills gaps. */
 export interface PatchNotificationIdentityInput {
   readonly matchCollaboratorIds: readonly string[];
   readonly collaboratorId?: string;
@@ -791,7 +791,7 @@ export function applyPatchNotificationIdentity(
       continue;
     }
     const patchCollabId = nextCollabId && n.collaboratorId !== nextCollabId ? nextCollabId : undefined;
-    const patchCollabName = nextCollabName && !n.collaboratorName ? nextCollabName : undefined;
+    const patchCollabName = nextCollabName && n.collaboratorName !== nextCollabName ? nextCollabName : undefined;
     const patchLink = nextSessionLink && !n.sessionLink ? nextSessionLink : undefined;
     const patchNested = nextIsNested !== undefined && n.isNestedSession === undefined ? nextIsNested : undefined;
     if (!patchCollabId && !patchCollabName && !patchLink && patchNested === undefined) {

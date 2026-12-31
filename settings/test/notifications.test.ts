@@ -231,6 +231,13 @@ describe('notifications memory store', () => {
       expect(afterPatch.isNestedSession).toBe(true);
       expect(afterPatch.seq).toBeGreaterThan(completed.seq);
 
+      // Renaming the chat renames it here, and keeps the rest.
+      const rename = { matchCollaboratorIds: ['agent:copilot/chat-1'], collaboratorName: 'Auth, explained' };
+      expect((await store.patchIdentity!(rename)).updatedIds).toEqual([completed.id]);
+      const renamed = store.get(completed.id)!;
+      expect(renamed).toEqual({ ...afterPatch, collaboratorName: 'Auth, explained', seq: renamed.seq });
+      expect((await store.patchIdentity!(rename)).updatedIds).toEqual([]);
+
       // Stale expectedSeq does not dismiss the newer version; current seq does.
       const staleDismiss = await store.dismiss({ id: completed.id, expectedSeq: completed.seq });
       expect(staleDismiss.dismissedIds).toEqual([]);
@@ -245,7 +252,7 @@ describe('notifications memory store', () => {
       );
       expect(staleOnClose).toEqual([]);
 
-      const exactDismiss = await store.dismiss({ entries: [{ id: completed.id, seq: afterPatch.seq }] });
+      const exactDismiss = await store.dismiss({ entries: [{ id: completed.id, seq: renamed.seq }] });
       expect(exactDismiss.dismissedIds).toEqual([completed.id]);
       expect(store.list()).toHaveLength(0);
     } finally {

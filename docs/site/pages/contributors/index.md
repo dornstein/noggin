@@ -22,6 +22,8 @@ Working on noggin? Start here.
 - [Sync coverage matrix](./sync-coverage/) — every
   (provider × topology) cell mapped to the test that pins it.
   Where to look when cross-instance sync regresses.
+- [Animation types](./animation-types/) — the six ways noggin shows
+  what just changed, how to choose one, and what plays for each case.
 
 More guides will land here as the project grows. The principle is:
 anything contributors need that isn't on the user-facing pages goes

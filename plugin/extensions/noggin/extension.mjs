@@ -8678,7 +8678,7 @@ function applyPatchNotificationIdentity(doc, input) {
       continue;
     }
     const patchCollabId = nextCollabId && n.collaboratorId !== nextCollabId ? nextCollabId : void 0;
-    const patchCollabName = nextCollabName && !n.collaboratorName ? nextCollabName : void 0;
+    const patchCollabName = nextCollabName && n.collaboratorName !== nextCollabName ? nextCollabName : void 0;
     const patchLink = nextSessionLink && !n.sessionLink ? nextSessionLink : void 0;
     const patchNested = nextIsNested !== void 0 && n.isNestedSession === void 0 ? nextIsNested : void 0;
     if (!patchCollabId && !patchCollabName && !patchLink && patchNested === void 0) {
@@ -11261,6 +11261,7 @@ async function startCanvasServer({
   startNewSession = null,
   archiveChat: archiveChat2 = null,
   openChat = null,
+  renameChat = null,
   skillCapabilities: skillCapabilities2 = null,
   notifications = null,
   vscodeWait: vscodeWait2 = null,
@@ -11316,6 +11317,7 @@ async function startCanvasServer({
       canRunSkills: Boolean(runSkill),
       canRunInNestedSession: Boolean(skillCapabilities2?.canRunInNestedSession?.()),
       canStartNewSession: Boolean(startNewSession && skillCapabilities2?.canStartNewSession?.()),
+      canRenameChats: Boolean(renameChat && skillCapabilities2?.canRenameChats?.()),
       startOnThisChat,
       returnKeyboardMs: Math.max(0, returnKeyboardUntil - Date.now())
     }),
@@ -11394,6 +11396,9 @@ async function startCanvasServer({
     },
     "chat.open": async (params, { signal }) => {
       await openChat(params, { signal });
+    },
+    "chat.rename": async (params, { signal }) => {
+      await renameChat(params, { signal });
     },
     "notification.act": (params, { signal }) => notifications.act(params, { signal }),
     "todos.watch": ({ on }) => {
@@ -12413,7 +12418,7 @@ function readToolResult(name, result) {
   return text ?? "";
 }
 function isToolMissing(name, error) {
-  return error?.code === -32601 || new RegExp(`unknown tool.*${name}|tool.*${name}.*not found|${name}.*(?:not available|unavailable|not supported)`, "i").test(String(error?.message ?? error));
+  return error?.code === -32601 || new RegExp(`unknown tool.*${name}|tool.*${name}.*(?:not found|does not exist)|${name}.*(?:not available|unavailable|not supported)`, "i").test(String(error?.message ?? error));
 }
 function createCopilotBridge({ joinSession: joinSession2, createCanvas: createCanvas2, CanvasError: CanvasError2, graceMs }) {
   let onJoined;
@@ -12561,6 +12566,15 @@ function createCopilotBridge({ joinSession: joinSession2, createCanvas: createCa
           throw error?.code === -32601 || NO_SESSIONS.some((re) => re.test(message)) ? unavailable(message, error) : error;
         }
       }, { signal, graceMs });
+    },
+    /** Whether this chat has a tool. Undefined until its tools have loaded, or where Copilot can't say. */
+    async hasTool(name) {
+      try {
+        const { tools: tools2 } = await (await joined).rpc.tools.getCurrentMetadata();
+        return tools2?.some((tool) => tool.name === name);
+      } catch {
+        return void 0;
+      }
     },
     /**
      * Run one of the tools the app around Copilot offers, for whoever knows
@@ -14629,6 +14643,8 @@ function createVsCodeWait({ now: now3 = Date.now } = {}) {
 import { randomUUID as randomUUID3 } from "node:crypto";
 var MAX_TITLE_CHARS = 200;
 var OWN_CHAT_REFUSAL = /refusing to (?:archive|delete|send a message to the current chat)/i;
+var UNLOADED = /must target a known chat|cannot persist .* for unknown session/i;
+var RENAMED = /^Renamed chat to "(.+)"\.$/s;
 var CHAT_LINK = /agent-host-session:\/\/[^\s)"'\]>]*[^\s)"'\]>.]/i;
 var trimmed2 = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
 function readStartedChat(text) {
@@ -14642,7 +14658,7 @@ function readStartedChat(text) {
     return link ? { sessionId: link, openLink: link } : {};
   }
 }
-function createVsCodeBridge({ callTool, importHost, graceMs }) {
+function createVsCodeBridge({ callTool, hasTool, importHost, graceMs }) {
   async function callOnChat(name, args, options) {
     try {
       return await callTool(name, args, options);
@@ -14752,6 +14768,28 @@ function createVsCodeBridge({ callTool, importHost, graceMs }) {
     async archiveChat(chatLink, options) {
       await callOnChat("archive_chat", { chat: chatLink }, options);
     },
+    /** Whether `renameChat` works here. Undefined when that isn't known yet. */
+    canRenameChats: () => hasTool("rename_chat"),
+    /**
+     * Rename a chat, and its session too when it's the main one. VS Code can't
+     * rename a chat it has unloaded, so this wakes that one first by reading it.
+     * That adds nothing to the chat, but starts its session's extensions.
+     *
+     * @returns {Promise<string>} The chat's name now. VS Code may tidy the one it's given.
+     */
+    async renameChat(chatLink, title, options) {
+      const rename = async () => {
+        const answer = await callTool("rename_chat", { chat: chatLink, title: title.slice(0, MAX_TITLE_CHARS) }, options);
+        return RENAMED.exec(answer.trim())?.[1] ?? title;
+      };
+      try {
+        return await rename();
+      } catch (error) {
+        if (!UNLOADED.test(`${error?.message ?? error} ${error?.toolText ?? ""}`)) throw error;
+      }
+      await callTool("get_session_context", { session: chatLink, detail: "summary", transcriptLimit: 1 }, options);
+      return rename();
+    },
     async deleteSession(sessionLink, options) {
       await callOnChat("delete_session", { session: sessionLink }, options);
     },
@@ -14768,6 +14806,7 @@ function createVsCodeBridge({ callTool, importHost, graceMs }) {
 // copilot/vscode-bridge/index.mjs
 var vscode = createVsCodeBridge({
   callTool: copilot.callTool,
+  hasTool: copilot.hasTool,
   importHost: () => import("@vscode/agent-host")
 });
 
@@ -14915,10 +14954,16 @@ function broadcastSession(force = false) {
     });
   }
 }
+var canRenameChats = false;
+async function checkCanRenameChats() {
+  canRenameChats = await vscode.canRenameChats() ?? canRenameChats;
+  broadcastCapabilities();
+}
 function broadcastCapabilities(force = false) {
   const caps = {
     canRunInNestedSession: skillRunner.canRunInNestedSession(),
-    canStartNewSession: skillRunner.canStartNewSession()
+    canStartNewSession: skillRunner.canStartNewSession(),
+    canRenameChats
   };
   const serialized = JSON.stringify(caps);
   if (!force && serialized === lastBroadcastCapabilitiesJson) return;
@@ -14985,6 +15030,7 @@ function readOwnHostSession() {
       isAgentHost = true;
       skillRunner.setHostCreateSessionAvailable(true);
       broadcastCapabilities();
+      if (!canRenameChats) void checkCanRenameChats();
     }
     if (hostSession.projectPath) hostChatMeta.projectPath = hostSession.projectPath;
     ownFolder.hostSays(hostSession);
@@ -15555,12 +15601,29 @@ async function archiveChat(target, options) {
   }
   return chatArchiver.archive(target, options);
 }
+function requireChatLink(collaboratorId) {
+  const own = collaboratorId === activeCollaboratorId() ? currentHostChatOpenLink : null;
+  const link = own ?? findChatLink(collaboratorId);
+  if (!link) throw new Error("Couldn't find that chat in VS Code.");
+  return link;
+}
 async function archiveCollaboratorChat({ collaboratorId, nogginUri }, options) {
-  const chat = collaboratorId === activeCollaboratorId() ? currentHostChatOpenLink ?? findChatLink(collaboratorId) : findChatLink(collaboratorId);
-  if (!chat) throw new Error("Couldn't find that chat in VS Code.");
+  const chat = requireChatLink(collaboratorId);
   const outcome = await archiveChat({ chat, collaboratorId, nogginUri }, options);
   if (!outcome.archived && !outcome.pending) throw new Error(outcome.reason);
   return outcome;
+}
+async function renameCollaboratorChat({ collaboratorId, name }, options) {
+  const title = await vscode.renameChat(requireChatLink(collaboratorId), name, options);
+  await hostRefresh;
+  hostChats = hostChats.map((chat) => collaboratorIdForHostChat(chat) === collaboratorId ? { ...chat, title } : chat);
+  if (collaboratorId === activeCollaboratorId()) currentHostChatTitle = title;
+  broadcastSession();
+  await Promise.all([
+    syncCollaborators(/* @__PURE__ */ new Map([[collaboratorId, title]])),
+    notificationsStore().patchIdentity({ matchCollaboratorIds: [collaboratorId], collaboratorName: title }).catch(() => {
+    })
+  ]);
 }
 async function openCollaboratorChat({ collaboratorId }, options) {
   const link = findChatLink(collaboratorId) ?? notificationsStore().list().find((n) => n.collaboratorId === collaboratorId && n.sessionLink)?.sessionLink;
@@ -15604,7 +15667,8 @@ function existingWorkspaceNogginUri(root) {
 }
 var skillCapabilities = {
   canRunInNestedSession: () => skillRunner.canRunInNestedSession(),
-  canStartNewSession: () => skillRunner.canStartNewSession()
+  canStartNewSession: () => skillRunner.canStartNewSession(),
+  canRenameChats: () => canRenameChats
 };
 var visibleRefresh = createVisibleRefresh({
   refresh: () => {
@@ -15641,6 +15705,7 @@ async function openInstance(instanceId, workspacePath, panel, startOnThisChat) {
     startNewSession: startCanvasItemSession,
     archiveChat: archiveCollaboratorChat,
     openChat: openCollaboratorChat,
+    renameChat: renameCollaboratorChat,
     openInEditor,
     skillCapabilities,
     notifications: notificationsAdapter,
@@ -15927,6 +15992,9 @@ await (settingsStore().get("agent.replaceAskUser") === true ? joinWithAskUser(jo
 harnessConversationId = await copilot.conversationId();
 void resolveHostChat(harnessConversationId);
 void skillRunner.probeNewSessionCapability().then(() => broadcastCapabilities());
+copilot.on("session.tools_updated", () => {
+  void checkCanRenameChats();
+});
 copilot.on("session.todos_changed", () => {
   void agentTodos.refresh();
   nogginHooks.noteTodosChanged();

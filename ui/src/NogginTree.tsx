@@ -61,13 +61,10 @@ import { QuickAddPill, PhantomChildInput } from './internal/QuickAddPill';
 import { buildItemCommands } from './internal/itemCommands';
 import { resolveEffectiveSkillMode } from './internal/skillMenu';
 import { useSkillExecution } from './NogginSkillsProvider';
-import { findById, isLinkEntry, itemFor, keyFromRowId, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
+import { findById, isLinkEntry, itemFor, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
 import { useMotion, type Motion } from './internal/animations';
 import { noteChatLaunch } from './internal/effects/launches';
-import { movedKeys, movesBetween, slideAway, slideRow, type Spot } from './internal/effects/moves';
-import { pop } from './internal/effects/page';
-import { canDrawEffects } from './internal/effects/stage';
 import { useMoments } from './internal/effects/useMoments';
 import { quickAddSpot, type WorkOptions } from './work.js';
 import { ItemStateIcon } from './internal/ItemStateIcon';
@@ -214,7 +211,7 @@ export interface NogginTreeProps extends NogginTreeHandlers {
   /** Host's empty-tree UI. */
   emptyState?: ReactNode;
   /** Whose items to show until the user picks: everything (the default), or
-   *  only the connected chat's. Shows everything when no chat is connected. */
+   *  the connected chat's branches. Shows everything when no chat is connected. */
   initialScope?: 'everything' | 'connected';
   /** Stable id for the open noggin; tree state resets when it changes. */
   fileId?: string | null;
@@ -448,73 +445,8 @@ function findCanonicalLineage(nodes: readonly NogginNode[], itemKey: string): No
 
 const NO_HIDDEN_STATES: readonly HiddenStateEntry[] = [];
 
-/** A row of the list, as the page showed it. */
-interface RowShot {
-  rowId: string;
-  itemKey: string;
-  rowEl: HTMLElement;
-  treeItemEl: HTMLElement;
-  isOpen: boolean;
-  top: number;
-  height: number;
-  scrollTop: number;
-  indentLeft: number;
-  labelText: string;
-  title: string;
-  stateEl: HTMLElement | null;
-  stateLabel: string | null;
-  titleEl: HTMLElement | null;
-  titleRect: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-    color: string;
-    font: string;
-    lineHeight: string;
-  } | null;
-}
-
-function rowShotsOf(treeBody: HTMLElement, layer: HTMLElement, scrollTop: number): Map<string, RowShot> {
-  const layerRect = layer.getBoundingClientRect();
-  const shots = new Map<string, RowShot>();
-  treeBody.querySelectorAll<HTMLElement>('.noggin-row:is([data-row-id], [data-flow-group])').forEach((rowEl) => {
-    const rowId = rowEl.getAttribute('data-row-id') ?? rowEl.getAttribute('data-flow-group');
-    if (!rowId) return;
-    const treeItemEl = rowEl.closest<HTMLElement>('[role="treeitem"]') ?? rowEl;
-    const rect = rowEl.getBoundingClientRect();
-    const titleEl = rowEl.querySelector<HTMLElement>('.noggin-item-title-anchor > .title, :scope > .title');
-    const labelEl = rowEl.querySelector<HTMLElement>('.noggin-row-line > .row-label, :scope > .row-label');
-    const stateEl = rowEl.querySelector<HTMLElement>('.done-icon:not(.noggin-work-indicator)');
-    let titleRect: RowShot['titleRect'] = null;
-    if (titleEl) {
-      const { left, top, width, height } = titleEl.getBoundingClientRect();
-      const { color, font, lineHeight } = getComputedStyle(titleEl);
-      titleRect = { left: left - layerRect.left, top: top - layerRect.top, width, height, color, font, lineHeight };
-    }
-    shots.set(rowId, {
-      rowId,
-      // A group's heading has no item.
-      itemKey: rowEl.getAttribute('data-item-key') ?? '',
-      rowEl,
-      treeItemEl,
-      isOpen: treeItemEl.getAttribute('aria-expanded') === 'true',
-      top: rect.top - layerRect.top,
-      height: rect.height,
-      scrollTop,
-      indentLeft: parseFloat(rowEl.style.paddingLeft || '0') || 0,
-      labelText: labelEl?.textContent ?? '',
-      title: titleEl?.textContent ?? '',
-      stateEl,
-      stateLabel: stateEl?.getAttribute('aria-label') ?? null,
-      titleEl,
-      titleRect,
-    });
-  });
-  return shots;
-}
-/** Whether the user's chosen effect is showing what comes and goes. */
-const isDrawnOver = (motion: Motion) => motion.effect !== null && canDrawEffects() && !motion.isStill();
+/** Whether the shared journey framework is handling what comes and goes. */
+const usesJourneyFramework = (motion: Motion) => motion.effect !== null && !motion.isStill();
 
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
@@ -663,7 +595,7 @@ export function NogginTree(props: NogginTreeProps) {
   const { all: statusCards } = useNotificationsForNoggin(props.actions.noggin.location);
   const cards = useMemo(() => statusCards.map(({ id, cardKey, collaboratorId, kind, run, itemKey }) => {
     const isRunning = kind === 'running';
-    return { id, cardKey, by: collaboratorId, isRunning, startedFrom: isRunning && run?.origin === 'item' ? itemKey : undefined };
+    return { id, cardKey, by: collaboratorId, isRunning, startedFrom: isRunning && run?.origin === 'item' ? itemKey ?? null : undefined };
   }), [statusCards]);
   const noteAdding = useMoments(rootEl, rootFlightLayerRef, motion, {
     noggin: props.actions.noggin,
@@ -1520,13 +1452,9 @@ function InteractiveTree(props: NogginTreeProps & {
   // when the result shows in several places (under links) selection
   // stays near that row.
   const actingRowIdRef = useRef<string | null>(null);
-  const localRenamedKeysRef = useRef<Map<string, number>>(new Map());
-  const markLocalRename = useCallback((key: string) => {
-    localRenamedKeysRef.current.set(key, Date.now());
-  }, []);
   const orchestrated = useMemo<NogginActions>(() => orchestrate(
-    props.actions, props.onRequestRename, props.onSelect, actingRowIdRef, markLocalRename,
-  ), [props.actions, props.onRequestRename, props.onSelect, markLocalRename]);
+    props.actions, props.onRequestRename, props.onSelect, actingRowIdRef,
+  ), [props.actions, props.onRequestRename, props.onSelect]);
 
   // Actions for one row. A row directly under a link row promotes out
   // next to the link (where the user sees it), not next to its real
@@ -1999,7 +1927,7 @@ function InteractiveTree(props: NogginTreeProps & {
     const overflowChip = treeRoot?.querySelector<HTMLElement>('[data-collaborator-overflow]') ?? null;
 
     // The chosen effect shows where chats go instead (internal/effects).
-    const isStill = motion.isStill() || isDrawnOver(motion);
+    const isStill = motion.isStill() || usesJourneyFramework(motion);
     const canAnimateBody = !isStill && typeof bodyLayer.animate === 'function' && bodyLayerRect.height > 0;
     const canAnimateRoot = !isStill && Boolean(rootLayer) && typeof rootLayer!.animate === 'function' && rootLayerRect.height > 0;
 
@@ -2241,306 +2169,6 @@ function InteractiveTree(props: NogginTreeProps & {
     hasInitializedFlightRef.current = true;
   }, [attention, mountKey, view, cancelAllFlights, motion]);
 
-  // ── Item entry, exit, sibling FLIP, and title-roll animations ──────
-  // Driven by `actions.noggin.onDidChange` so initial loads, view switches,
-  // filter/search toggles, scrolling, and expand/collapse never fire them.
-  const pendingMutationsRef = useRef<{
-    added: Map<string, number>;
-    removed: Map<string, number>;
-    renamed: Map<string, number>;
-    moved: Set<string>;
-  }>({
-    added: new Map(),
-    removed: new Map(),
-    renamed: new Map(),
-    moved: new Set(),
-  });
-  /** The item the user just dropped in another place. */
-  const droppedKeyRef = useRef<string | null>(null);
-  const animatedNodesRef = useRef<{ nodes: readonly NogginNode[]; listed: readonly NogginNode[] } | null>(null);
-  const prevRowSnapshotsRef = useRef<ReadonlyMap<string, RowShot>>(new Map());
-  const activeItemGhostsRef = useRef<Set<{ el: HTMLElement; anim: Animation }>>(new Set());
-  const hasInitializedRowAnimRef = useRef(false);
-  const prevRowAnimMountRef = useRef(mountKey);
-
-  const clearItemGhosts = useCallback(() => {
-    for (const g of activeItemGhostsRef.current) {
-      try { g.anim.cancel(); } catch { /* ignore */ }
-      g.el.remove();
-    }
-    activeItemGhostsRef.current.clear();
-  }, []);
-
-  useEffect(() => () => clearItemGhosts(), [clearItemGhosts]);
-
-  useEffect(() => {
-    const noggin = props.actions.noggin;
-    const sub = noggin.onDidChange((changes) => {
-      // The list still shows how things were. The user may have scrolled since it last changed.
-      if (hasInitializedRowAnimRef.current && containerRef.current && flightLayerRef.current) {
-        prevRowSnapshotsRef.current = rowShotsOf(
-          containerRef.current, flightLayerRef.current, treeRef.current?.listEl.current?.scrollTop ?? 0,
-        );
-      }
-      const now = Date.now();
-      const pending = pendingMutationsRef.current;
-      for (const change of changes) {
-        if (change.kind === 'added') {
-          pending.added.set(change.key, now);
-          pending.removed.delete(change.key);
-        } else if (change.kind === 'removed') {
-          pending.removed.set(change.key, now);
-          pending.added.delete(change.key);
-          pending.renamed.delete(change.key);
-        } else if (change.kind === 'updated' && change.fields.includes('title')) {
-          const localAt = localRenamedKeysRef.current.get(change.key);
-          if (localAt !== undefined) {
-            localRenamedKeysRef.current.delete(change.key);
-            if (now - localAt < 3000) continue;
-          }
-          pending.renamed.set(change.key, now);
-        }
-      }
-      for (const key of movedKeys(changes)) pending.moved.add(key);
-    });
-    return () => sub.dispose();
-  }, [props.actions.noggin]);
-
-  useLayoutEffect(() => {
-    if (prevRowAnimMountRef.current !== mountKey) {
-      prevRowAnimMountRef.current = mountKey;
-      hasInitializedRowAnimRef.current = false;
-      clearItemGhosts();
-      prevRowSnapshotsRef.current = new Map();
-      pendingMutationsRef.current.added.clear();
-      pendingMutationsRef.current.removed.clear();
-      pendingMutationsRef.current.renamed.clear();
-      pendingMutationsRef.current.moved.clear();
-      return;
-    }
-
-    const treeBody = containerRef.current;
-    const bodyLayer = flightLayerRef.current;
-    if (!treeBody || !bodyLayer) return;
-    // The list is about to change height, and this runs again when it has. Until then, a row at the bottom
-    // looks out of sight.
-    const tree = treeRef.current;
-    if (tree && tree.rowTopPosition(tree.visibleNodes.length) !== contentHeight) return;
-
-    const bodyLayerRect = bodyLayer.getBoundingClientRect();
-    const currentScrollTop = tree?.listEl.current?.scrollTop ?? 0;
-
-    const canAnimate = hasInitializedRowAnimRef.current
-      && !motion.isStill()
-      && typeof bodyLayer.animate === 'function'
-      && bodyLayerRect.height > 0;
-
-    const mounted = rowShotsOf(treeBody, bodyLayer, currentScrollTop);
-    const pending = pendingMutationsRef.current;
-    const prevSnaps = prevRowSnapshotsRef.current;
-
-    const entered: RowShot[] = [];
-    const exited: RowShot[] = [];
-    const renamed: Array<{ cur: RowShot; prevTitle: string }> = [];
-    for (const info of mounted.values()) {
-      const prev = prevSnaps.get(info.rowId);
-      // A link's own key isn't the key of the item it shows.
-      const entryKey = keyFromRowId(info.rowId);
-      if (!prev && pending.added.has(entryKey)) {
-        entered.push(info);
-        pending.added.delete(entryKey);
-        pending.renamed.delete(info.itemKey);
-      } else if (prev && pending.renamed.has(info.itemKey) && info.titleEl && prev.title !== info.title) {
-        renamed.push({ cur: info, prevTitle: prev.title });
-        pending.renamed.delete(info.itemKey);
-      }
-    }
-
-    for (const prev of prevSnaps.values()) {
-      const entryKey = keyFromRowId(prev.rowId);
-      if (!mounted.has(prev.rowId) && pending.removed.has(entryKey)) {
-        exited.push(prev);
-        pending.removed.delete(entryKey);
-      }
-    }
-
-    const spawnGhost = (el: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
-      bodyLayer.appendChild(el);
-      const anim = el.animate(keyframes, { ...options, fill: 'forwards' });
-      const entry = { el, anim };
-      activeItemGhostsRef.current.add(entry);
-      const cleanup = () => {
-        el.remove();
-        activeItemGhostsRef.current.delete(entry);
-      };
-      anim.onfinish = cleanup;
-      anim.oncancel = cleanup;
-    };
-
-    if (canAnimate) {
-      const enteredIds = new Set(entered.map((e) => e.rowId));
-      // The chosen effect does 1 and 3, and 2 for all but a row being typed into.
-      const isDrawn = isDrawnOver(motion);
-
-      // 1. Sibling FLIP: smoothly open space on entry, close gap on exit, or both around an item that moved.
-      const old = animatedNodesRef.current;
-      const body = { y0: 0, y1: bodyLayerRect.height };
-      const spotsOf = (rows: ReadonlyMap<string, RowShot>, scrolledBy = 0) => (
-        [...rows.values()].map((row): Spot => {
-          const y0 = row.top - scrolledBy;
-          return { id: row.rowId, x: row.indentLeft, y0, y1: y0 + row.height, isOpen: row.isOpen };
-        }).filter(({ y0, y1 }) => y1 > body.y0 && y0 < body.y1).sort((a, b) => a.y0 - b.y0)
-      );
-      const scrolledSince = (prev: { scrollTop: number }) => currentScrollTop - prev.scrollTop;
-      const [anyPrev] = prevSnaps.values();
-      const moves = isDrawn || !old || !anyPrev || old.listed === shownNodes ? null : movesBetween(
-        { ...old, spots: spotsOf(prevSnaps, scrolledSince(anyPrev)) },
-        { nodes: props.nodes, listed: shownNodes, spots: spotsOf(mounted) },
-        body, pending.moved, droppedKeyRef.current,
-      );
-      if (!isDrawn && (entered.length > 0 || exited.length > 0 || moves)) {
-        for (const cur of mounted.values()) {
-          if (enteredIds.has(cur.rowId)) continue;
-          const came = moves?.came.get(cur.rowId);
-          const prev = prevSnaps.get(cur.rowId);
-          const by = came ?? [0, prev ? prev.top - scrolledSince(prev) - cur.top : 0];
-          if (Math.max(...by.map(Math.abs)) >= 2 && Math.abs(by[1]) <= bodyLayerRect.height) {
-            slideRow(cur.treeItemEl, by, { isOver: came !== undefined });
-          }
-        }
-        for (const [rowId, y] of moves?.went ?? []) {
-          const prev = prevSnaps.get(rowId)!;
-          const y0 = prev.top - scrolledSince(prev);
-          slideAway(bodyLayer, prev.rowEl, { x0: 0, x1: bodyLayerRect.width, y0, y1: y0 + prev.height }, y);
-        }
-      }
-
-      // 2. Entering rows: glide in from slightly left + fading highlight wash.
-      for (const cur of entered) {
-        if (isDrawn && !cur.rowEl.querySelector('input, textarea')) continue;
-        cur.rowEl.animate([
-          { transform: 'translate3d(-14px, 0, 0)', opacity: 0 },
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-        ], {
-          duration: 420,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        });
-
-        const wash = document.createElement('div');
-        wash.className = 'noggin-item-enter-wash';
-        wash.style.top = `${cur.top}px`;
-        wash.style.height = `${Math.max(18, cur.height)}px`;
-        spawnGhost(wash, [
-          { opacity: 1 },
-          { opacity: 0 },
-        ], {
-          duration: 1100,
-          easing: 'ease-out',
-        });
-      }
-
-      // 3. Exiting rows: ghost clone briefly tints and glides out cleanly.
-      for (const prev of isDrawn ? [] : exited) {
-        const adjustedTop = prev.top - (currentScrollTop - prev.scrollTop);
-        if (adjustedTop + prev.height < 0 || adjustedTop > bodyLayerRect.height) continue;
-        const ghost = document.createElement('div');
-        ghost.className = 'noggin-item-exit-ghost';
-        ghost.style.top = `${adjustedTop}px`;
-        ghost.style.height = `${Math.max(18, prev.height)}px`;
-        ghost.style.paddingLeft = `${prev.indentLeft + 6}px`;
-        if (prev.labelText) {
-          const lbl = document.createElement('span');
-          lbl.className = 'noggin-item-exit-label';
-          lbl.textContent = prev.labelText;
-          ghost.appendChild(lbl);
-        }
-        const txt = document.createElement('span');
-        txt.className = 'noggin-item-exit-title';
-        txt.textContent = prev.title || '(untitled)';
-        ghost.appendChild(txt);
-        spawnGhost(ghost, [
-          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.92 },
-          { transform: 'translate3d(18px, 0, 0) scale(0.985)', opacity: 0 },
-        ], {
-          duration: 400,
-          easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
-        });
-      }
-
-      // 4. State changes: the new icon springs into place.
-      if (!isDrawn) {
-        const oldStates = new Map([...prevSnaps.values()].map((prev) => [prev.itemKey, prev.stateLabel]));
-        for (const { itemKey, stateEl, stateLabel } of mounted.values()) {
-          const old = oldStates.get(itemKey);
-          if (old && stateEl && stateLabel !== old) pop(stateEl);
-        }
-      }
-
-      // 5. Title changes (Option A): vertical slot-roll + fading highlight wash.
-      for (const { cur, prevTitle } of renamed) {
-        const titleEl = cur.titleEl;
-        const tr = cur.titleRect;
-        if (!titleEl || !tr) continue;
-
-        const oldGhost = document.createElement('span');
-        oldGhost.className = 'noggin-title-roll-ghost';
-        oldGhost.textContent = prevTitle || '(untitled)';
-        oldGhost.style.left = `${tr.left}px`;
-        oldGhost.style.top = `${tr.top}px`;
-        if (tr.width > 0) oldGhost.style.maxWidth = `${Math.max(tr.width, bodyLayerRect.width - tr.left - 8)}px`;
-        if (tr.height > 0) oldGhost.style.height = `${tr.height}px`;
-        if (tr.color) oldGhost.style.color = tr.color;
-        if (tr.font) oldGhost.style.font = tr.font;
-        if (tr.lineHeight) oldGhost.style.lineHeight = tr.lineHeight;
-        spawnGhost(oldGhost, [
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-          { transform: 'translate3d(0, -9px, 0)', opacity: 0 },
-        ], {
-          duration: 400,
-          easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
-        });
-
-        titleEl.animate([
-          { transform: 'translate3d(0, 9px, 0)', opacity: 0 },
-          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-        ], {
-          duration: 440,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        });
-
-        if (tr.width > 0 && tr.height > 0) {
-          const wash = document.createElement('div');
-          wash.className = 'noggin-title-change-wash';
-          wash.style.left = `${Math.max(0, tr.left - 3)}px`;
-          wash.style.top = `${Math.max(0, tr.top - 1)}px`;
-          wash.style.width = `${tr.width + 6}px`;
-          wash.style.height = `${tr.height + 2}px`;
-          spawnGhost(wash, [
-            { opacity: 1 },
-            { opacity: 0 },
-          ], {
-            duration: 1050,
-            easing: 'ease-out',
-          });
-        }
-      }
-    }
-
-    // Prune stale pending keys that were filtered out or inside collapsed branches.
-    const cutoff = Date.now() - 1500;
-    for (const [k, ts] of pending.added) if (ts < cutoff) pending.added.delete(k);
-    for (const [k, ts] of pending.removed) if (ts < cutoff) pending.removed.delete(k);
-    for (const [k, ts] of pending.renamed) if (ts < cutoff) pending.renamed.delete(k);
-
-    prevRowSnapshotsRef.current = mounted;
-    if (animatedNodesRef.current?.listed !== shownNodes) {
-      animatedNodesRef.current = { nodes: props.nodes, listed: shownNodes };
-      pending.moved.clear();
-      droppedKeyRef.current = null;
-    }
-    hasInitializedRowAnimRef.current = true;
-  }, [shownNodes, mountKey, view, toggleTick, clearItemGhosts, motion, contentHeight]);
-
   const streamAnchorKeys = useStreamAnchorKeys(props.actions.noggin.location, nodes);
 
   const rowContextValue = useMemo<RowContextValue>(() => ({
@@ -2747,7 +2375,6 @@ function InteractiveTree(props: NogginTreeProps & {
                 const choice = group.group === 'ready' ? 'pending' : group.group === 'waiting' ? null : group.group;
                 if (drag && choice) {
                   props.onDropping(drag.data.key);
-                  droppedKeyRef.current = drag.data.key;
                   void changeState(orchestrated, drag.data.key, choice);
                 }
                 return;
@@ -2759,7 +2386,6 @@ function InteractiveTree(props: NogginTreeProps & {
               if (linking) void orchestrated.link(intent.fromKey, placement);
               else {
                 props.onDropping(intent.fromKey);
-                droppedKeyRef.current = intent.fromKey;
                 void orchestrated.move(intent.fromKey, placement);
               }
             }}
@@ -2938,7 +2564,6 @@ function orchestrate(
   onRequestRename: ((id: string, opts?: { isNew?: boolean }) => void) | undefined,
   onSelect: (id: string) => void,
   actingRowIdRef: { readonly current: string | null },
-  onLocalRename?: (key: NogginItemKey) => void,
 ): NogginActions {
   // Resolve a key to a canonical row id via the bound noggin. Reads
   // through the engine (or RemoteNoggin's optimistic mirror) so
@@ -2967,10 +2592,7 @@ function orchestrate(
     noggin: inner.noggin,
     readOnly: inner.readOnly,
     copiedReference: inner.copiedReference,
-    rename: (k, t) => {
-      onLocalRename?.(k);
-      return inner.rename(k, t);
-    },
+    rename: (k, t) => inner.rename(k, t),
     ...(inner.setDescription ? { setDescription: (k: NogginItemKey, d: string) => inner.setDescription!(k, d) } : {}),
     toggleDone: (k, c) => inner.toggleDone(k, c),
     markDone: (k, o) => inner.markDone(k, o),
@@ -3556,6 +3178,7 @@ function RowAttentionChips({
         size="compact"
         by={cursor.by}
         name={chipName}
+        noggin={interactive ? noggin : undefined}
         icon={cursor.icon}
         color={cursor.color}
         presence={cursor.phase}

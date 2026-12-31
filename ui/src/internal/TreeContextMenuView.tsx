@@ -854,9 +854,9 @@ function SkillSplitMenuRow({
   const effectiveMode = resolveEffectiveSkillMode(runIn, caps);
   const meta = SKILL_MODE_META[effectiveMode];
 
-  const executeMode = (mode: NogginSkillRunMode) => {
+  const executeMode = (mode: NogginSkillRunMode, event: Event) => {
     if (!isSkillModeAvailable(mode, caps)) return;
-    onRun(mode);
+    onRun(mode, event.currentTarget instanceof Element ? event.currentTarget : undefined);
   };
 
   const MenuItem = primitive.Item;
@@ -871,7 +871,7 @@ function SkillSplitMenuRow({
       <MenuItem
         className="ctx-item noggin-skill-split-main"
         title={skill.description || `${meta.actionLabel}: ${skill.name}`}
-        onSelect={() => executeMode(effectiveMode)}
+        onSelect={(e) => executeMode(effectiveMode, e)}
       >
         <SkillName name={skill.name} className="ctx-label" />
         <span className="noggin-skill-mode-badge">
@@ -911,7 +911,7 @@ function SkillSplitMenuRow({
                   disabled={!available}
                   onSelect={(e) => {
                     if (!available) { e.preventDefault(); return; }
-                    executeMode(mode);
+                    executeMode(mode, e);
                   }}
                 >
                   <span className="ctx-icon">
@@ -1092,7 +1092,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
               className="ctx-item noggin-skill-split-main"
               role="menuitem"
               title={entry.skill.description || `${meta.actionLabel}: ${entry.skill.name}`}
-              onClick={() => entry.onRun(mode)}
+              onClick={(e) => entry.onRun(mode, e.currentTarget)}
             >
               <SkillName name={entry.skill.name} className="ctx-label" />
               <span className="noggin-skill-mode-badge">
@@ -1158,7 +1158,7 @@ export function TreeContextMenuView({ position, entries, onClose }: TreeContextM
                       className="ctx-item noggin-skill-split-main"
                       role="menuitem"
                       title={sub.skill.description || `${meta.actionLabel}: ${sub.skill.name}`}
-                      onClick={() => sub.onRun(mode)}
+                      onClick={(e) => sub.onRun(mode, e.currentTarget)}
                     >
                       <SkillName name={sub.skill.name} className="ctx-label" />
                       <span className="noggin-skill-mode-badge">

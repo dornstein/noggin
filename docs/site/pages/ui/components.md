@@ -336,8 +336,14 @@ The **Everything | This chat** switch narrows every view to the items
 associated with one collaborator: those it added, wrote a note on, started,
 or finished, plus those it has an active card on. Hidden ancestors stay as
 dimmed context, and Pulse lists only that collaborator's changes. Its arrow
-picks a different collaborator. **This chat** appears when the host has a
-connected collaborator; without one it reads **Choose…**. The switch
+picks a different collaborator. The switch shows that collaborator's icon and
+name, tinted with its color like its chip, and outlines whichever side is
+chosen. Hovering over it opens the same card as hovering over the chip.
+**This chat** appears when the host has a connected
+collaborator: as a small label above its name in the switch, and with its
+name below in the menu. Until that collaborator has a name, it's just
+**This chat**. Without a connected collaborator, the switch reads
+**Choose…** until one is picked. The switch
 combines with the state filters and search, starts on **Everything** each
 time the tree opens, and isn't saved.
 

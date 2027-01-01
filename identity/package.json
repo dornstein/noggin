@@ -1,6 +1,6 @@
 {
   "name": "@noggin/identity",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "description": "Finds the IDs a person can work under on this computer (git, GitHub, Microsoft Entra), and picks the one to start with. Embedded by the CLI, Copilot plugin, and desktop app.",
   "type": "module",

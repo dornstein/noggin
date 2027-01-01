@@ -714,10 +714,6 @@ const PHASE_PRIORITY: Record<ActivityPhase, number> = {
  * - Nearest visible collapsed ancestor when inside a collapsed branch (unless
  *   `exactOnly` is set, e.g. during search filtering).
  * - Hidden when filtered out or deleted.
- *
- * Also returns `visibleIndexById` (0-based visual order of all visible rows)
- * so the flight overlay knows whether an off-screen row is above or below the
- * viewport.
  */
 export function resolveRowAttention(
   activity: ItemActivity | undefined,
@@ -726,20 +722,18 @@ export function resolveRowAttention(
     isOpen: (rowId: string) => boolean;
     /** When true (active search), require an exact visible row match in `visibleRowIds`. */
     exactOnly?: boolean;
-    /** Explicit visible row ids when filtered by search (in visual order). */
+    /** Explicit visible row ids when filtered by search. */
     visibleRowIds?: readonly string[];
   },
 ): {
   byRowId: ReadonlyMap<string, readonly PlacedRowActivity[]>;
   byCollaborator: ReadonlyMap<string, PlacedRowActivity>;
-  visibleIndexById: ReadonlyMap<string, number>;
 } {
   const emptyByRow = new Map<string, PlacedRowActivity[]>();
   const emptyByCollab = new Map<string, PlacedRowActivity>();
-  const visibleIndexById = new Map<string, number>();
 
   if (!activity || activity.size === 0 || nodes.length === 0) {
-    return { byRowId: emptyByRow, byCollaborator: emptyByCollab, visibleIndexById };
+    return { byRowId: emptyByRow, byCollaborator: emptyByCollab };
   }
 
   // Deduplicate to at most one cursor per collaborator (handles both new
@@ -764,12 +758,9 @@ export function resolveRowAttention(
   }
 
   const visibleSet = opts.visibleRowIds ? new Set(opts.visibleRowIds) : null;
-  if (opts.visibleRowIds) {
-    opts.visibleRowIds.forEach((id, idx) => visibleIndexById.set(id, idx));
-  }
 
-  // Walk `nodes` depth-first to compute visible indices and the best
-  // placement row for every item key present in the tree.
+  // Walk `nodes` depth-first to find the best placement row for every item
+  // key present in the tree.
   interface Candidate {
     renderedRowId: string;
     parkedOnAncestor: boolean;
@@ -784,13 +775,9 @@ export function resolveRowAttention(
     }
   };
 
-  let visibleIdx = 0;
   const walk = (list: readonly NogginNode[], collapsedAncestorId: string | null) => {
     for (const node of list) {
       const isVisible = collapsedAncestorId === null && (!visibleSet || visibleSet.has(node.id));
-      if (isVisible && !opts.visibleRowIds) {
-        visibleIndexById.set(node.id, visibleIdx++);
-      }
 
       const isFlowGroup = node.id.startsWith('flow:group:');
       const isFlowContext = node.id.startsWith('flow:ctx:');
@@ -834,7 +821,7 @@ export function resolveRowAttention(
     else emptyByRow.set(match.renderedRowId, [placed]);
   }
 
-  return { byRowId: emptyByRow, byCollaborator: emptyByCollab, visibleIndexById };
+  return { byRowId: emptyByRow, byCollaborator: emptyByCollab };
 }
 
 function sameActivity(a: ItemActivity, b: ItemActivity): boolean {

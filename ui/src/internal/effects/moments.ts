@@ -470,7 +470,7 @@ class Change {
       const opened = field ? this.after.rows.find((row) => row.id === field) : undefined;
       if (opened) {
         newKeys.add(opened.id);
-        this.growsOutOf(opened, opened.addingTo!);
+        this.growsOutOf(opened, opened.addingFrom!);
       }
     }
     for (const row of links) this.growsOutOf(row, row.key);

@@ -712,6 +712,47 @@ collaborators:
     name: Open noggin
     color: 0
     icon: bulb
+  - id: agent:copilot/05b8d18d-ac70-4bbe-a9a5-b50c8e54c863
+    name: '[go] Remove the old code that flew chat icons between rows'
+    color: 1
+    icon: code
+    archived: true
+  - id: agent:copilot/3fb6c0bb-364f-46dd-878a-0cb8a0f9e657
+    name: '[status] Fix the flaky NogginOrient tests that tie on "most recently active"'
+    color: 2
+    icon: flask
+    archived: true
+  - id: agent:copilot/859281a8-2a84-4b8d-af48-0475a23065ec
+    name: '[status] Add above, below, and inside leave a blank item in Orient and Pulse'
+    color: 3
+    archived: true
+  - id: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+    name: Archived chat button bug
+    color: 1
+    icon: bug
+    archived: true
+  - id: agent:copilot/17f969fd-3844-407e-bac6-2c8860ee4cb4
+    name: '[status] User identity and multi-person collaborators'
+    color: 2
+    icon: team
+    archived: true
+  - id: agent:copilot/471d6a45-88f0-43cf-923b-19dbcdff06b3
+    name: '[status] Add above, below, and inside leave a blank item in Orient and Pulse'
+    color: 3
+    icon: pulse
+    archived: true
+  - id: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    name: '[status] User identity and multi-person collaborators'
+    color: 1
+    icon: team
+  - id: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    name: Bottom collaborators pane
+    color: 2
+    icon: chat
+  - id: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+    name: Ship pending release
+    color: 3
+    icon: rocket
 items:
   - key: i-20261205-000655-efa653
     parentKey: null
@@ -8356,11 +8397,11 @@ items:
   - key: i-20261210-212358-c8ff0c
     parentKey: i-20261210-212358-f69329
     title: Design user identity and multi-person collaborator model
-    status: draft
+    status: done
     createdAt: '2026-12-10T21:23:58.911Z'
     createdBy: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
-    lastChangedBy: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
-    lastChangedAt: '2026-12-24T23:11:20.007Z'
+    lastChangedBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedAt: '2026-12-31T23:27:51.914Z'
     history:
       - timestamp: '2026-12-10T21:23:58.911Z'
         by: agent:copilot/e7fa2b2f-f70d-49b4-af7c-6483ecb9e470
@@ -8377,6 +8418,192 @@ items:
       - timestamp: '2026-12-24T23:11:20.007Z'
         by: agent:copilot/1bacdb4d-94a2-4aac-9616-3a9a65922477
         kind: description
+      - timestamp: '2026-12-31T21:34:57.086Z'
+        by: agent:copilot/17f969fd-3844-407e-bac6-2c8860ee4cb4
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-31T21:35:41.008Z'
+        by: agent:copilot/17f969fd-3844-407e-bac6-2c8860ee4cb4
+        kind: note
+        text: |-
+          Dec 31: requirements and findings
+
+          From the user
+            - Several people must be able to work in the same noggin, so `user` isn't enough.
+            - It has to handle many kinds of identity (git, GitHub, Entra) and work through the providers and MCP.
+            - The user is worried that this is large and needs sign-in in places that don't have it.
+
+          Found
+            - One computer reported one person as two git emails, a GitHub account, and an Entra account. A third email is in the repo's history. Matching on a single kind of account isn't enough.
+            - The engine already accepts any ID. `person:github/8538095`, `person:entra/<tenant>/<object id>`, and `person:email/<address>` all worked in a memory noggin with no engine change.
+            - No provider needs sign-in today: `file` relies on access to the file, and `http` is read-only. GitHub Issues (43, paused) has its own sign-in decision.
+            - The MCP server signs as `agent:<client>`, so two people using the same client look like one agent.
+
+          Proposed, not agreed yet
+            - Keep "who made this change" separate from sign-in. Treat it as a claim, like a git commit's author.
+            - ID format: `person:<kind of account>/<ID that doesn't change>`.
+            - First step: one "who you are" setting per computer, used by the canvas, desktop app, and CLI in place of `user`.
+            - Later: several accounts for one person, and agents tied to a person.
+
+          Not tested yet
+            - Looking up the GitHub or git account from inside the canvas and desktop app.
+      - timestamp: '2026-12-31T21:40:42.760Z'
+        by: agent:copilot/17f969fd-3844-407e-bac6-2c8860ee4cb4
+        kind: note
+        text: |-
+          Dec 31: who is calling, and who is allowed (the user asked how this works through MCP)
+
+          Found
+            - The MCP server only runs over stdio: each person's AI app starts its own copy, on that person's computer and under their account.
+            - The file provider doesn't know who is calling. It's handed `by` and trusts it: a change made as `person:github/1` was saved as that.
+            - What stops a change is the operating system, tested on Windows. With the file and its folder locked against writing, the change was refused and the file was unchanged.
+            - Locking only the file isn't enough. noggin saves by swapping in a new file, so the change still went through.
+
+          What this means for the design
+            - Sign-in is needed once one running copy of noggin acts for several people, such as a shared MCP server. Everyone would then have the server's access to the file.
+            - In that case the server should set `by` from the sign-in and ignore what the caller claims. The same person ID format works both ways.
+
+          Problems seen along the way, not looked into
+            - With the folder locked, the error says "Another program has the file open", which is wrong.
+            - `show` failed with "NOT saved. The file is read-only." on a file with the read-only attribute, although it should only read.
+      - timestamp: '2026-12-31T22:12:54.621Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: >-
+          Decided Dec 31 (user): no shared server for now, so no sign-in. Everyone runs noggin on
+          their own computer. If a shared server is ever wanted, it needs sign-in and must set `by`
+          itself.
+      - timestamp: '2026-12-31T22:14:17.294Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: |-
+          Dec 31: checked how complete the person ID proposal is
+
+          Tested on Windows
+            - Looking up the git and GitHub accounts works from inside Electron (the desktop app) and from inside the VS Code program that runs the canvas. git takes about 0.1 s and GitHub about 0.5 s.
+            - GitHub alone can pick the wrong account. This computer is signed in to two (`dornstein` and `davidorn_microsoft`), and the active one doesn't depend on the folder.
+            - git's email does depend on the folder: davidorn@live.com in this repo, davidorn@microsoft.com outside it. It also needs no network.
+            - Agents made 1,668 of the 1,936 changes recorded in this noggin, about 86%. `user` made 266.
+
+          Proposal now (changed: git's email first, not GitHub), not agreed yet
+            1. A person's ID is `person:email/<git email>`, looked up from the noggin's folder. A per-noggin setting can override it. Without a git email, use an ID made once for that computer. Other kinds, such as `person:github/...`, stay possible.
+            2. Convert `user` to the user's own ID once, in their existing noggins. No conversion code in the product, since v1 hasn't shipped.
+            3. Save whose agent it is with each agent's entry in the noggin. This needs the user's OK under boundary 9.
+            - A person's entry keeps what it has today: name, color, and icon. No picture for now.
+
+          Still open
+            - How people look on screen. Needs a mockup.
+            - How to tell apart two people's agents over MCP, which both use `agent:<client>`.
+            - Several accounts for one person: later.
+            - Mac not tested.
+      - timestamp: '2026-12-31T22:58:11.473Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: |-
+          Decided Dec 31 (user)
+            1. The user chooses which ID they work under. A control, probably off the global tool palette, shows the current one and has a menu to pick another. noggin doesn't decide for them.
+            2. `user` gets switched over. When a noggin that still has `user` is opened, offer to convert it, and let the person choose from the same list of their own IDs. This replaces my idea of a one-time conversion with no product code.
+            3. Agents can stay anonymous for now: don't save or show whose agent made a change.
+      - timestamp: '2026-12-31T23:00:12.484Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: |-
+          Dec 31: tested what the picker and the conversion need (Windows)
+
+          Listing a person's own IDs works
+            - git: `git config --get-all user.email` gives both emails, in about 0.1 s.
+            - GitHub: `gh auth status --json hosts` lists every signed-in account, in about 0.6 s. The permanent ID of an account that isn't active needs `gh api user` run with that account's token. The token must stay in the app's backend.
+            - Entra: `az ad signed-in-user show` works but takes about 6 s, so load it after the menu opens.
+
+          Converting `user` works, tried on a throwaway noggin
+            - IDs to change: `createdBy`, `lastChangedBy`, each history entry's `by`, and the entry in `collaborators`, on deleted items too. Text people typed was left alone.
+            - The product needs a new engine operation for this. The test rewrote the document directly.
+
+          Points for the design
+            - `user` in a shared noggin may be someone else, so the offer needs a "not mine" answer.
+            - Read-only noggins can't be converted, so make no offer there.
+
+          Proposed, not agreed yet
+            - The choice is kept for each noggin, starting with the git email for its folder. Boundary 6 says a setting is for everything or for one noggin, never both.
+            - Two changes to the boundaries doc: `$cli` may use `$settings`, or commands would keep saving `user`; and some part has to own finding a person's IDs, which both apps need.
+            - New words on screen: "Work in this noggin as".
+      - timestamp: '2026-12-31T23:06:33.206Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: |-
+          Dec 31: the user approved the mockup and the recommendations
+
+          Decided
+            - The choice of ID is kept for each noggin, starting with the git email for its folder.
+            - `$cli` may read settings, and one part of noggin will be in charge of finding a person's IDs. The user sees the exact wording before the boundaries doc changes.
+            - The picker, the conversion offer, and the wording in the mockup are good as shown: "Work in this noggin as", "Use another email…", "Are these 266 changes yours?", "Yes, they're mine", "No, someone else's", "Not now".
+            - The person using noggin still shows as "you". Other people show by name.
+      - timestamp: '2026-12-31T23:09:52.114Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: |-
+          Dec 31: finished design, waiting for the user to approve the boundary wording
+
+          IDs
+            - A person is `person:<kind>/<ID that doesn't change>`: `person:email/<address>`, `person:github/<number>`, `person:entra/<tenant>/<object ID>`.
+            - With no git email, and before the person picks another ID, use `person:local/<sign-in name>@<computer>`.
+            - Agents keep their IDs and stay anonymous. The MCP server doesn't change.
+
+          Which ID is used
+            - The choice is a new setting kept for each noggin. The first time it's needed, noggin picks the git email for the noggin's folder and saves it, so changing git later doesn't change who you are.
+            - Emails typed into "Use another email…" are kept for the whole computer, so every noggin offers them.
+            - Any of the person's own IDs shows as "you" on their computer. Other people still see two IDs as two people.
+            - The command line uses `--by`, then `NOGGIN_BY`, then the same choice as the apps. It no longer falls back to `user`.
+
+          The picker
+            - A row in the palette shows the current choice and opens the menu. Both apps ask their backend for the list through `$shared-rpc`. Entra takes about 6 s, so it's added when it arrives.
+            - People get initials, because today every person has the same icon.
+
+          Converting `user`
+            - A new engine operation changes the ID everywhere at once: items, deleted items, history, and the list of collaborators. If the person is already on that list, their name and color win.
+            - "No, someone else's" is remembered for that noggin on that computer. "Not now" asks again the next time it's opened. Read-only noggins get no offer.
+            - An older noggin that's still running can write `user` again. The offer then comes back.
+
+          Tested on Windows
+            - Conversion, in a scratch copy of the engine: 402 places in 22 ms, notes unchanged, and another open copy was updated. With two programs writing at the same time, no items were lost, and converting again cleared the `user` entries written afterwards.
+            - The command line read a choice saved the way an app saves it, on Node 26 and 22.16. On 22.16 only the bundled command line can, because `$settings` is TypeScript.
+            - The starting ID, for this repo, a folder outside any repo, git with no email, and no git.
+
+          Not tested
+            - A Mac. Apps there may not find `gh` or `az`, and running git on a Mac without developer tools may prompt to install them.
+
+          Needs the user's approval
+            - A new part, `$person-ids`, in `person-ids/`. The backends of both apps and `$cli` may use it, and `$cli` may use `$settings`.
+            - An allowance in boundary 10 for using a second GitHub account's sign-in secret for one request.
+            - A new boundary 13: only `$person-ids` finds out who the person is.
+            - One new label in the menu: "This computer".
+      - timestamp: '2026-12-31T23:22:25.893Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: >-
+          Dec 31: noggin doesn't need to hold a sign-in secret, so boundary 10 stays as it is
+
+
+          The user asked whether we could just run `gh`. We can. This replaces the earlier plan to
+          ask `gh` for the second account's token.
+            - First look the account up by name: `gh api users/<login>`. That works for ordinary accounts. It returned "not found" for `davidorn_microsoft`, which is managed by a company.
+            - For those, run `gh api user` with `GH_CONFIG_DIR` set to a temporary folder. Its `hosts.yml` holds only the account's name, and its `config.yml` has `version: "1"`. `gh` then gets the secret from Windows itself. Tested: it returned 112519447 in about 0.5 s, wrote no token to the folder, and left the real `gh` setup unchanged.
+            - If both fail, leave that account out of the menu. This is likely where `gh` keeps its tokens in its own settings file, not the system's password store.
+            - `$person-ids` needs `@files` on the map, to write that temporary folder.
+      - timestamp: '2026-12-31T23:27:51.340Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: >-
+          David approved the whole design and asked for all of it to be built now, on a separate
+          branch. One change: the new part is called `$identity` (folder `identity/`), not
+          `$person-ids`. Everything else in the boundary wording stands: map lines, boundary 11, new
+          boundary 13, and boundary 10 unchanged.
+      - timestamp: '2026-12-31T23:27:51.914Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: in_progress
+        to: done
     description: >-
       Settle the design before writing any code. Work through the seven questions in the parent
       item's note with the user, one at a time, starting with what a person's ID looks like.
@@ -12952,11 +13179,11 @@ items:
 
 
       Fix: give the edits in `setup()` distinct times.
-    status: pending
+    status: done
     createdAt: '2026-12-22T19:20:04.181Z'
     createdBy: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T20:19:46.974Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T21:22:14.433Z'
     history:
       - timestamp: '2026-12-22T19:20:04.181Z'
         by: agent:copilot/38161eed-10ae-4034-a465-a385b6c47be7
@@ -12970,6 +13197,23 @@ items:
           in its actions scopes to that node and hides the roster". The log shows the "Orientation
           view" stream selected instead of "Markdown plans", which fits the cause described here. So
           at least three tests that use `setup()` can fail this way.
+      - timestamp: '2026-12-31T21:01:13.901Z'
+        by: agent:copilot/3fb6c0bb-364f-46dd-878a-0cb8a0f9e657
+        kind: note
+        text: >-
+          Already fixed: commit 5f1029e (29 Dec, first released in v0.25.0) makes `setup()` give
+          each change its own time, as described here. None of the 11 CI runs since then failed on
+          these tests. This item just wasn't marked done.
+      - timestamp: '2026-12-31T21:16:17.373Z'
+        by: user
+        kind: status
+        from: pending
+        to: done
+      - timestamp: '2026-12-31T21:22:14.433Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
   - key: i-20261223-155100-beb930
     parentKey: null
     title: Stop idle noggin processes from using a CPU core on Windows
@@ -16848,17 +17092,22 @@ items:
     status: pending
     createdAt: '2026-12-28T16:22:36.313Z'
     createdBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedBy: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
-    lastChangedAt: '2026-12-28T16:22:36.313Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T21:22:41.956Z'
     history:
       - timestamp: '2026-12-28T16:22:36.313Z'
         by: agent:copilot/019f97ea-e3c1-44fb-aa02-180a6945fd65
         kind: created
+      - timestamp: '2026-12-31T21:22:41.956Z'
+        by: user
+        kind: paused
+        paused: true
     after:
       - i-20261228-162236-454d01
     attachments:
       - target: https://github.com/microsoft/vscode/issues/351856
         label: The VS Code bug
+    paused: true
   - key: i-20261227-145407-15f2ca
     parentKey: null
     title: Places outside the file provider that treat a noggin as a file
@@ -19209,14 +19458,19 @@ items:
     status: draft
     createdAt: '2026-12-29T14:43:45.108Z'
     createdBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
-    lastChangedBy: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
-    lastChangedAt: '2026-12-29T14:43:45.108Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T21:00:44.259Z'
     history:
       - timestamp: '2026-12-29T14:43:45.108Z'
         by: agent:copilot/f7f3c017-5c7c-435c-852f-21a1011dff1f
         kind: created
+      - timestamp: '2026-12-31T21:00:44.259Z'
+        by: user
+        kind: archived
+        archived: true
     after:
       - i-20261229-141052-7bcaec
+    archived: true
   - key: i-20261229-145437-c12edb
     parentKey: null
     title: Make opening, closing, and selecting streams in Orient simple
@@ -20208,18 +20462,6 @@ items:
       - target: https://github.com/dornstein/noggin/pull/22
         label: 'PR #22'
     archived: true
-  - key: i-20261229-233935-8e33b4
-    parentKey: null
-    title: test item
-    status: pending
-    createdAt: '2026-12-29T23:39:35.030Z'
-    createdBy: user
-    lastChangedBy: user
-    lastChangedAt: '2026-12-29T23:39:35.030Z'
-    history:
-      - timestamp: '2026-12-29T23:39:35.030Z'
-        by: user
-        kind: created
   - key: i-20261230-023929-cd2a09
     parentKey: null
     title: simple test
@@ -20911,14 +21153,100 @@ items:
       nowhere to type its name. Natural and Flow open the name for typing. The two views were never
       given the "start naming this item" wiring that the other two have. Either let you type there,
       or leave those choices out of the menu in those views. David hasn't decided which.
-    status: pending
+    status: done
     createdAt: '2026-12-30T15:26:47.664Z'
     createdBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedBy: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
-    lastChangedAt: '2026-12-30T15:26:47.664Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T22:57:52.286Z'
     history:
       - timestamp: '2026-12-30T15:26:47.664Z'
         by: agent:copilot/638737f2-6018-4fbd-896b-cd8bc9b1170d
+        kind: created
+      - timestamp: '2026-12-31T21:17:35.226Z'
+        by: agent:copilot/859281a8-2a84-4b8d-af48-0475a23065ec
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T21:17:35.712Z'
+        by: agent:copilot/859281a8-2a84-4b8d-af48-0475a23065ec
+        kind: note
+        text: >-
+          Decision (David): let you type the new item's name in Orient and Pulse, the way Natural
+          and Flow do. Keep Add above, Add below, and Add inside in the menu in every view.
+      - timestamp: '2026-12-31T21:39:26.228Z'
+        by: agent:copilot/471d6a45-88f0-43cf-923b-19dbcdff06b3
+        kind: note
+        text: >-
+          Built, not committed. In Orient and Pulse, Add above, below, and inside now open a name
+          box beside the item. Enter adds the item, Ctrl+Enter adds it and keeps the box open for
+          another, and Escape adds nothing. If a chat changes the noggin while you're typing, the
+          box and your text stay put. Tests pass, and it was tried in Chrome in both views.
+
+
+          The details pane has the same problem and isn't fixed here; it has its own item.
+      - timestamp: '2026-12-31T22:12:19.834Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T22:57:52.286Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-213925-a63b79
+    parentKey: null
+    title: Add above and below in the details pane still leave a blank item
+    description: >-
+      Found while fixing 108. In the details pane, choosing Add below from the item's More actions
+      menu creates an "(untitled)" item straight away and gives you nowhere to type its name. It
+      happens whichever view is showing, Natural included.
+
+
+      The details pane's own menus (`NogginDetails.tsx`, `HierarchyPanel.tsx`, `RelatedPanel.tsx`)
+      don't use the name box that Orient and Pulse now have. Add above and Add inside there use the
+      same code, so they probably do the same; only Add below was tried.
+
+
+      Needs a decision first: where the name box should appear when you add from the details pane,
+      in the pane's Hierarchy list or beside the item in the view on the left.
+    status: pending
+    createdAt: '2026-12-31T21:39:25.807Z'
+    createdBy: agent:copilot/471d6a45-88f0-43cf-923b-19dbcdff06b3
+    lastChangedBy: agent:copilot/471d6a45-88f0-43cf-923b-19dbcdff06b3
+    lastChangedAt: '2026-12-31T21:39:25.807Z'
+    history:
+      - timestamp: '2026-12-31T21:39:25.807Z'
+        by: agent:copilot/471d6a45-88f0-43cf-923b-19dbcdff06b3
+        kind: created
+  - key: i-20270101-005339-cc3ce9
+    parentKey: null
+    title: Find out why the file saving tests hung once on Linux
+    description: >-
+      On Dec 31, 2026, the Linux "saving" check for PR #26 stopped making progress and had to be
+      canceled after 8 minutes. The whole check normally takes about 2. The log stops just before
+      the results of `engine/test/safe-file.test.mjs`, with that one test process still running, no
+      test reported as failed, and nothing it had started still alive.
+
+
+      It was the first time in 19 Linux runs, and PR #26 doesn't change the saving code. It matters
+      because these tests cover how noggin locks and saves its files: a hang could be a mistake in a
+      test, or a save that can really get stuck.
+
+
+      If it happens again, start from that run's log. Giving each test a time limit would make it
+      name the one that's stuck.
+
+
+      Log: https://github.com/dornstein/noggin/actions/runs/53063842943/job/164315008757
+    status: pending
+    createdAt: '2027-01-01T00:53:39.741Z'
+    createdBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedAt: '2027-01-01T00:53:39.741Z'
+    history:
+      - timestamp: '2027-01-01T00:53:39.741Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
         kind: created
   - key: i-20261231-153646-1e1d09
     parentKey: null
@@ -21758,18 +22086,400 @@ items:
       and `data-flying`. Keep the two `.noggin-attention-flight-layer` elements, because the new
       framework draws in them. Found while fixing two tests that still expected the old code to run;
       `moments.test.tsx` now covers those movements.
-    status: pending
+    status: done
     createdAt: '2026-12-31T20:35:35.396Z'
     createdBy: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
-    lastChangedBy: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
-    lastChangedAt: '2026-12-31T20:35:35.396Z'
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T21:20:58.672Z'
     history:
       - timestamp: '2026-12-31T20:35:35.396Z'
         by: agent:copilot/0cf11c01-0c16-45df-9690-11b5b93f3b44
         kind: created
+      - timestamp: '2026-12-31T21:00:07.298Z'
+        by: agent:copilot/05b8d18d-ac70-4bbe-a9a5-b50c8e54c863
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T21:02:46.071Z'
+        by: agent:copilot/05b8d18d-ac70-4bbe-a9a5-b50c8e54c863
+        kind: note
+        text: >-
+          Removed the old code from `ui/src/NogginTree.tsx` (about 320 lines), its
+          `.noggin-attention-flight-chip` and `data-flying` styles, and `visibleIndexById` from
+          `resolveRowAttention`, which nothing else used. Typecheck and all 781 `ui` tests pass, and
+          the plugin's bundled copy is rebuilt. Not committed yet, and not checked in a browser.
+
+
+          Correction to the description: the new framework draws only in the outer
+          `.noggin-attention-flight-layer--root`. The inner layer, inside `.noggin-tree-body`, was
+          used only by the old code and is now an empty element. It's still there because the
+          description says to keep both; whether to remove it is David's call.
+      - timestamp: '2026-12-31T21:19:41.817Z'
+        by: agent:copilot/05b8d18d-ac70-4bbe-a9a5-b50c8e54c863
+        kind: note
+        text: >-
+          At David's request, the inner flight layer is gone too (this replaces the earlier note
+          that left it in). The tree now has one layer, `.noggin-attention-flight-layer`, with the
+          two old style rules merged. Typecheck and all 781 `ui` tests pass. In real Chromium, a
+          chat's icon still animates from the strip to a row and from row to row, in both Neuron and
+          Simple. The plugin bundle is rebuilt. Not committed yet.
+      - timestamp: '2026-12-31T21:20:46.765Z'
+        by: user
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T21:20:58.672Z'
+        by: user
+        kind: archived
+        archived: true
     attachments:
       - target: ui/src/NogginTree.tsx
       - target: ui/src/internal/effects/moments.ts
+    archived: true
+  - key: i-20261231-212305-3e4489
+    parentKey: null
+    title: Hide Archive chat when the chat is already archived
+    description: >-
+      The user showed an archived nested chat whose Orient empty state still offers “Archive chat”.
+      The extension discovers that the current Host Chat is archived, but `buildSessionSnapshot`
+      omits that state from the top-level current-chat snapshot; then `App.tsx` overwrites the
+      archived entry in the session map with this incomplete snapshot. Preserve the current chat's
+      archived state so shared UI suppresses the action, and cover the already-archived current-chat
+      case in tests.
+    status: done
+    createdAt: '2026-12-31T21:23:05.795Z'
+    createdBy: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T21:31:52.899Z'
+    history:
+      - timestamp: '2026-12-31T21:23:05.795Z'
+        by: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+        kind: created
+      - timestamp: '2026-12-31T21:23:31.121Z'
+        by: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+        kind: status
+        from: pending
+        to: in_progress
+      - timestamp: '2026-12-31T21:26:34.349Z'
+        by: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+        kind: note
+        text: >-
+          Fixed the canvas session-map merge so host-discovered fields, including `isArchived`,
+          survive when the top-level current-chat snapshot omits them. Added a full canvas
+          regression test for an archived current chat with only archived work; it passes. Rebuilt
+          and installed the plugin, reloaded extensions, and reopened the canvas. `npm --prefix ui
+          run typecheck` is currently blocked by unrelated existing errors in `NogginPulse.tsx` and
+          `orientView.ts`; running the whole App test file also reaches the unrelated dirty
+          `NogginOrient.tsx` `idx is not defined` error. `git diff --check` passes for the changed
+          files.
+      - timestamp: '2026-12-31T21:26:37.243Z'
+        by: agent:copilot/3cd1a58d-e602-4070-82b3-629a4ef939e6
+        kind: status
+        from: in_progress
+        to: done
+      - timestamp: '2026-12-31T21:31:52.899Z'
+        by: user
+        kind: archived
+        archived: true
+    archived: true
+  - key: i-20261231-230013-0ffe3a
+    parentKey: i-20261210-212358-f69329
+    title: Let people choose which of their IDs they work under
+    description: >-
+      Show the current ID in the global tool palette, with a menu to pick another. The menu lists
+      the person's own IDs found on the computer: git emails, GitHub accounts, and Entra. Changes
+      they make are saved under the one they picked, in place of `user`.
+
+
+      The user asked for this on Dec 31, because noggin shouldn't decide which ID someone uses. Test
+      results and open points are in the notes of the design item.
+    status: done
+    createdAt: '2026-12-31T23:00:13.015Z'
+    createdBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedAt: '2027-01-01T00:11:14.509Z'
+    history:
+      - timestamp: '2026-12-31T23:00:13.015Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: created
+      - timestamp: '2026-12-31T23:28:00.238Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2027-01-01T00:11:13.542Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: >-
+          Built on branch `users/davidorn/identity` (folder `C:\repos\noggin-identity`), not
+          committed yet. The menu is on the initials button: in the lower-left palette in the panel,
+          and in each noggin's header in the desktop app. It finds git, GitHub, and Entra accounts,
+          and takes another email. The command line uses the same choice. Tried in Chrome and the
+          real desktop app; the Mac lookup hasn't run on a real Mac. No way yet to remove a mistyped
+          email.
+      - timestamp: '2027-01-01T00:11:14.509Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261210-212358-c8ff0c
+  - key: i-20261231-230013-b74142
+    parentKey: i-20261210-212358-f69329
+    title: Offer to convert `user` to a real person when a noggin is opened
+    description: >-
+      Older noggins save every person as `user`. When one is opened, offer to change those entries
+      to the person's own ID, chosen from the same list as the picker. Nothing changes until they
+      accept.
+
+
+      The user asked for this on Dec 31. It was tried on a throwaway noggin and works; the details
+      are in the notes of the design item.
+    status: done
+    createdAt: '2026-12-31T23:00:13.015Z'
+    createdBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedAt: '2027-01-01T00:11:14.878Z'
+    history:
+      - timestamp: '2026-12-31T23:00:13.015Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: created
+      - timestamp: '2026-12-31T23:47:22.507Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2027-01-01T00:11:14.077Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: note
+        text: >-
+          Built on the same branch as 39.2, not committed yet. "Yes" changes every `user` in the
+          noggin to the chosen ID. "No, someone else's" is remembered for that noggin on that
+          computer, and those changes then show as `user`. "Not now" asks again next time the noggin
+          is opened. The offer comes back if an older noggin saves as `user` again. All three
+          answers tried in the panel, and "Yes" in the desktop app.
+      - timestamp: '2027-01-01T00:11:14.878Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20261231-230013-0ffe3a
+  - key: i-20261231-230015-bb0cdd
+    parentKey: null
+    title: Design the bottom collaborators pane
+    description: >-
+      Decide how the bottom collaborators pane should be shown in the UI. This is a stub from the
+      user's request so we can discuss the behavior and design together before planning or
+      implementation.
+    status: in_progress
+    createdAt: '2026-12-31T23:00:15.790Z'
+    createdBy: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    lastChangedBy: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    lastChangedAt: '2027-01-01T00:26:05.049Z'
+    history:
+      - timestamp: '2026-12-31T23:00:15.790Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: created
+      - timestamp: '2026-12-31T23:04:55.904Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: status
+        from: draft
+        to: in_progress
+      - timestamp: '2026-12-31T23:05:30.988Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          Initial UX diagnosis
+
+
+          The bottom area currently conflates three jobs: showing people/chats and presence, showing
+          ownership of cards, and serving as fallback delivery for cards whose items are absent from
+          the current view. That creates four main problems:
+
+
+          1. Attention loses spatial meaning when the same person or chat appears on an item, on a
+          card, in the view filter, and again in the bottom dock.
+
+          2. Narrowing a view can paradoxically add off-scope cards to the bottom, so filtering
+          increases clutter instead of reducing it.
+
+          3. The bottom becomes a persistent fallback inbox, competing with the work view and
+          consuming scarce salience even when nothing there needs attention.
+
+          4. Animations to or from the dock can imply a meaningful attention location when the dock
+          is only a fallback representation.
+
+
+          Design constraints to carry forward: one truthful resting place per person/chat; narrower
+          scope must not produce more expanded off-scope content; unresolved cards remain
+          discoverable without being persistently expanded; identity/presence controls stay distinct
+          from work requiring attention; animations use only semantically truthful anchors. Grounded
+          in P1/P6 (minimize extraneous load), P2 and prospective-memory research (cue-intention
+          association matters more than repeated exposure), and challenge C7 (constant/redundant
+          cues habituate and lose salience).
+      - timestamp: '2026-12-31T23:10:54.156Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          Decision: the user supports the full initial diagnosis and all five design constraints.
+          Next, define the disclosure model for people, chats, and cards that fall outside the
+          current view before choosing or mocking up a replacement surface.
+      - timestamp: '2026-12-31T23:20:36.594Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          Disclosure analysis and mockup direction
+
+
+          Recommendation: remove the universal bottom fallback. Put a compact signal on the nearest
+          truthful container responsible for hiding actionable content: collapsed ancestor,
+          person/chat scope control, hidden-state control, or search status. Use one global “Needs
+          you” entry only for actionable cards whose item is deleted, absent, noggin-level, or
+          omitted by a view with no more specific hiding control.
+
+
+          Off-view treatment by content:
+
+          - Attention: one inline location; park on a collapsed ancestor, but do not invent a
+          surrogate location when filtered out.
+
+          - User action required: compact persistent signal at the responsible control; never
+          auto-expand the full off-view card.
+
+          - Running/progress and FYI outcomes: no persistent off-view promotion; available through
+          the relevant person/chat detail.
+
+          - Identity/presence: available through the scope control and attached attribution, not a
+          permanent roster.
+
+          - Archived chats: management menu only.
+
+
+          Three mockup families prepared for comparison: reason-local disclosure (recommended), one
+          global Needs you hub, and an exception-only bottom shelf. The last is the smallest
+          implementation change but retains bottom-edge gravity and weaker cause association.
+      - timestamp: '2026-12-31T23:32:20.515Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          Mockup correction: the first option A drawing made the existing Done and Paused controls
+          look like unexplained new controls. Future mockups should closely preserve the current
+          panel's layout, full seven-state right rail, scope switch, cards, and visual grammar;
+          proposed behavior should be identified through external annotations rather than invented
+          shorthand.
+      - timestamp: '2027-01-01T00:26:05.049Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          The user approves the reason-local interaction direction and is ready for the first
+          implementation round. Implementation will start with the visibility filtering inversion
+          after the repository-wide pending changes are merged to main and the resulting release is
+          published successfully.
+  - key: i-20270101-002542-e41a1f
+    parentKey: null
+    title: Ship all pending repository changes and publish the release
+    description: >-
+      Bring every pending change in the repository through a clean pull request to main, then
+      monitor the continuous release until the new GitHub release and published artifacts succeed.
+      The user explicitly requested this be handled in a new session before implementation of the
+      bottom-area visibility changes continues.
+    status: done
+    createdAt: '2027-01-01T00:25:42.100Z'
+    createdBy: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    lastChangedBy: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+    lastChangedAt: '2027-01-01T01:07:06.005Z'
+    history:
+      - timestamp: '2027-01-01T00:25:42.100Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: created
+      - timestamp: '2027-01-01T00:25:42.100Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: status
+        to: in_progress
+      - timestamp: '2027-01-01T00:28:55.292Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: note
+        text: >-
+          The separate `C:\repos\noggin-identity` worktree and `users/davidorn/identity` branch are
+          explicitly excluded from this release at the owning chat's request. Its shared noggin
+          updates for items 39.2 and 39.3 are already in this worktree and will ship with the rest.
+      - timestamp: '2027-01-01T00:30:07.797Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: note
+        text: >-
+          Coordination requirement from the user: this shipping gate includes the active “[status]
+          User identity and multi-person collaborators” session and PR #25. Wait for that PR to
+          merge and its continuous release to publish successfully; then finish any remaining
+          shipment. After every release is published, fetch and synchronize local main to the final
+          origin/main, verify the shared worktree is clean, and create a fresh topic branch from
+          that main for item 120.1. Do not implement 120.1 as part of shipping.
+      - timestamp: '2027-01-01T00:32:58.545Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: prerequisites
+        added:
+          - i-20270101-003255-8b6fcf
+      - timestamp: '2027-01-01T01:07:03.537Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: note
+        text: >-
+          Final combined state is on `users/davidorn/ship-pending-release`, based on released
+          `origin/main` at `c7ec6af` after [PR #26](https://github.com/dornstein/noggin/pull/26) and
+          [v0.29.0](https://github.com/dornstein/noggin/releases/tag/v0.29.0). Shared-file conflicts
+          preserve both identity-aware person handling and the pending UI behavior. `node
+          scripts/verify-ship.mjs --ct` passes all 12 checks.
+      - timestamp: '2027-01-01T01:07:06.005Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: status
+        from: in_progress
+        to: done
+    after:
+      - i-20270101-003255-8b6fcf
+  - key: i-20270101-002601-a24ad0
+    parentKey: i-20261231-230015-bb0cdd
+    title: Stop filters from promoting hidden cards
+    description: >-
+      Implement the first approved bottom-area update: narrowing by person/chat, state, or search
+      must not promote excluded cards into an expanded bottom fallback. Preserve access to questions
+      needing the user through reason-local disclosure using the existing scope and visibility
+      controls. This follows the user-approved option A interaction and should begin only after all
+      current repository changes have shipped cleanly.
+    status: pending
+    createdAt: '2027-01-01T00:26:01.514Z'
+    createdBy: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    lastChangedBy: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+    lastChangedAt: '2027-01-01T00:26:01.514Z'
+    history:
+      - timestamp: '2027-01-01T00:26:01.514Z'
+        by: agent:copilot/752423fe-850e-4d44-9081-a3b63affe5bf
+        kind: created
+    after:
+      - i-20270101-002542-e41a1f
+  - key: i-20270101-003255-8b6fcf
+    parentKey: i-20261210-212358-f69329
+    title: Publish the identity release
+    description: >-
+      Ship the completed identity work through its own pull request and wait for the continuous
+      release to publish successfully. David made this release a hard prerequisite for item 121 so
+      the remaining shared-worktree changes cannot merge first.
+    status: done
+    createdAt: '2027-01-01T00:32:55.394Z'
+    createdBy: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+    lastChangedBy: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+    lastChangedAt: '2027-01-01T01:00:06.615Z'
+    history:
+      - timestamp: '2027-01-01T00:32:55.394Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: created
+      - timestamp: '2027-01-01T00:32:55.394Z'
+        by: agent:copilot/0d1971b4-8e91-4ccd-a941-eb9ebbacef5d
+        kind: status
+        to: in_progress
+      - timestamp: '2027-01-01T01:00:06.615Z'
+        by: agent:copilot/dcc717e3-baef-493b-b893-70c855b9bd51
+        kind: status
+        from: in_progress
+        to: done
 deleted:
   - key: i-20261206-161356-021f82
     parentKey: null
@@ -23206,5 +23916,20 @@ deleted:
         by: user
         kind: created
       - timestamp: '2026-12-30T13:39:16.175Z'
+        by: user
+        kind: deleted
+  - key: i-20261229-233935-8e33b4
+    parentKey: null
+    title: test item
+    status: pending
+    createdAt: '2026-12-29T23:39:35.030Z'
+    createdBy: user
+    lastChangedBy: user
+    lastChangedAt: '2026-12-31T20:59:53.762Z'
+    history:
+      - timestamp: '2026-12-29T23:39:35.030Z'
+        by: user
+        kind: created
+      - timestamp: '2026-12-31T20:59:53.762Z'
         by: user
         kind: deleted

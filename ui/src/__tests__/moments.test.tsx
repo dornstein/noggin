@@ -60,7 +60,7 @@ function layOut(this: HTMLElement): DOMRect {
     return this.matches('[data-attention-by]') ? rect(300, top + 6, 80, 16) : rect(40, top + 4, 200, 20);
   }
   if (this.matches('[data-changes-by]')) return rect(20, TOP + 2, 80, 16);
-  if (this.matches('.noggin-tree-body, .noggin-attention-flight-layer:not(.noggin-attention-flight-layer--root)')) return rect(0, TOP, 600, HEIGHT);
+  if (this.matches('.noggin-tree-body')) return rect(0, TOP, 600, HEIGHT);
   if (this.matches('[data-collaborator-tab-id]')) return rect(200, 40, 80, 17);
   if (this.matches('[data-collaborator-overflow]')) return rect(290, 40, 60, 17);
   if (this.matches('button[data-state-filter]')) return rect(400, 70, 20, 20);
@@ -291,7 +291,7 @@ describe('drawn animations', () => {
         ahead += 2000;
         played.length = 0;
         await act(async () => { await change(); });
-        seen[name] = [...about(), ...[...document.querySelectorAll('.noggin-attention-flight-chip')].map(() => 'icon')];
+        seen[name] = about();
       }
       expect(document.querySelector('[data-attention-by="user"]')).not.toBeNull();
       expect(seen).toEqual({

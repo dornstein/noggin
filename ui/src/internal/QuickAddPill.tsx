@@ -762,28 +762,36 @@ export function QuickAddPill({
   );
 }
 
-export interface PhantomChildInputProps {
-  /** Target parent item key. */
-  parentKey: string;
-  /** Add the new child item under `parentKey`. The row clears or closes right away; the parent shows it when that's slow or fails. */
+/** Where an item the user is still typing goes: inside, before, or after another one. */
+export type AddPlace = Pick<QuickAddOptions, 'parentKey' | 'beforeKey' | 'afterKey'>;
+
+export interface PhantomChildInputProps extends AddPlace {
+  /** Add the new item where the keys say. The row clears or closes right away; the work indicator shows it when that's slow or fails. */
   onCommit: (opts: QuickAddOptions) => Promise<{ newKey: string | null } | void>;
-  /** Dismiss the phantom child row without saving. */
+  /** Dismiss the phantom row without saving. */
   onCancel: () => void;
-  /** Optional placeholder text (defaults to `"New child item…"`). */
-  placeholder?: string;
+}
+
+/** Ref for a phantom row in a plain scrolling view: its input takes focus without scrolling. */
+export function scrollToPhantom(row: HTMLElement | null): void {
+  row?.scrollIntoView?.({ block: 'nearest' });
 }
 
 /**
- * Inline phantom child entry rendered directly inside a hierarchy under a
- * parent item when the user clicks "+" in that item's flyout. Nothing is
- * persisted until the user confirms; Escape or empty blur discards cleanly.
+ * Inline phantom entry rendered directly inside a hierarchy, in or beside an
+ * item, when the user adds one from that item's card. Nothing is persisted
+ * until the user confirms; Escape or empty blur discards cleanly.
  */
 export function PhantomChildInput({
   parentKey,
+  beforeKey,
+  afterKey,
   onCommit,
   onCancel,
-  placeholder = 'New child item…',
 }: PhantomChildInputProps) {
+  const words = beforeKey || afterKey
+    ? { placeholder: 'New item title…', field: 'New item title', add: 'Add item', cancel: 'Cancel adding item' }
+    : { placeholder: 'New child item…', field: 'New child item title', add: 'Add child item', cancel: 'Cancel adding child' };
   const draft = useQuickAddDraft();
   const { titleRef: inputRef, reset: resetDraft, hasTitle, isEmpty } = draft;
   const [stateChoice, setStateChoice] = useState<QuickAddStateChoice>(DEFAULT_QUICK_ADD_STATE);
@@ -795,6 +803,7 @@ export function PhantomChildInput({
   stateMenuOpenRef.current = stateMenuOpen;
   const endedRef = useRef(false);
   const settlingRef = useRef(true);
+  const lastAddRef = useRef<ReturnType<PhantomChildInputProps['onCommit']> | null>(null);
 
   const focusInput = useCallback(() => {
     if (endedRef.current) return;
@@ -835,7 +844,7 @@ export function PhantomChildInput({
       document.removeEventListener('pointerdown', stopSettling, true);
       document.removeEventListener('keydown', stopSettling, true);
     };
-  }, [parentKey, inputRef]);
+  }, [parentKey, beforeKey, afterKey, inputRef]);
 
   const cancel = useCallback((opts?: { restoreFocus?: boolean }) => {
     if (endedRef.current) return;
@@ -852,12 +861,19 @@ export function PhantomChildInput({
     }
     if (endedRef.current) return;
     const chosen = quickAddStateOptionFor(stateChoice);
-    void onCommit({
+    const fields: QuickAddOptions = {
       ...draft.fields,
       status: chosen.status,
       ...(chosen.paused ? { paused: true } : {}),
       parentKey,
-    });
+      beforeKey,
+      afterKey,
+    };
+    // Items added one after another go below the last one, in the order typed.
+    const last = afterKey ? lastAddRef.current : null;
+    lastAddRef.current = last
+      ? last.catch(() => null).then((added) => onCommit({ ...fields, afterKey: added?.newKey ?? afterKey }))
+      : onCommit(fields);
     if (keepOpen) {
       resetDraft();
       focusInput();
@@ -890,7 +906,7 @@ export function PhantomChildInput({
       ref={shellRef}
       className={cn('noggin-phantom-child', draft.description !== null && 'has-description')}
       data-testid="noggin-phantom-child"
-      data-parent-key={parentKey}
+      data-adding-from={beforeKey ?? afterKey ?? parentKey}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -907,8 +923,8 @@ export function PhantomChildInput({
       <ComposerInput
         ref={inputRef}
         className="noggin-phantom-child-input"
-        aria-label="New child item title"
-        placeholder={placeholder}
+        aria-label={words.field}
+        placeholder={words.placeholder}
         value={draft.title}
         onChange={draft.changeTitle}
         onLineBreak={draft.openDescription}
@@ -921,8 +937,8 @@ export function PhantomChildInput({
         <button
           type="button"
           className="noggin-phantom-child-btn is-submit"
-          aria-label="Add child item"
-          title={`Add child item (${composerKeysHint(draft)})`}
+          aria-label={words.add}
+          title={`${words.add} (${composerKeysHint(draft)})`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => commit(false, { restoreFocus: true })}
         >
@@ -932,7 +948,7 @@ export function PhantomChildInput({
       <button
         type="button"
         className="noggin-phantom-child-btn"
-        aria-label="Cancel adding child"
+        aria-label={words.cancel}
         title="Cancel (Esc)"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => cancel({ restoreFocus: true })}

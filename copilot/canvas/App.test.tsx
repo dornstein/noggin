@@ -114,6 +114,44 @@ describe('Canvas App starting on this chat', () => {
     fireEvent.click(scope.getByRole('button', { name: 'Everything' }));
     expect(scope.getByRole('button', { name: 'Everything' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('does not offer to archive the current chat when its live entry says it is archived', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const me = 'agent:copilot/me';
+    const timestamp = '2026-12-31T20:00:00.000Z';
+    answers['app.config'] = () => ({
+      ...CONFIG,
+      startOnThisChat: true,
+      session: {
+        collaboratorId: me,
+        title: 'Mine',
+        isMain: false,
+        sessions: [{ collaboratorId: me, isArchived: true }],
+      },
+    });
+    answers['noggin.open'] = ({ location }) => openedNoggin(location, [{
+      key: 'i-archived',
+      parentKey: null,
+      title: 'Archived work',
+      status: 'done',
+      archived: true,
+      createdAt: timestamp,
+      createdBy: me,
+      history: [{ kind: 'created', timestamp, by: me }],
+    }]);
+    answers['settings.values'] = () => ({ values: { 'tree.view': 'orient' } });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Nothing left from this chat')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive chat' })).toBeNull();
+    });
+  });
 });
 
 describe('Canvas App opened by itself', () => {

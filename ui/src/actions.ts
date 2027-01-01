@@ -54,10 +54,13 @@ export interface QuickAddOptions {
   parentKey?: NogginItemKey | null;
   /** Add right after this item or link, as its sibling. Takes precedence over `parentKey`. */
   afterKey?: NogginItemKey;
+  /** Add right before this item or link, as its sibling. Takes precedence over `afterKey` and `parentKey`. */
+  beforeKey?: NogginItemKey;
 }
 
 /** Where a quick add goes; undefined means the end of the top level. */
-function quickAddPlacement(noggin: Noggin, { parentKey, afterKey }: QuickAddOptions) {
+function quickAddPlacement(noggin: Noggin, { parentKey, afterKey, beforeKey }: QuickAddOptions) {
+  if (beforeKey && noggin.findByKey(beforeKey)) return { kind: 'before' as const, anchor: beforeKey };
   if (afterKey && noggin.findByKey(afterKey)) return { kind: 'after' as const, anchor: afterKey };
   if (parentKey && noggin.findByKey(parentKey)) return { kind: 'into' as const, anchor: parentKey };
   return undefined;

@@ -16,11 +16,7 @@ const fromMenu = (id: string, label: string, description: string, command: strin
   label,
   description,
   group,
-  setup: (stage) => onSample(stage, async ({ noggin }) => {
-    const item = await itemInView(stage, noggin);
-    if (command !== 'Add inside') needTyping(stage, item);
-    return { item };
-  }),
+  setup: (stage) => onSample(stage, async ({ noggin }) => ({ item: await itemInView(stage, noggin) })),
   async play(stage, { item }) {
     const you = new Person(stage);
     await you.choose(item, command);
@@ -86,7 +82,6 @@ const cancelAdd = demo({
   setup: (stage) => onSample(stage, async ({ noggin }) => {
     needChatsOnItems(stage);
     const before = await itemInView(stage, noggin);
-    needTyping(stage, before);
     await putOn(stage, noggin, before, YOU);
     return { item: await itemInView(stage, noggin, { besides: before }) };
   }),

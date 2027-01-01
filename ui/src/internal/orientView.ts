@@ -16,6 +16,7 @@ import {
   type CollaboratorFilter,
   type HiddenStateEntry,
 } from './collaboratorFilter';
+import type { AddPlace } from './QuickAddPill';
 import { stateOf, type ItemState } from './StateGlyph';
 import { projectHistoryEvents, resolveHistoryAgent, type HistoryEventRow } from './timelineView';
 
@@ -210,10 +211,10 @@ const ORIENT_ROLE_RANK: Readonly<Record<OrientRole, number>> = {
 };
 
 export interface OrientGutterRow {
-  /** Stable React key (`member:<key>`, `scaffold:<keys>`, or `collapsed:<role>`). */
+  /** Stable React key (`member:<key>`, `scaffold:<keys>`, `collapsed:<role>`, or `adding:<place>:<key>`). */
   readonly id: string;
-  /** `collapsed` stands in for every row of a collapsed role. */
-  readonly kind: 'member' | 'scaffold' | 'collapsed';
+  /** `collapsed` stands in for every row of a collapsed role; `adding` is where the user is typing a new item. */
+  readonly kind: 'member' | 'scaffold' | 'collapsed' | 'adding';
   /** 0-based nesting depth inside the Focus Stage tree. */
   readonly depth: number;
   /** For each ancestor depth `0..depth-2`, true when the vertical rail under that ancestor continues below this row. */
@@ -522,6 +523,73 @@ export function buildOrientGutterRows({
   flatten(forest, baseDepth, []);
   placeCollapsed(Infinity, baseDepth, []);
   return rows;
+}
+
+/**
+ * Put an `adding` row in or beside an item's row, joined up to the tree lines
+ * around it. Uses `fromKey`'s row when the item the new one goes beside has
+ * none here, and leaves the rows alone when neither does.
+ */
+export function withAddingRow(
+  rows: readonly OrientGutterRow[],
+  { parentKey, beforeKey, afterKey }: AddPlace,
+  fromKey: string,
+): readonly OrientGutterRow[] {
+  const indexOf = (key: string | null | undefined) => rows.findIndex((row) =>
+    row.item?.key === key || row.chain?.some((item) => item.key === key));
+  const anchorKey = beforeKey ?? afterKey ?? parentKey;
+  let at = indexOf(anchorKey);
+  if (at < 0) at = indexOf(fromKey);
+  if (at < 0) return rows;
+
+  const anchor = rows[at]!;
+  const row = {
+    id: `adding:${beforeKey ? 'before' : afterKey ? 'after' : 'into'}:${anchorKey}`,
+    kind: 'adding',
+    hasChildren: false,
+    role: null,
+    gutterRole: null,
+    gapTop: false,
+    rootSep: false,
+  } as const;
+
+  if (beforeKey) {
+    return [
+      ...rows.slice(0, at),
+      {
+        ...row,
+        depth: anchor.depth,
+        continues: anchor.continues,
+        isLastChild: false,
+        gapTop: anchor.gapTop,
+        rootSep: anchor.rootSep,
+      },
+      { ...anchor, gapTop: false, rootSep: false },
+      ...rows.slice(at + 1),
+    ];
+  }
+
+  // A compacted row's later items are inside its first, so what goes beside them is too.
+  const isInside = !afterKey || (anchor.chain?.findIndex((item) => item.key === anchorKey) ?? 0) > 0;
+  const depth = isInside ? anchor.depth + 1 : anchor.depth;
+  let end = at + 1;
+  while (end < rows.length && rows[end]!.depth > anchor.depth) end += 1;
+  const above = rows.slice(at, end).map((r, i): OrientGutterRow => {
+    if (i === 0 && isInside) return { ...r, hasChildren: true };
+    if (r.depth === depth) return { ...r, isLastChild: false };
+    return { ...r, continues: r.continues.map((c, level) => c || level === depth - 1) };
+  });
+  return [
+    ...rows.slice(0, at),
+    ...above,
+    {
+      ...row,
+      depth,
+      continues: !isInside ? anchor.continues : anchor.depth === 0 ? [] : [...anchor.continues, !anchor.isLastChild],
+      isLastChild: isInside || anchor.isLastChild,
+    },
+    ...rows.slice(end),
+  ];
 }
 
 export interface OrientProjection {

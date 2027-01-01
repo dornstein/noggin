@@ -76,14 +76,17 @@ All return `Promise`. Per-instance calls are serialised
 through an in-process queue; concurrent processes take turns,
 using a file lock the provider manages. Every verb that changes
 the noggin requires `by`, naming who is making the change; it's
-recorded on each item the verb changes.
+recorded on each item the verb changes. A person's ID is their
+email address or an account of theirs
+([the kinds](../../api/core-data-model/person-ids/)).
 
 ```js
-const view = await noggin.add({ title: 'ship the redesign', by: 'user' });
+const by = 'person:email/priya@example.com';
+const view = await noggin.add({ title: 'ship the redesign', by });
 const into = { kind: 'into', anchor: view.targetKey };
-await noggin.add({ title: 'write the spec', placement: into, by: 'user' });
-await noggin.add({ title: 'wire up tests', placement: into, by: 'user' });
-await noggin.note({ path: '1.2', text: 'using node:test, not jest', by: 'user' });
+await noggin.add({ title: 'write the spec', placement: into, by });
+await noggin.add({ title: 'wire up tests', placement: into, by });
+await noggin.note({ path: '1.2', text: 'using node:test, not jest', by });
 
 console.log(noggin.items.length);    // 3
 ```
@@ -102,7 +105,7 @@ MCP server do, since they take a noggin in from above), import
 ```js
 import { verbs } from '@noggin/engine';
 
-await verbs.add(noggin, { title: 'ship the redesign', by: 'user' });
+await verbs.add(noggin, { title: 'ship the redesign', by });
 ```
 
 Both forms run the same engine code; bound methods are sugar over

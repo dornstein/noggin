@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import type { Noggin } from '@noggin/engine';
 import { createBrowserSettingsStore } from '@noggin/settings/browser';
+import { collaboratorDisplayName } from '../activity';
 import { CollaboratorPresenceProvider } from '../collaboratorPresence';
 import { collaboratorFilter } from '../internal/collaboratorFilter';
 import { EmptyView, emptyViewMessage, hasUnfinishedAssociatedWork, type EmptyViewContext } from '../internal/EmptyView';
@@ -49,7 +50,7 @@ function explain(noggin: Noggin, by: string | null, options: Partial<EmptyViewCo
     nodes: projectTree(noggin),
     collaborator: by ? collaboratorFilter(noggin, by, new Set()) : null,
     ...options,
-  }, ME);
+  }, ME, (id, name) => name ?? collaboratorDisplayName(id));
   return [title, detail, hiddenBy];
 }
 
@@ -59,6 +60,11 @@ describe('why a view is empty', () => {
     await addItem(noggin, 'user', 'Yours', { archived: true });
     expect(explain(noggin, ME)).toEqual(["This chat hasn't worked on anything yet", undefined, []]);
     expect(explain(noggin, 'user')).toEqual(['Nothing left from you', 'The only item you worked on is archived.', []]);
+
+    const priya = 'person:email/priya@example.com';
+    await addItem(noggin, priya, 'Hers', { archived: true });
+    await addItem(noggin, priya, 'Also hers', { archived: true });
+    expect(explain(noggin, priya)[1]).toBe('Both items they worked on are archived.');
 
     const parent = await addItem(noggin, ME, 'Parent');
     await addItem(noggin, ME, 'Child', { archived: true }, parent);

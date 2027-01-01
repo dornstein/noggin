@@ -31,7 +31,6 @@ import { cn } from '../cn';
 import { WorkIndicator } from '../WorkIndicator';
 import { itemSpot } from '../work.js';
 import {
-  collaboratorDisplayName,
   collaboratorOf,
   presenceOf,
 } from '../activity';
@@ -59,6 +58,7 @@ import {
   type PulseFoldedItem,
   type TimelineChange,
 } from './timelineView';
+import { useCollaboratorNamer } from '../you';
 import { getNogginViewStates } from './viewStateStore';
 
 const NOTE_EXPAND_THRESHOLD = 130;
@@ -111,6 +111,7 @@ export function NogginPulse({
   style,
 }: NogginPulseProps) {
   const livePresence = useCollaboratorPresence();
+  const nameOf = useCollaboratorNamer(noggin);
   const cardsByItemKey = useNotificationsForNoggin(noggin.location).byItemKey;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set());
@@ -299,7 +300,7 @@ export function NogginPulse({
                 const agent = burst.agent;
                 const presence = agent ? presenceOf(noggin, agent.by, livePresence.get(agent.by)) : 'inactive';
                 const chipName = agent
-                  ? (agent.name || collaboratorOf(noggin, agent.by)?.name || collaboratorDisplayName(agent.by))
+                  ? nameOf(agent.by, agent.name || collaboratorOf(noggin, agent.by)?.name)
                   : null;
                 const burstTimeText = formatPulseBurstTime(burst);
                 const burstTimeTitle = formatPulseBurstTooltip(burst);

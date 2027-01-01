@@ -231,7 +231,7 @@
           "minLength": 1
         },
         "lastChangedBy": {
-          "description": "Who made the most recent change to the item: the free-form `by` the changing verb call passed (e.g. `user`, `agent:copilot/<sessionId>`). Only as accurate as the caller's claim. Omitted on items no verb has stamped.",
+          "description": "Who made the most recent change to the item: the free-form `by` the changing verb call passed (e.g. `person:email/me@example.com`, `agent:copilot/<sessionId>`). Only as accurate as the caller's claim. Omitted on items no verb has stamped.",
           "type": "string",
           "minLength": 1
         },

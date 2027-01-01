@@ -62,7 +62,7 @@ export interface Attachment {
 /** @public Common fields shared by every entry in an item's append-only history log. */
 export interface HistoryEntryBase {
   timestamp: IsoTimestamp;
-  /** Who made the change (e.g. `user`, `agent:copilot/<session>`). Omitted on legacy lifted entries. */
+  /** Who made the change (e.g. `person:email/me@example.com`, `agent:copilot/<session>`). Omitted on legacy lifted entries. */
   by?: string;
 }
 
@@ -130,7 +130,7 @@ export interface Item {
   createdBy?: string;
   /**
    * Who made the most recent change to the item: the `by` its verb
-   * call passed (free-form, e.g. `user` or `agent:copilot/<id>`).
+   * call passed (free-form, e.g. `person:email/me@example.com` or `agent:copilot/<id>`).
    * Only as accurate as the caller's claim. Omitted on items no verb
    * has stamped.
    */
@@ -192,6 +192,37 @@ export function isAssociatedWith(item: Item, collaboratorId: string): boolean;
 
 /**
  * @public
+ * How many changes in a noggin's history were made by `collaboratorId`,
+ * including in items that have since been deleted.
+ */
+export function countChangesBy(noggin: Pick<Noggin, 'items' | 'deleted'>, collaboratorId: string): number;
+
+/**
+ * @public
+ * What every person was saved as before noggin could tell people apart.
+ * {@link Verbs.replaceCollaborator} turns it into someone in particular.
+ */
+export declare const LEGACY_PERSON_ID: 'user';
+
+/**
+ * @public
+ * The two halves of a person's ID, `person:<kind>/<value>`, or null if it
+ * isn't one. A kind this version doesn't know is still a person.
+ */
+export function parsePersonId(id: string | null | undefined): { kind: string; value: string } | null;
+
+/** @public True for anyone who isn't an agent. */
+export function isPersonId(id: string | null | undefined): boolean;
+
+/**
+ * @public
+ * The ID of the person with this email address, or null if it isn't one.
+ * Lowercase, so an address typed differently is still the same person.
+ */
+export function emailPersonId(email: string): string | null;
+
+/**
+ * @public
  * Curated, UI-library-agnostic semantic icon identifiers allowed on
  * {@link Collaborator.icon}. Renderers map these 40 IDs to their own icon set
  * (Codicons, Lucide, Fluent, etc.); omitting `icon` uses the harness default.
@@ -215,7 +246,7 @@ export type CollaboratorIcon = (typeof COLLABORATOR_ICONS)[number];
  * omitted, renderers derive the harness default from `id`.
  */
 export interface Collaborator {
-  /** Identity string from `by` (e.g. `user`, `agent:copilot/<session>`). */
+  /** Identity string from `by` (e.g. `person:email/me@example.com`, `agent:copilot/<session>`). */
   id: string;
   /** Optional human-readable display name (e.g. chat title), updated when supplied via `byName`. */
   name?: string;
@@ -347,7 +378,7 @@ export interface Placement {
 export interface RestoreOptions {
   /** Key of the deleted item to restore (along with any descendants deleted with it). */
   key: ItemKey;
-  /** Who is restoring the item (e.g. `'user'`, `'agent:copilot/<session>'`). */
+  /** Who is restoring the item (e.g. `'person:email/me@example.com'`, `'agent:copilot/<session>'`). */
   by?: string;
   /** Optional display name for the collaborator record. */
   byName?: string;
@@ -524,7 +555,7 @@ export type ItemChange =
   | {
       kind: 'updated';
       key: ItemKey;
-      fields: Array<'title' | 'description' | 'status' | 'paused' | 'archived' | 'history' | 'after' | 'attachments' | 'lastChangedBy' | 'lastChangedAt'>;
+      fields: Array<'title' | 'description' | 'status' | 'paused' | 'archived' | 'history' | 'after' | 'attachments' | 'createdBy' | 'lastChangedBy' | 'lastChangedAt'>;
     };
 
 /**
@@ -637,6 +668,8 @@ export interface Noggin {
   archiveCollaborator(opts: ArchiveCollaboratorOptions, cancel?: CancelOptions): Promise<ArchiveCollaboratorResult>;
   /** Customize or reset a collaborator's palette color and/or semantic icon. */
   setCollaboratorAppearance(opts: SetCollaboratorAppearanceOptions, cancel?: CancelOptions): Promise<SetCollaboratorAppearanceResult>;
+
+  replaceCollaborator(opts: ReplaceCollaboratorOptions, cancel?: CancelOptions): Promise<ReplaceCollaboratorResult>;
 
   // ── Lifecycle + events ─────────────────────────────────────────────
   /** Release provider resources. After dispose the noggin is unusable. */
@@ -775,6 +808,7 @@ export type AtomicOp =
   | { type: 'recordCollaborator'; id: string; name?: string }
   | { type: 'archiveCollaborator'; id: string; archived: boolean }
   | { type: 'setCollaboratorAppearance'; id: string; color?: number | null; icon?: CollaboratorIcon | null }
+  | { type: 'replaceCollaborator'; from: string; to: string; name?: string }
   | { type: 'recordDeleted'; items: readonly Item[] }
   | { type: 'removeDeleted'; keys: readonly ItemKey[] };
 
@@ -1168,7 +1202,7 @@ export interface DeleteSkillResult {
  * or restoring a collaborator record does not record a collaborator.
  */
 export interface ArchiveCollaboratorOptions {
-  /** Collaborator `id` to archive or restore (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  /** Collaborator `id` to archive or restore (e.g. `'agent:copilot/<session>'`, `'person:email/me@example.com'`). */
   id: string;
   /** Set `true` (default) to archive, or `false` to restore. */
   archived?: boolean;
@@ -1190,7 +1224,7 @@ export interface ArchiveCollaboratorResult {
  * appearance customization does not record a collaborator.
  */
 export interface SetCollaboratorAppearanceOptions {
-  /** Collaborator `id` to update (e.g. `'agent:copilot/<session>'`, `'user'`). */
+  /** Collaborator `id` to update (e.g. `'agent:copilot/<session>'`, `'person:email/me@example.com'`). */
   id: string;
   /** Palette slot (`0..5`), `null` for neutral, `'default'` to restore automatic assignment, or omit to leave unchanged. */
   color?: number | null | 'default';
@@ -1207,6 +1241,28 @@ export interface SetCollaboratorAppearanceResult {
   /** Resulting custom semantic icon, omitted when using the harness default. */
   icon?: CollaboratorIcon;
   /** True when the collaborator changed, false when absent or already matching. */
+  changed: boolean;
+}
+
+/**
+ * @public
+ * Options for {@link Verbs.replaceCollaborator}. Takes no `by`: it says who
+ * made the old changes, and isn't one itself.
+ */
+export interface ReplaceCollaboratorOptions {
+  /** Collaborator `id` to replace, such as {@link LEGACY_PERSON_ID}. */
+  from: string;
+  /** Collaborator `id` to give its changes to. If they're already a collaborator, they keep their color and icon. */
+  to: string;
+  /** Display name for `to`. */
+  name?: string;
+}
+
+/** @public Result of {@link Verbs.replaceCollaborator}. */
+export interface ReplaceCollaboratorResult {
+  from: string;
+  to: string;
+  /** False when nothing was saved under `from`. */
   changed: boolean;
 }
 
@@ -1282,6 +1338,8 @@ export interface Verbs {
    * absent id or one already matching the requested appearance is a no-op.
    */
   setCollaboratorAppearance(noggin: NogginStore, opts: SetCollaboratorAppearanceOptions, ctx?: VerbContext): Promise<SetCollaboratorAppearanceResult>;
+
+  replaceCollaborator(noggin: NogginStore, opts: ReplaceCollaboratorOptions, ctx?: VerbContext): Promise<ReplaceCollaboratorResult>;
 }
 
 /** @public Options for {@link Verbs.copy}. */

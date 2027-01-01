@@ -42,6 +42,7 @@ export {
   createNogginRpcServer,
   type CreateNogginRpcServerOptions,
   type NogginRpcServer,
+  type IdentityLookup,
   type ProviderFlows,
 } from './server-adapter.ts';
 
@@ -121,6 +122,7 @@ export type {
   VerbDeleteSkillRequest,
   VerbArchiveCollaboratorRequest,
   VerbSetCollaboratorAppearanceRequest,
+  VerbReplaceCollaboratorRequest,
   VerbCopyRequest,
   VerbViewResponse,
   // provider.*
@@ -154,6 +156,12 @@ export type {
   CopyOptions,
   NogginDocument,
   NogginErrorCode,
+  // identity.*
+  IdentityAccountSource,
+  IdentityCurrentRequest,
+  IdentityCurrentResponse,
+  IdentityFindRequest,
+  IdentityFindResponse,
 } from './protocol.ts';
 
 export { feedbackUrl } from './feedback.ts';

@@ -42,7 +42,7 @@ If you want anything to survive a reload, switch to
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 
 const noggin = await openMemoryNoggin({ label: 'demo' });
-await noggin.add({ title: 'just trying things', by: 'user' });
+await noggin.add({ title: 'just trying things', by: 'person:email/priya@example.com' });
 await noggin.dispose();
 ```
 

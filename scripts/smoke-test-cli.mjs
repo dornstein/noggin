@@ -21,7 +21,7 @@ const nog = path.join(tmp, 'noggin.yaml');
 
 function run(args, expect) {
   const r = spawnSync(process.execPath, [bundlePath, ...args], {
-    env: { ...process.env, NOGGIN: nog },
+    env: { ...process.env, NOGGIN: nog, NOGGIN_HOME: path.join(tmp, 'home'), NOGGIN_BY: '' },
     encoding: 'utf8',
   });
   if (r.status !== 0) {
@@ -42,6 +42,8 @@ function run(args, expect) {
 run(['add', 'bundled cli works']);
 run(['add', 'child item', '--into', '1']);
 run(['show'], 'bundled cli works');
+// Nobody said who made the change, so it looked up the person running it.
+run(['show', '--json'], '"createdBy": "person:');
 run(['where']);
 
 console.log('CLI bundle smoke test OK');

@@ -19,7 +19,7 @@ which others it may use, and what must not leak from one into another.
 
 ## The parts
 
-Noggin is made of fifteen **parts**. That's the only word for them, and each
+Noggin is made of sixteen **parts**. That's the only word for them, and each
 one's name is written `$name`, in code style. Use these names wherever a part is
 meant: here, and in designs, plans, and code comments. Without the `$`, a word
 has its everyday meaning: `$settings` is a part, and settings are the choices it
@@ -37,6 +37,7 @@ running its own copy.
 | `$noggin-storage` | [`engine/providers/`](../engine/providers/), except the two files in `$safe-file-access` | Loads and saves each kind of noggin (file, web address, page storage, memory), and notices outside changes. The code for one kind is a provider |
 | `$safe-file-access` | [`safe-file.mjs`](../engine/providers/safe-file.mjs), [`sqlite.mjs`](../engine/providers/sqlite.mjs) | Saves files and opens databases, safely, when several chats and apps do it at once |
 | `$settings` | [`settings/`](../settings/), except the five files in `$chat-state` | Keeps what the user chose, for everything or for one noggin |
+| `$identity` | [`identity/`](../identity/) | Finds the IDs a person can work under on this computer, and picks the one to start with |
 | `$chat-state` | [`collaborators.ts`](../settings/src/collaborators.ts), [`notifications.ts`](../settings/src/notifications.ts), [`questions.ts`](../settings/src/questions.ts), [`requests.ts`](../settings/src/requests.ts), [`state-db.ts`](../settings/src/state-db.ts) | Keeps what noggin has to remember about chats: cards, which noggin each chat has open, what each chat is doing, and chats waiting to be archived |
 | `$shared-rpc` | [`rpc/`](../rpc/) | Carries requests and updates between an app's UI and that same app's backend. It never joins the two apps |
 | `$shared-ui` | [`ui/`](../ui/) | Shows noggins and responds to the user, in any app |
@@ -66,6 +67,7 @@ $engine            ->  nothing
 $safe-file-access  ->  @files
 $noggin-storage    ->  $engine, $safe-file-access, @files, @web, @page-storage
 $settings          ->  $safe-file-access, @files, @page-storage
+$identity          ->  @accounts, @files
 $chat-state        ->  $settings, $safe-file-access, @files
 
 $shared-rpc        ->  $engine, $noggin-storage, $settings
@@ -73,16 +75,16 @@ $shared-ui         ->  $engine, $settings, $chat-state
 
 $plugin-ui         ->  $shared-ui, $shared-rpc, $engine
 $plugin-backend    ->  $plugin-ui, $shared-rpc, $engine, $noggin-storage, $settings,
-                       $chat-state, $agent-tools, $copilot-bridge, $vscode-bridge,
-                       @files, @web
+                       $identity, $chat-state, $agent-tools, $copilot-bridge,
+                       $vscode-bridge, @files, @web
 $copilot-bridge    ->  @copilot
 $vscode-bridge     ->  $copilot-bridge, @vscode, @files
 
 $desktop-ui        ->  $shared-ui, $shared-rpc, $engine, @page-storage
 $desktop-backend   ->  $desktop-ui, $shared-rpc, $engine, $noggin-storage, $settings,
-                       @files, @electron
+                       $identity, @files, @electron
 
-$cli               ->  $engine, $noggin-storage, @files
+$cli               ->  $engine, $noggin-storage, $settings, $identity, @files
 $agent-tools       ->  $engine, $noggin-storage, $settings, $chat-state, @files
 ```
 
@@ -90,6 +92,7 @@ $agent-tools       ->  $engine, $noggin-storage, $settings, $chat-state, @files
   definitions, or send it requests.
 - **`@name`** is something outside noggin. `@page-storage` is what a web page gets
   to save things in, whether it's in a browser or in the desktop app's window.
+  `@accounts` is the git, GitHub, and Entra accounts already set up on the computer.
 - **Anything not on a part's line is off limits.** To reach it, a part has to go
   through one that is on its line.
 - **Being handed something isn't using it.** An app hands `$shared-ui` an open
@@ -303,14 +306,14 @@ or `$desktop-ui`.
   a secret passed to `$shared-ui`, `$plugin-ui`, or `$desktop-ui`.
 - **Today:** nothing signs in yet. Noggins at web addresses are read without it.
 
-### 11. `$engine`, `$settings`, `$chat-state`, `$shared-rpc`, `$copilot-bridge`, and `$vscode-bridge` know nothing about the apps using them
+### 11. `$engine`, `$settings`, `$identity`, `$chat-state`, `$shared-rpc`, `$copilot-bridge`, and `$vscode-bridge` know nothing about the apps using them
 
 `$engine` doesn't know which app is running it or how a noggin is shown.
 `$shared-rpc` doesn't know which UI is asking or which backend is answering, and
 carries an app's own requests without knowing what they're for. `$settings` and
-`$chat-state` don't know which apps read or save what they keep. `$copilot-bridge`
-and `$vscode-bridge` know nothing about noggins, and never hand Copilot's session
-to another part.
+`$chat-state` don't know which apps read or save what they keep. `$identity`
+doesn't know which app is asking. `$copilot-bridge` and `$vscode-bridge` know
+nothing about noggins, and never hand Copilot's session to another part.
 
 There's one list of settings for every app, including settings that only some
 apps use. Each app says which of those it uses, so its settings screen shows only
@@ -318,6 +321,7 @@ the ones that work there, and supplies any wording that's about itself.
 
 - **Drawn in:** [`noggin-api.d.mts`](../engine/noggin-api.d.mts);
   [`definitions.ts`](../settings/src/definitions.ts);
+  [`index.d.mts`](../identity/index.d.mts);
   [`protocol.ts`](../rpc/src/protocol.ts);
   [`transport.ts`](../rpc/src/transport.ts);
   [`app-channel.ts`](../rpc/src/app-channel.ts), which carries an app's own requests;
@@ -351,6 +355,19 @@ failure.
 - **Fine:** showing that an agent is working; saying what's wrong with something
   being typed; saying a noggin can't be opened, or that the panel is out of date;
   a warning in the chat when no noggin panel is open.
+
+### 13. Only `$identity` finds out who the person is
+
+Everything else asks it, or uses what the person chose.
+
+- **Drawn in:** [`index.d.mts`](../identity/index.d.mts); `identity.current` and
+  `identity.find` in [`protocol.ts`](../rpc/src/protocol.ts); `identity.mine` and
+  `identity.current` in [`definitions.ts`](../settings/src/definitions.ts)
+- **Why:** the apps and `$cli` have to agree on who you are, or one person's work
+  looks like two people's.
+- **Crossing it looks like:** an app or `$cli` looking up accounts itself, or saving
+  a person's change as `user`.
+- **Fine:** naming someone else with `--by` or `NOGGIN_BY`.
 
 ## Known exceptions
 

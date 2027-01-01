@@ -16,11 +16,11 @@ import {
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import type { TreeContextMenuEntry } from '../types';
 import {
-  collaboratorDisplayName,
   presenceOfChangesInMs,
   type ItemActivity,
 } from '../activity';
 import { useCollaboratorPresence } from '../collaboratorPresence';
+import { useCollaboratorNamer } from '../you';
 import {
   chooseToolbarTierAndLayout,
   DEFAULT_TAB_METRICS,
@@ -327,6 +327,7 @@ export function TreeToolbar({
   const lastMinLeftWidthRef = useRef<number>(FALLBACK_CROWN_NON_TITLE_CHROME + MIN_CROWN_TITLE_WIDTH);
   const domOverflowRef = useRef<{ width: number; sig: string } | null>(null);
   const livePresence = useCollaboratorPresence();
+  const nameOf = useCollaboratorNamer(noggin);
 
   useEffect(() => {
     setPresenceNow(Date.now());
@@ -634,7 +635,7 @@ export function TreeToolbar({
     const chips: CollaboratorChipInput[] = inline
       .filter(({ collaborator: c }) => !elevatedCollabIds.has(c.id))
       .map(({ collaborator: c }) => {
-        const displayName = c.name || collaboratorDisplayName(c.id);
+        const displayName = nameOf(c.id, c.name);
         return {
           id: c.id,
           naturalLabelWidth: measureChipLabelWidth(displayName, fontFamily, chipFontSize, 500),

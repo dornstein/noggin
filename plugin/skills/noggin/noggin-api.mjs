@@ -191,6 +191,11 @@ function nextCollaboratorColor(collaborators) {
   return active.length % COLLABORATOR_COLOR_COUNT;
 }
 
+/** A lone unnamed person needs no color; everyone else gets one to be told apart by. */
+function defaultCollaboratorColor(id, others) {
+  return id === LEGACY_PERSON_ID ? null : nextCollaboratorColor(others);
+}
+
 function cleanCollaboratorName(value) {
   if (typeof value !== 'string') return undefined;
   const cleaned = value.replace(/[\r\n]+/g, ' ').trim();
@@ -757,6 +762,53 @@ export function isAssociatedWith(item, collaboratorId) {
       || (entry.kind === 'status' && (entry.to === 'in_progress' || entry.to === 'done'))
     )
   ));
+}
+
+/**
+ * @public
+ * How many changes in a noggin's history were made by `collaboratorId`,
+ * including in items that have since been deleted.
+ */
+export function countChangesBy(noggin, collaboratorId) {
+  let count = 0;
+  for (const item of [...noggin.items, ...(noggin.deleted ?? [])]) {
+    for (const entry of item.history ?? []) if (entry.by === collaboratorId) count += 1;
+  }
+  return count;
+}
+
+/**
+ * @public
+ * What every person was saved as before noggin could tell people apart.
+ * {@link Verbs.replaceCollaborator} turns it into someone in particular.
+ */
+export const LEGACY_PERSON_ID = 'user';
+
+const PERSON_ID = /^person:([a-z]+)\/(\S+)$/;
+
+/**
+ * @public
+ * The two halves of a person's ID, `person:<kind>/<value>`, or null if it
+ * isn't one. A kind this version doesn't know is still a person.
+ */
+export function parsePersonId(id) {
+  const match = typeof id === 'string' ? PERSON_ID.exec(id) : null;
+  return match ? { kind: match[1], value: match[2] } : null;
+}
+
+/** @public True for anyone who isn't an agent. */
+export function isPersonId(id) {
+  return id === LEGACY_PERSON_ID || parsePersonId(id) !== null;
+}
+
+/**
+ * @public
+ * The ID of the person with this email address, or null if it isn't one.
+ * Lowercase, so an address typed differently is still the same person.
+ */
+export function emailPersonId(email) {
+  const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  return /^[^\s@]+@[^\s@]+$/.test(address) ? `person:email/${address}` : null;
 }
 
 /** The item an entry stands for: a link's target, or the item itself. */
@@ -1706,6 +1758,7 @@ function applyOp(doc, op) {
     case 'recordCollaborator': return opRecordCollaborator(doc, op);
     case 'archiveCollaborator': return opArchiveCollaborator(doc, op);
     case 'setCollaboratorAppearance': return opSetCollaboratorAppearance(doc, op);
+    case 'replaceCollaborator': return opReplaceCollaborator(doc, op);
     case 'recordDeleted':      return opRecordDeleted(doc, op);
     case 'removeDeleted':      return opRemoveDeleted(doc, op);
     default: usage('invalid-op', 'unknown op type', { opType: op && op.type });
@@ -1808,8 +1861,35 @@ function opRecordCollaborator(doc, op) {
   doc.collaborators.push({
     id,
     ...(name ? { name } : {}),
-    color: id === 'user' ? null : nextCollaboratorColor(doc.collaborators),
+    color: defaultCollaboratorColor(id, doc.collaborators),
   });
+}
+
+function opReplaceCollaborator(doc, op) {
+  const from = typeof op.from === 'string' ? op.from.trim() : '';
+  const to = typeof op.to === 'string' ? op.to.trim() : '';
+  if (!from || !to || from === to) usage('invalid-op', 'replaceCollaborator op requires two different ids');
+  const swap = (record, field) => { if (record[field] === from) record[field] = to; };
+  for (const item of [...doc.items, ...(doc.deleted ?? [])]) {
+    swap(item, 'createdBy');
+    swap(item, 'lastChangedBy');
+    for (const entry of item.history ?? []) swap(entry, 'by');
+  }
+  if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
+  const name = cleanCollaboratorName(op.name);
+  const replaced = doc.collaborators.find((c) => c.id === from);
+  const existing = doc.collaborators.find((c) => c.id === to);
+  if (existing) {
+    // They're already here, so their own name, color, and icon win.
+    if (name) existing.name = name;
+    if (replaced) doc.collaborators.splice(doc.collaborators.indexOf(replaced), 1);
+  } else if (replaced) {
+    replaced.id = to;
+    if (name) replaced.name = name;
+    replaced.color ??= defaultCollaboratorColor(to, doc.collaborators);
+  } else {
+    opRecordCollaborator(doc, { id: to, name });
+  }
 }
 
 function opArchiveCollaborator(doc, op) {
@@ -2160,6 +2240,7 @@ export const verbs = {
   deleteSkill: verbDeleteSkill,
   archiveCollaborator: verbArchiveCollaborator,
   setCollaboratorAppearance: verbSetCollaboratorAppearance,
+  replaceCollaborator: verbReplaceCollaborator,
 };
 
 /**
@@ -3056,7 +3137,7 @@ async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
     const nextColor = !hasColor
       ? existing.color
       : opts.color === 'default'
-        ? (id === 'user' ? null : nextCollaboratorColor(doc.collaborators.filter((c) => c.id !== id)))
+        ? defaultCollaboratorColor(id, doc.collaborators.filter((c) => c.id !== id))
         : opts.color;
     const nextIcon = !hasIcon
       ? existing.icon
@@ -3086,6 +3167,31 @@ async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
         ...(nextIcon ? { icon: nextIcon } : {}),
         changed: true,
       }),
+    };
+  });
+}
+
+/**
+ * replaceCollaborator: give everything saved under one collaborator id to
+ * another, including deleted items and history. Takes no `by`: it says who
+ * made the old changes, and isn't one itself. The words in notes stay as they
+ * were written.
+ */
+async function verbReplaceCollaborator(noggin, opts = {}, ctx) {
+  const verb = 'replaceCollaborator';
+  const from = typeof opts.from === 'string' ? opts.from.trim() : '';
+  const to = typeof opts.to === 'string' ? opts.to.trim() : '';
+  if (!from || !to) usage('id-required', 'from and to collaborator ids required', { verb });
+  if (from === to) usage('invalid-option', 'from and to must be different', { verb });
+  const name = cleanCollaboratorName(opts.name);
+  return runTransaction(noggin, ctx, (doc) => {
+    const has = (record) => record.createdBy === from || record.lastChangedBy === from
+      || (record.history ?? []).some((entry) => entry.by === from);
+    const isUsed = doc.collaborators?.some((c) => c.id === from)
+      || doc.items.some(has) || (doc.deleted ?? []).some(has);
+    return {
+      ops: isUsed ? [{ type: verb, from, to, ...(name ? { name } : {}) }] : [],
+      result: () => ({ from, to, changed: Boolean(isUsed) }),
     };
   });
 }
@@ -3903,6 +4009,7 @@ export function diffDocuments(prev, next) {
     if (!historyEqual(prevItem.history, nextItem.history)) fields.push('history');
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push('after');
     if (!attachmentsEqual(prevItem.attachments, nextItem.attachments)) fields.push('attachments');
+    if (prevItem.createdBy !== nextItem.createdBy) fields.push('createdBy');
     if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push('lastChangedBy');
     if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push('lastChangedAt');
     if (fields.length) changes.push({ kind: 'updated', key, fields });

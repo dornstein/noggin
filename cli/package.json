@@ -17,6 +17,8 @@
   },
   "devDependencies": {
     "@noggin/engine": "file:../engine",
+    "@noggin/identity": "file:../identity",
+    "@noggin/settings": "file:../settings",
     "esbuild": "^0.25.12"
   },
   "scripts": {

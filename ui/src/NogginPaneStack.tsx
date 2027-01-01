@@ -35,6 +35,8 @@ import { isInternalTreeDragActive } from './internal/attachments';
 import { copyText } from './internal/clipboard';
 import { openDropped, renameNoggin } from './internal/nogginWork';
 import { NogginPaneToolsContext } from './internal/paneToolsContext';
+import { PersonButton } from './internal/PersonMenu';
+import { UnnamedChangesOffer } from './internal/UnnamedChangesOffer';
 import { noteSkillLaunch } from './internal/effects/launches';
 import { buildSkillMenuEntries, filterPaneSkills } from './internal/skillMenu';
 import {
@@ -532,6 +534,10 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     />
   ) : null;
 
+  const personButton = expanded && noggin && !data.missing && !readOnly
+    ? <PersonButton location={noggin.location} />
+    : null;
+
   const paneCrown = (
     <div
       className="noggin-tree-toolbar-crown-title"
@@ -541,6 +547,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
       {renderChevronButton()}
       {renderTitleAndBadges('crown')}
       <span className="noggin-tree-toolbar-crown-actions" onClick={(e) => e.stopPropagation()}>
+        {personButton}
         {closeButton}
       </span>
     </div>
@@ -550,6 +557,7 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
     <>
       {skillsButton}
       {instructionsButton}
+      {personButton}
 
       <DropdownActionsMenu
         buildEntries={buildMenuEntries}
@@ -700,6 +708,8 @@ export function NogginPane(props: NogginPaneProps): ReactElement {
               </div>
             </div>
           )}
+
+          {data.noggin && !data.missing && !readOnly && <UnnamedChangesOffer noggin={data.noggin} />}
 
           {data.missing && !data.noggin ? (
             <div className="noggin-stack-missing-body">

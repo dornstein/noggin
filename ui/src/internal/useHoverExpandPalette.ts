@@ -10,7 +10,7 @@
 //   not after a click that already did what the user came for.
 // - Grace on close (avoids flicker when moving across rows or into a submenu).
 
-import { useCallback, useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent } from 'react';
 import { HOVER_OPEN_DELAY_MS, useHoverDwell } from './useHoverDwell';
 
 type InputModality = 'pointer' | 'keyboard';
@@ -54,7 +54,7 @@ export interface HoverExpandPaletteController {
   readonly expanded: boolean;
   readonly collapseNow: () => void;
   readonly containerProps: {
-    onMouseEnter: () => void;
+    onMouseEnter: (event: MouseEvent<HTMLElement>) => void;
     onMouseLeave: () => void;
     onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
     onPointerMove: (event: PointerEvent<HTMLElement>) => void;
@@ -83,8 +83,10 @@ export function useHoverExpandPalette({
   const onCollapseRef = useRef(onCollapse);
   onCollapseRef.current = onCollapse;
 
+  const containerRef = useRef<HTMLElement | null>(null);
   const pointerInsideRef = useRef(false);
   const keyboardFocusInsideRef = useRef(false);
+  const ignoreReturnedFocusRef = useRef(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dwell = useHoverDwell({
@@ -105,6 +107,7 @@ export function useHoverExpandPalette({
     clearCloseTimer();
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
+      if (containerRef.current?.matches(':hover')) pointerInsideRef.current = true;
       if (pointerInsideRef.current || keyboardFocusInsideRef.current || pinnedOpenRef.current) return;
       setExpanded(false);
       onCollapseRef.current?.();
@@ -128,14 +131,21 @@ export function useHoverExpandPalette({
     if (pinnedOpen) {
       clearCloseTimer();
       setExpanded(true);
-    } else if (wasPinned && !pointerInsideRef.current && !keyboardFocusInsideRef.current) {
-      scheduleCollapse();
+    } else if (wasPinned) {
+      // React counts the menu as inside the palette, and sends no leave when
+      // the menu goes away under the pointer.
+      if (!containerRef.current?.matches(':hover')) pointerInsideRef.current = false;
+      // Focus goes back to the menu's button, which browsers can report as
+      // keyboard focus even after a click.
+      ignoreReturnedFocusRef.current = lastInputModality === 'pointer';
+      if (!pointerInsideRef.current && !keyboardFocusInsideRef.current) scheduleCollapse();
     }
   }, [pinnedOpen, clearCloseTimer, scheduleCollapse]);
 
   useEffect(() => clearCloseTimer, [clearCloseTimer]);
 
-  const onMouseEnter = () => {
+  const onMouseEnter = (event: MouseEvent<HTMLElement>) => {
+    containerRef.current = event.currentTarget;
     pointerInsideRef.current = true;
     clearCloseTimer();
     if (!expandedRef.current) dwell.schedule();
@@ -148,7 +158,11 @@ export function useHoverExpandPalette({
   };
 
   const onFocus = (event: FocusEvent<HTMLElement>) => {
-    if (lastInputModality === 'keyboard' || matchesFocusVisible(event.target)) {
+    // Focus in an open menu reaches here too; `pinnedOpen` covers that.
+    if (!event.currentTarget.contains(event.target)) return;
+    const returned = ignoreReturnedFocusRef.current;
+    ignoreReturnedFocusRef.current = false;
+    if (lastInputModality === 'keyboard' || (!returned && matchesFocusVisible(event.target))) {
       keyboardFocusInsideRef.current = true;
       dwell.cancel();
       clearCloseTimer();

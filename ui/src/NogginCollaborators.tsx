@@ -15,7 +15,6 @@ import { NotificationCard, unsavedChatColor } from './internal/NotificationCard'
 import { isPointAimingAtRect, type Point2D, type SafeTriangleSide } from './internal/hoverSafeTriangle';
 import {
   collaboratorColor,
-  collaboratorDisplayName,
   collaboratorIcon,
   lastActiveAt,
   newerTimestamp,
@@ -28,6 +27,7 @@ import {
 import { useCollaboratorPresence } from './collaboratorPresence';
 import { ArchiveButton, useArchiveSession } from './internal/ArchiveSession';
 import { collaboratorSpot } from './work.js';
+import { useCollaboratorNamer } from './you';
 import { WorkIndicator } from './WorkIndicator';
 import { useNotificationsForNoggin, type NogginStatusCard } from './NogginNotificationsProvider';
 import { projectTree } from './treeOps';
@@ -283,6 +283,7 @@ export function NogginCollaborators({
   }, [noggin]);
 
   const hostPresence = useCollaboratorPresence();
+  const nameOf = useCollaboratorNamer(noggin);
   const { archiveActionFor, restoreActionFor } = useArchiveSession();
   const scopedNotifications = useNotificationsForNoggin(noggin?.location);
 
@@ -387,9 +388,9 @@ export function NogginCollaborators({
       if (!c.archived) continue;
       rows.push({
         id: c.id,
-        name: c.name || collaboratorDisplayName(c.id),
+        name: nameOf(c.id, c.name),
         color: c.color,
-        icon: collaboratorIcon(c.id, c.icon),
+        icon: collaboratorIcon(c.id, c.icon, c.name),
         lastActive: lastActiveAt(noggin, c.id, livePresence.get(c.id)),
       });
     }
@@ -397,7 +398,7 @@ export function NogginCollaborators({
     return rows;
     // `docRev` invalidates when items change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collaborators, noggin, livePresence, docRev]);
+  }, [collaborators, noggin, livePresence, docRev, nameOf]);
 
   if (visibleCollaborators.length === 0 && archivedRows.length === 0) return null;
 
@@ -482,8 +483,8 @@ export function NogginCollaborators({
       {(regularInline.length > 0 || showOverflowMenu) && (
       <ul className="noggin-collaborators-list">
         {regularInline.map(({ collaborator: c, presence }) => {
-          const displayName = c.name || collaboratorDisplayName(c.id);
-          const icon = collaboratorIcon(c.id, c.icon);
+          const displayName = nameOf(c.id, c.name);
+          const icon = collaboratorIcon(c.id, c.icon, c.name);
           return (
             <li
               key={c.id}
@@ -607,8 +608,8 @@ export function NogginCollaborators({
                       <DropdownMenu.Group>
                         <DropdownMenu.Label className="ctx-header">{group.label}</DropdownMenu.Label>
                         {group.entries.map(({ collaborator: c }) => {
-                    const displayName = c.name || collaboratorDisplayName(c.id);
-                    const icon = collaboratorIcon(c.id, c.icon);
+                    const displayName = nameOf(c.id, c.name);
+                    const icon = collaboratorIcon(c.id, c.icon, c.name);
                     const age = formatInactiveAge(lastActiveAt(noggin, c.id, livePresence.get(c.id)), now);
                     const archiveAction = canArchivePersisted ? archiveActionFor(noggin!, c.id) : null;
                     const isCardOpen = activeOverflowCardId === c.id;

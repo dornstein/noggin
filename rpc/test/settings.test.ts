@@ -9,18 +9,7 @@ import { createMemoryTransportPair } from '../src/transports/memory.ts';
 import { RpcClient } from '../src/client.ts';
 import { createNogginRpcServer } from '../src/server-adapter.ts';
 import { createRemoteSettings } from '../src/remote-settings.ts';
-
-function memoryStorage(initial: Record<string, string> = {}): Storage {
-  const data = new Map(Object.entries(initial));
-  return {
-    get length() { return data.size; },
-    clear: () => data.clear(),
-    getItem: (k) => data.get(k) ?? null,
-    key: (i) => [...data.keys()][i] ?? null,
-    removeItem: (k) => { data.delete(k); },
-    setItem: (k, v) => { data.set(k, String(v)); },
-  };
-}
+import { memoryStorage } from './helpers.ts';
 
 function connect(settings?: SettingsStore) {
   const { a, b } = createMemoryTransportPair();

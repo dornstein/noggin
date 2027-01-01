@@ -159,9 +159,27 @@ a folder and a git branch, but each one shows up in noggin as its own chat. A
 nested chat starts on the noggin its main chat has open, and can switch to
 another after that.
 
-In the noggin file, a person is recorded as `user`, and a chat as
+In the noggin file, a person is recorded as `person:<kind>/<ID>`, and a chat as
 `agent:<tool>/<id>`. Some tools don't tell noggin which chat is which, so all of
 that tool's chats show up as one.
+
+### Choosing who you work as
+
+noggin starts with your git email, so your changes and a teammate's stay apart
+when you share a noggin. To use another ID, choose the button with your initials:
+it's at the lower left in the noggin panel, and at the top of each noggin in the
+desktop app. You can pick any email or account set up on your computer in git,
+GitHub, or Microsoft Entra, or type another email.
+
+Your choice is for that noggin on this computer. Changes you made under your
+other IDs still show as yours here, but to other people each ID is someone
+different, so it's best to keep to one.
+
+noggin never signs you in, and doesn't check that you are who you say. Anyone who
+can change the noggin file can change what's in it.
+
+Noggins from before this have changes saved as `user`. When you open one, noggin
+asks whether they're yours, and puts your name to them if you say yes.
 
 ### Archiving
 

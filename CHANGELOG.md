@@ -68,6 +68,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `noggin.reopen` ("Mark Undone" → "Reopen").
 - **Error code** `nothing-to-set` → `nothing-to-edit`.
 
+## [v0.29.0] - 2026-12-31
+
+### Added
+
+- **Several people can share a noggin.** Your changes are now saved under your
+  own ID instead of `user`, so yours and a teammate's stay apart. noggin starts
+  with your git email.
+- **Choose who you work as** from the button with your initials, at the lower
+  left in the panel and at the top of each noggin in the desktop app. Pick an
+  email or account set up in git, GitHub, or Microsoft Entra, or type another
+  email. noggin never signs you in, and doesn't check who you are.
+- **Put your name to older changes.** When you open a noggin that has changes
+  saved as `user`, noggin asks whether they're yours.
+
+### Changed
+
+- The `noggin` command saves changes under the same ID as noggin's apps. Pass
+  `--by`, or set `NOGGIN_BY`, to record someone else.
+
+### Fixed
+
+- The palettes around the edge of the panel no longer stay open after you pick
+  something from their menus.
+
 ## [v0.28.0] - 2026-12-31
 
 ### Added

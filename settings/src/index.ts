@@ -13,6 +13,7 @@ export {
   type SettingType,
   type SettingValue,
   type SkillSettingAppliesTo,
+  type PersonSettingRecord,
   type SkillSettingRecord,
   type SkillSettingScope,
 } from './definitions.ts';

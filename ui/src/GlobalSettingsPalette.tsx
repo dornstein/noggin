@@ -1,5 +1,5 @@
 // Bottom-left floating pill palette for global & document-level canvas actions
-// (Properties, Close noggin, New noggin, Open noggin, Export, Global settings, Send
+// (Properties, who you work as, Close noggin, New noggin, Open noggin, Export, Global settings, Send
 // feedback), left-aligned with ViewLensIsland. At rest it is a 30px icon pill; on hover
 // or keyboard focus it expands smoothly rightward to reveal each action's
 // label without shifting icons.
@@ -7,12 +7,15 @@
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Icon } from './Icon';
+import { collaboratorIcon } from './activity';
+import { useFindPeople, usePersonChoice } from './NogginIdentityProvider';
 import { EXPORT_MARKDOWN_LABEL } from './NogginExportDialog';
 import { NogginSettings, type NogginSettingsProps } from './NogginSettings';
 import { WorkButton, WorkIndicator, useMayFinish } from './WorkIndicator';
 import { cn } from './cn';
 import { copyText } from './internal/clipboard';
 import { NEW_NOGGIN_SPOT, OPEN_NOGGIN_SPOT, renameNoggin, useViewSource } from './internal/nogginWork';
+import { PersonMenu, accountLabel } from './internal/PersonMenu';
 import { useHoverExpandPalette } from './internal/useHoverExpandPalette';
 import { displayLocationLabel } from './nogginStackStore';
 import { SETTINGS_SPOT } from './settings';
@@ -57,6 +60,34 @@ export interface GlobalSettingsPaletteProps {
   readonly className?: string;
 }
 
+/** Who the person works as in the open noggin, and the menu to change it. */
+function PersonRow({ location, onOpenChange }: { location: string; onOpenChange: (open: boolean) => void }) {
+  const { current, spot } = usePersonChoice(location);
+  const name = current ? current.name || accountLabel(current) : 'you';
+  return (
+    <PersonMenu location={location} side="right" onOpenChange={onOpenChange}>
+      <button
+        type="button"
+        className="noggin-global-settings-island-btn"
+        aria-label={`Work in this noggin as ${current ? accountLabel(current) : name}`}
+        title={`Work in this noggin as ${current ? accountLabel(current) : name}`}
+      >
+        <span className="noggin-palette-icon">
+          <WorkIndicator spots={[spot]} passive>
+            <Icon name={current ? collaboratorIcon(current.id, undefined, current.name || current.label) : 'account'} />
+          </WorkIndicator>
+        </span>
+        <span className="noggin-global-settings-island-text">
+          <span className="noggin-global-settings-island-text-inner noggin-person-row-text">
+            <span className="noggin-palette-label">{name}</span>
+            <Icon name="chevron-right" />
+          </span>
+        </span>
+      </button>
+    </PersonMenu>
+  );
+}
+
 /** @public Floating bottom-left pill palette for global actions. */
 export function GlobalSettingsPalette({
   openNoggin = null,
@@ -73,8 +104,10 @@ export function GlobalSettingsPalette({
   className,
 }: GlobalSettingsPaletteProps): ReactElement {
   const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [personOpen, setPersonOpen] = useState(false);
+  const canChoosePerson = useFindPeople() !== null;
   const { expanded, collapseNow, containerProps } = useHoverExpandPalette({
-    pinnedOpen: propertiesOpen,
+    pinnedOpen: propertiesOpen || personOpen,
   });
   const titleInputId = useId();
   const [titleDraft, setTitleDraft] = useState('');
@@ -280,6 +313,10 @@ export function GlobalSettingsPalette({
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
+
+          {canChoosePerson && !openNoggin.readOnly && !openNoggin.missing && (
+            <PersonRow key={openNoggin.uri} location={openNoggin.uri} onOpenChange={setPersonOpen} />
+          )}
 
           {onCloseNoggin && (
             <button

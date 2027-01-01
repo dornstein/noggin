@@ -45,6 +45,17 @@ npx -y noggin-cli noggin show
 The package ships one bin, `noggin`. For the MCP server, install
 [`noggin-mcp`](https://www.npmjs.com/package/noggin-mcp) separately.
 
+## Who made the change
+
+Each change records who made it. That's the ID you work under in noggin's apps.
+If you haven't picked one there, noggin starts with your git email.
+
+To record someone else, pass `--by`, or set `NOGGIN_BY` for a whole script:
+
+```bash
+noggin add "check the logs" --by agent:nightly-build
+```
+
 ## License
 
 [MIT](LICENSE).

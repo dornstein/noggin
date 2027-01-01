@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NogginSettingsProvider } from '@noggin/ui';
-import { createRemoteSettings } from '@noggin/rpc';
+import { NogginIdentityProvider, NogginSettingsProvider, type FindPeople } from '@noggin/ui';
+import { createRemoteSettings, type IdentityFindResponse } from '@noggin/rpc';
 import { App } from './App';
 import { getRpcClient } from './rpc-client';
 import './styles.css';
@@ -13,6 +13,12 @@ if (!root) throw new Error('#root not found');
 // settings arrive first. Without the IPC bridge (?mock in a plain
 // browser) they stay in memory.
 const settings = window.nogginRpcIpc ? createRemoteSettings(getRpcClient()) : null;
+
+const findPeople: FindPeople | null = window.nogginRpcIpc
+  ? async (noggin, source, opts) => (
+    (await getRpcClient().request<IdentityFindResponse>('identity.find', { noggin, source }, opts)).people
+  )
+  : null;
 
 // Tag <body> with the OS so styles.css can adjust the title-bar
 // caption reservation (Mac traffic lights on the left, Windows/Linux
@@ -56,7 +62,9 @@ function initialLocation(): string | null {
 createRoot(root).render(
   <StrictMode>
     <NogginSettingsProvider store={settings}>
-      <App initialLocation={initialLocation()} />
+      <NogginIdentityProvider find={findPeople}>
+        <App initialLocation={initialLocation()} />
+      </NogginIdentityProvider>
     </NogginSettingsProvider>
   </StrictMode>,
 );

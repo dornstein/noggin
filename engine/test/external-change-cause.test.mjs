@@ -20,6 +20,10 @@ import '../providers/localstorage.mjs';
 
 import { makeBrowserStoragePair, waitFor } from './provider-fixtures.mjs';
 
+// A Mac can drop a file's change event. noggin's own check, every two seconds,
+// then finds the change.
+const PAST_NEXT_CHECK_MS = 5000;
+
 describe('external mutation: file://', () => {
   it('writing the file from outside fires onDidChange on a watching handle', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'noggin-extchg-'));
@@ -45,7 +49,7 @@ describe('external mutation: file://', () => {
       };
       writeFileSync(file, yaml.dump(doc, { noRefs: true }), 'utf8');
 
-      await waitFor(() => events.length >= 1, { label: 'change event from external write' });
+      await waitFor(() => events.length >= 1, { label: 'change event from external write', timeoutMs: PAST_NEXT_CHECK_MS });
       assert.equal(n.items.length, 1);
       assert.equal(n.items[0].title, 'external');
 
@@ -80,7 +84,7 @@ describe('external mutation: file://', () => {
         }],
       }, { noRefs: true }), 'utf8');
 
-      await waitFor(() => events.length >= 1, { label: 'external event' });
+      await waitFor(() => events.length >= 1, { label: 'external event', timeoutMs: PAST_NEXT_CHECK_MS });
       const payload = events[0];
       assert.ok(Array.isArray(payload), 'external event is an ItemChange[]');
       assert.ok(payload.length > 0, 'changes array is non-empty');

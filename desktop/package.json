@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@noggin/engine": "file:../engine",
+    "@noggin/identity": "file:../identity",
     "@noggin/rpc": "file:../rpc",
     "@noggin/settings": "file:../settings",
     "@playwright/test": "^1.61.1",

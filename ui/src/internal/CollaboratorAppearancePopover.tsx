@@ -4,7 +4,7 @@
 
 import { useState, type CSSProperties } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import type { CollaboratorIcon, Noggin } from '@noggin/engine';
+import { LEGACY_PERSON_ID, isPersonId, type CollaboratorIcon, type Noggin } from '@noggin/engine';
 import {
   COLLABORATOR_COLOR_OPTIONS,
   COLLABORATOR_ICON_OPTIONS,
@@ -31,7 +31,7 @@ export interface CollaboratorAppearancePopoverProps {
 const ICON_BY_ID = new Map(COLLABORATOR_ICON_OPTIONS.map((opt) => [opt.id, opt]));
 
 function defaultLabelFor(by: string): string {
-  if (by === 'user') return 'Person default';
+  if (isPersonId(by)) return 'Person default';
   if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return 'Copilot default';
   return 'Agent default';
 }
@@ -57,7 +57,7 @@ export function CollaboratorAppearancePopover({
     : customIcon
       ? ICON_BY_ID.get(customIcon)
       : undefined;
-  const canReset = Boolean(customIcon) || (by === 'user' ? color !== null : true);
+  const canReset = Boolean(customIcon) || (by === LEGACY_PERSON_ID ? color !== null : true);
 
   const change = (
     name: 'color' | 'icon' | 'reset',

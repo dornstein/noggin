@@ -253,6 +253,7 @@ export async function startCanvasServer({
   assetsDir,
   agentTodos,
   settings,
+  identity,
   staleness,
   reloadExtensions,
   runSkill = null,
@@ -441,6 +442,7 @@ export async function startCanvasServer({
     connection.rpc = createNogginRpcServer({
       transport,
       settings,
+      identity,
       providerFlows,
       notifications: notifications?.list && notifications?.dismiss ? notifications : undefined,
       requests: requestsFor(connection),

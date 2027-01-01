@@ -33,13 +33,14 @@ exposed as bound methods on every noggin.
 
 ## Who made the change
 
-Every mutating verb requires `by` in its options: a free-form string
-naming who is making the change (`'user'`, `'agent:claude-code'`).
-The verb records it as `lastChangedBy`, with `lastChangedAt` from
-the engine's clock, on each item it changes. Hosts fill `by` in once
-rather than at each call site: the noggin-rpc client is opened with
-`by: 'user'`, the CLI defaults to `user`, and the MCP server uses the
-client's name. A call without `by` fails with `by-required`.
+Every mutating verb requires `by` in its options: a string naming who
+is making the change, such as `'person:email/priya@example.com'`
+([how a person's ID is made](../core-data-model/person-ids/)) or
+`'agent:claude-code'`. The verb records it as `lastChangedBy`, with
+`lastChangedAt` from the engine's clock, on each item it changes. Hosts
+fill `by` in once rather than at each call site: the noggin-rpc client
+and the CLI use the ID the person works under, and the MCP server uses
+the client's name. A call without `by` fails with `by-required`.
 
 ## Stopping a change
 
@@ -49,7 +50,7 @@ the same file. To let someone stop it, pass an
 
 ```ts
 const stopping = new AbortController();
-const adding = noggin.add({ title: 'Buy milk', by: 'user' }, { signal: stopping.signal });
+const adding = noggin.add({ title: 'Buy milk', by: 'person:email/priya@example.com' }, { signal: stopping.signal });
 stopping.abort();
 ```
 

@@ -1,0 +1,27 @@
+{
+  "name": "@noggin/identity",
+  "version": "0.28.0",
+  "private": true,
+  "description": "Finds the IDs a person can work under on this computer (git, GitHub, Microsoft Entra), and picks the one to start with. Embedded by the CLI, Copilot plugin, and desktop app.",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    }
+  },
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dornstein/noggin.git",
+    "directory": "identity"
+  }
+}

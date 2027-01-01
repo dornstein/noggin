@@ -7347,6 +7347,11 @@ function isSkillRecord(value) {
   if (v.appliesTo !== void 0 && (v.scope === "noggin" || !isSkillAppliesTo(v.appliesTo))) return false;
   return true;
 }
+function isPersonRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { id, label, name } = value;
+  return typeof id === "string" && /^person:[a-z]+\/\S+$/.test(id) && [label, name].every((text) => text === void 0 || typeof text === "string");
+}
 function matchesSettingType(type, value) {
   if (type === "number") return typeof value === "number" && Number.isFinite(value);
   if (type === "string[]") return Array.isArray(value) && value.every((v) => typeof v === "string");
@@ -7360,6 +7365,9 @@ function matchesSettingType(type, value) {
       seen.add(key);
     }
     return true;
+  }
+  if (type === "person[]") {
+    return Array.isArray(value) && value.every(isPersonRecord) && new Set(value.map((v) => v.id)).size === value.length;
   }
   return typeof value === type;
 }
@@ -7612,6 +7620,27 @@ var init_definitions = __esm({
         type: "boolean",
         default: true,
         description: "When an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there's no noggin to show it in. Turning this on applies to new chats."
+      },
+      "identity.current": {
+        id: "identity.current",
+        kind: "noggin",
+        type: "string",
+        default: "",
+        description: "Which of your IDs you work under in this noggin. Chosen for you the first time it's needed."
+      },
+      "identity.mine": {
+        id: "identity.mine",
+        kind: "global",
+        type: "person[]",
+        default: [],
+        description: "IDs known to be yours: found on this computer, or typed in. Changes made under any of them are shown as yours."
+      },
+      "identity.unnamedIsOther": {
+        id: "identity.unnamedIsOther",
+        kind: "noggin",
+        type: "boolean",
+        default: false,
+        description: "The changes saved in this noggin as 'user', before noggin could tell people apart, are someone else's."
       }
     };
     SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -18186,6 +18215,9 @@ function nextCollaboratorColor(collaborators) {
   }
   return active.length % COLLABORATOR_COLOR_COUNT;
 }
+function defaultCollaboratorColor(id, others) {
+  return id === LEGACY_PERSON_ID ? null : nextCollaboratorColor(others);
+}
 function cleanCollaboratorName(value) {
   if (typeof value !== "string") return void 0;
   const cleaned = value.replace(/[\r\n]+/g, " ").trim();
@@ -18666,6 +18698,7 @@ function validateDocument(doc) {
 function isLinkEntry(entry) {
   return !!entry && typeof entry.linkTo === "string";
 }
+var LEGACY_PERSON_ID = "user";
 function itemOf(items, entry) {
   return isLinkEntry(entry) ? findByKey(items, entry.linkTo) : entry;
 }
@@ -19283,6 +19316,8 @@ function applyOp(doc, op) {
       return opArchiveCollaborator(doc, op);
     case "setCollaboratorAppearance":
       return opSetCollaboratorAppearance(doc, op);
+    case "replaceCollaborator":
+      return opReplaceCollaborator(doc, op);
     case "recordDeleted":
       return opRecordDeleted(doc, op);
     case "removeDeleted":
@@ -19381,8 +19416,35 @@ function opRecordCollaborator(doc, op) {
   doc.collaborators.push({
     id,
     ...name ? { name } : {},
-    color: id === "user" ? null : nextCollaboratorColor(doc.collaborators)
+    color: defaultCollaboratorColor(id, doc.collaborators)
   });
+}
+function opReplaceCollaborator(doc, op) {
+  const from = typeof op.from === "string" ? op.from.trim() : "";
+  const to = typeof op.to === "string" ? op.to.trim() : "";
+  if (!from || !to || from === to) usage("invalid-op", "replaceCollaborator op requires two different ids");
+  const swap = (record2, field) => {
+    if (record2[field] === from) record2[field] = to;
+  };
+  for (const item of [...doc.items, ...doc.deleted ?? []]) {
+    swap(item, "createdBy");
+    swap(item, "lastChangedBy");
+    for (const entry of item.history ?? []) swap(entry, "by");
+  }
+  if (!Array.isArray(doc.collaborators)) doc.collaborators = [];
+  const name = cleanCollaboratorName(op.name);
+  const replaced = doc.collaborators.find((c) => c.id === from);
+  const existing = doc.collaborators.find((c) => c.id === to);
+  if (existing) {
+    if (name) existing.name = name;
+    if (replaced) doc.collaborators.splice(doc.collaborators.indexOf(replaced), 1);
+  } else if (replaced) {
+    replaced.id = to;
+    if (name) replaced.name = name;
+    replaced.color ??= defaultCollaboratorColor(to, doc.collaborators);
+  } else {
+    opRecordCollaborator(doc, { id: to, name });
+  }
 }
 function opArchiveCollaborator(doc, op) {
   const id = typeof op.id === "string" ? op.id.trim() : "";
@@ -19687,7 +19749,8 @@ var verbs = {
   setSkill: verbSetSkill,
   deleteSkill: verbDeleteSkill,
   archiveCollaborator: verbArchiveCollaborator,
-  setCollaboratorAppearance: verbSetCollaboratorAppearance
+  setCollaboratorAppearance: verbSetCollaboratorAppearance,
+  replaceCollaborator: verbReplaceCollaborator
 };
 function bindNogginVerbs(noggin) {
   for (const verb of Object.keys(verbs)) {
@@ -20433,7 +20496,7 @@ async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
     if (!existing) {
       return { ops: [], result: () => ({ id, color: null, changed: false }) };
     }
-    const nextColor = !hasColor ? existing.color : opts.color === "default" ? id === "user" ? null : nextCollaboratorColor(doc.collaborators.filter((c) => c.id !== id)) : opts.color;
+    const nextColor = !hasColor ? existing.color : opts.color === "default" ? defaultCollaboratorColor(id, doc.collaborators.filter((c) => c.id !== id)) : opts.color;
     const nextIcon = !hasIcon ? existing.icon : opts.icon === null ? void 0 : opts.icon;
     if (nextColor === existing.color && nextIcon === existing.icon) {
       return {
@@ -20460,6 +20523,22 @@ async function verbSetCollaboratorAppearance(noggin, opts = {}, ctx) {
         ...nextIcon ? { icon: nextIcon } : {},
         changed: true
       })
+    };
+  });
+}
+async function verbReplaceCollaborator(noggin, opts = {}, ctx) {
+  const verb = "replaceCollaborator";
+  const from = typeof opts.from === "string" ? opts.from.trim() : "";
+  const to = typeof opts.to === "string" ? opts.to.trim() : "";
+  if (!from || !to) usage("id-required", "from and to collaborator ids required", { verb });
+  if (from === to) usage("invalid-option", "from and to must be different", { verb });
+  const name = cleanCollaboratorName(opts.name);
+  return runTransaction(noggin, ctx, (doc) => {
+    const has = (record2) => record2.createdBy === from || record2.lastChangedBy === from || (record2.history ?? []).some((entry) => entry.by === from);
+    const isUsed = doc.collaborators?.some((c) => c.id === from) || doc.items.some(has) || (doc.deleted ?? []).some(has);
+    return {
+      ops: isUsed ? [{ type: verb, from, to, ...name ? { name } : {} }] : [],
+      result: () => ({ from, to, changed: Boolean(isUsed) })
     };
   });
 }
@@ -21082,6 +21161,7 @@ function diffDocuments(prev, next) {
     if (!historyEqual(prevItem.history, nextItem.history)) fields.push("history");
     if (!keyListsEqual(prevItem.after, nextItem.after)) fields.push("after");
     if (!attachmentsEqual(prevItem.attachments, nextItem.attachments)) fields.push("attachments");
+    if (prevItem.createdBy !== nextItem.createdBy) fields.push("createdBy");
     if (prevItem.lastChangedBy !== nextItem.lastChangedBy) fields.push("lastChangedBy");
     if (prevItem.lastChangedAt !== nextItem.lastChangedAt) fields.push("lastChangedAt");
     if (fields.length) changes.push({ kind: "updated", key, fields });

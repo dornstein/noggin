@@ -17,7 +17,7 @@ const CLI = path.resolve(HERE, '..', '..', 'cli', 'noggin.mjs');
 
 function spawnAdd(file, title) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, NOGGIN: file };
+    const env = { ...process.env, NOGGIN: file, NOGGIN_BY: 'test' };
     const child = spawn(process.execPath, [CLI, 'add', title], { env });
     let stderr = '';
     child.stderr.on('data', (d) => { stderr += d; });

@@ -326,7 +326,7 @@ describe('<NogginCollaborators>', () => {
     const { rerender } = render(ui(true));
     const field = () => screen.queryByRole<HTMLInputElement>('textbox', { name: 'Chat name' });
 
-    for (const name of ['David', 'Old chat']) {
+    for (const name of ['you', 'Old chat']) {
       await user.dblClick(screen.getByText(name));
       expect(field()).toBeNull();
     }

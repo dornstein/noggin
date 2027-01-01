@@ -16,6 +16,8 @@ import type { Arrive, Journey, Leave, Stage } from './stage';
 /** What the list is showing. */
 export interface Scene {
   noggin: Noggin;
+  /** Tells whether a collaborator is the person at this screen. */
+  isYou: (id: string | undefined) => boolean;
   /** Names the view and what it's narrowed to. Nothing moves when the user changes what they're looking at. */
   showing: string;
   /** The view shows who is on each item. */
@@ -189,7 +191,7 @@ export class Moments {
         this.renamed.delete(change.key);
       } else if (change.kind === 'updated' && change.fields.includes('title')) {
         const item = this.scene && itemFor(this.scene.noggin, change.key);
-        if (item && item.lastChangedBy !== 'user') this.renamed.set(change.key, now);
+        if (item && !this.scene!.isYou(item.lastChangedBy)) this.renamed.set(change.key, now);
         else this.renamed.delete(change.key);
       }
     }
@@ -581,7 +583,7 @@ class Change {
     const is = targetsOf(this.is.activity);
     for (const by of new Set([...was.keys(), ...is.keys()])) {
       // The user is already where they do something, so nothing brings them there.
-      if (by === 'user') continue;
+      if (this.is.isYou(by)) continue;
       const from = was.get(by);
       const to = is.get(by);
       const oldRow = this.before.rows.find((row) => row.chips.has(by));

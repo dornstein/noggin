@@ -30,7 +30,7 @@ if (args.has('--help') || args.has('-h')) {
     'Usage: node scripts/verify-ship.mjs [--ct] [--no-sync] [--concurrency N]',
     '',
     'Runs sync-skill.mjs followed by every fast package check in a bounded worker pool:',
-    '  the architecture map, engine, settings, rpc, cli, mcp, bundle smoke tests,',
+    '  the architecture map, engine, settings, identity, rpc, cli, mcp, bundle smoke tests,',
     '  ui (+ copilot), desktop, and docs site build (API drift audit).',
     '',
     'Options:',
@@ -154,6 +154,10 @@ const checks = [
       { cmd: NPM, cmdArgs: ['run', 'typecheck'], cwd: path.join(ROOT, 'settings') },
       { cmd: NPM, cmdArgs: ['test'], cwd: path.join(ROOT, 'settings') },
     ],
+  },
+  {
+    name: 'identity',
+    steps: [{ cmd: NPM, cmdArgs: ['test'], cwd: path.join(ROOT, 'identity') }],
   },
   {
     name: 'cli',

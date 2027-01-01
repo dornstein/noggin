@@ -237,6 +237,21 @@ A server with no settings store rejects both methods with
 `not-implemented`; `createRemoteSettings` then keeps values in
 memory for that client.
 
+### `identity.*` — who the person is
+
+Answered by what's passed to `createNogginRpcServer({ identity })`, usually
+`createIdentity()` from
+[`@noggin/identity`](https://github.com/dornstein/noggin/tree/main/identity).
+Without it, both reject with `not-implemented`. Neither needs an open session.
+
+| Method | Purpose |
+|---|---|
+| `identity.current` | Who the person works as in one noggin. The first time, the server picks and saves it. |
+| `identity.find` | The person's IDs from one place: `git`, `github`, or `entra`. One place at a time, because some take seconds. |
+
+Choosing someone else isn't a method: save `identity.mine` and
+`identity.current` with `settings.set`.
+
 ## Notifications
 
 Two server-to-client notification methods are scoped to an
@@ -391,11 +406,12 @@ The adapter manages:
 ## Client-side optimistic application
 
 `@noggin/rpc` ships both sides of the protocol. The client entry
-point is `openRemoteNoggin({ client, location, by })` which does the
+point is `openRemoteNoggin({ client, location })` which does the
 `noggin.open` + `noggin.subscribe` handshake and returns a
-`RemoteNoggin` ready to drive. `by` names who is making the changes
-(`'user'` for a UI); the client adds it to every verb call so the
-items each verb changes record who changed them.
+`RemoteNoggin` ready to drive. The client asks the server who the person
+is (`identity.current`) and adds that to every verb call, so the items
+each verb changes record who changed them. Pass `by` to name someone
+yourself, such as an agent, or when the server has no `identity`.
 
 ```ts
 import { openRemoteNoggin, RpcClient } from '@noggin/rpc';
@@ -404,7 +420,6 @@ const client = new RpcClient(myTransport);
 const remote = await openRemoteNoggin({
   client,
   location: 'file:///work/today.yaml',
-  by: 'user',
 });
 
 remote.onDidChange(() => render(remote.items));

@@ -210,6 +210,7 @@ async function createWorld() {
         ...bridges,
         getSelf: () => ({ collaboratorId: 'agent:copilot/canvas' }),
         openNoggin: async () => noggin,
+        getPerson: async () => ({ id: 'person:email/me@example.com' }),
         archiveChat: createChatArchiver({
           id: 'canvas',
           vscode: bridges.vscode,

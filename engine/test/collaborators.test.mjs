@@ -4,7 +4,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COLLABORATOR_ICONS, diffDocuments, normalizeDocument, verbs } from '../noggin-api.mjs';
+import {
+  COLLABORATOR_ICONS, countChangesBy, diffDocuments, emailPersonId, isPersonId, normalizeDocument, parsePersonId, verbs,
+} from '../noggin-api.mjs';
 import { openFileNoggin } from '../providers/file.mjs';
 import { openLocalStorageNoggin } from '../providers/localstorage.mjs';
 import { openMemoryNoggin } from '../providers/memory.mjs';
@@ -272,5 +274,60 @@ describe('collaborators', () => {
     await assert.rejects(() => n.setCollaboratorAppearance({ id: 'agent:copilot/s1' }), /color or icon is required/);
 
     sub.dispose();
+  });
+});
+
+describe('people', () => {
+  it('reads and makes person IDs', () => {
+    assert.deepEqual(parsePersonId('person:entra/t1/o1'), { kind: 'entra', value: 't1/o1' });
+    for (const id of ['user', 'agent:copilot/1', 'person:', 'person:email/', undefined]) assert.equal(parsePersonId(id), null);
+    assert.equal(isPersonId('user'), true);
+    assert.equal(isPersonId('agent:claude-code'), false);
+    assert.equal(emailPersonId(' Ada@Example.com '), 'person:email/ada@example.com');
+    for (const text of ['', 'ada', 'a b@example.com', '@example.com']) assert.equal(emailPersonId(text), null);
+  });
+
+  it('gives every change saved as user to a person, in history and deleted items too', async () => {
+    const me = 'person:email/me@example.com';
+    const n = await openMemoryNoggin();
+    const key = (await verbs.add(n, { by: 'user', title: 'Mine' })).targetKey;
+    await verbs.note(n, { by: 'user', key, text: 'the user asked' });
+    await verbs.note(n, { by: 'agent:claude-code', key, text: 'done' });
+    const gone = (await verbs.add(n, { by: 'user', title: 'Gone' })).targetKey;
+    await verbs.delete(n, { by: 'user', key: gone });
+    const seen = [];
+    n.onDidChange((changes) => seen.push(...changes));
+    assert.equal(countChangesBy(n, 'user'), 4);
+
+    assert.deepEqual(await verbs.replaceCollaborator(n, { from: 'user', to: me, name: 'Me' }), { from: 'user', to: me, changed: true });
+
+    assert.doesNotMatch(JSON.stringify([n.items, n.deleted, n.collaborators]), /"user"/);
+    assert.equal(countChangesBy(n, 'user'), 0);
+    assert.equal(countChangesBy(n, me), 4);
+    const item = n.findByKey(key);
+    assert.equal(item.createdBy, me);
+    assert.equal(item.lastChangedBy, 'agent:claude-code');
+    assert.ok(item.history.some((entry) => entry.text === 'the user asked' && entry.by === me));
+    // They're one of several now, so they get a color of their own.
+    assert.deepEqual(n.collaborators.map((c) => [c.id, c.name, c.color]), [[me, 'Me', 1], ['agent:claude-code', undefined, 0]]);
+    assert.ok(seen.some((change) => change.kind === 'updated' && change.key === key));
+
+    assert.equal((await verbs.replaceCollaborator(n, { from: 'user', to: me })).changed, false);
+  });
+
+  it('keeps the appearance of someone who is already here', async () => {
+    const me = 'person:email/me@example.com';
+    const n = await openMemoryNoggin();
+    await verbs.add(n, { by: me, byName: 'Me', title: 'New' });
+    await verbs.setCollaboratorAppearance(n, { id: me, icon: 'rocket', color: 4 });
+    await verbs.add(n, { by: 'user', title: 'Old' });
+    await verbs.replaceCollaborator(n, { from: 'user', to: me });
+    assert.deepEqual(n.collaborators, [{ id: me, name: 'Me', color: 4, icon: 'rocket' }]);
+  });
+
+  it('replaceCollaborator refuses missing or equal ids', async () => {
+    const n = await openMemoryNoggin();
+    await assert.rejects(verbs.replaceCollaborator(n, { from: 'user' }), { code: 'id-required' });
+    await assert.rejects(verbs.replaceCollaborator(n, { from: 'user', to: 'user' }), { code: 'invalid-option' });
   });
 });

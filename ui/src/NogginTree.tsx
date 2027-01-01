@@ -86,7 +86,6 @@ import { CollaboratorChip } from './internal/CollaboratorChip';
 import { CollaboratorHoverCard } from './internal/CollaboratorHoverCard';
 import {
   collaboratorColor,
-  collaboratorDisplayName,
   collaboratorOf,
   resolveRowAttention,
   useAgentActivity,
@@ -95,6 +94,7 @@ import {
 } from './activity';
 import { useCollaboratorPresence } from './collaboratorPresence';
 import { useTimeline } from './internal/timelineView';
+import { useCollaboratorNamer, useIsYou } from './you';
 import {
   isExternalAttachmentDrag,
   setInternalTreeDragActive,
@@ -464,6 +464,7 @@ export function NogginTree(props: NogginTreeProps) {
   const [viewSetting, setView] = useSetting('tree.view', settingsLocation);
   const view = toTreeView(viewSetting);
   const livePresence = useCollaboratorPresence();
+  const isYou = useIsYou(props.actions.noggin);
   const ownActivity = useAgentActivity(props.activity ? null : props.actions.noggin, { livePresence });
   const activity = props.activity ?? ownActivity;
   const [search, setSearch] = useState('');
@@ -599,6 +600,7 @@ export function NogginTree(props: NogginTreeProps) {
   }), [statusCards]);
   const noteAdding = useMoments(rootEl, rootFlightLayerRef, motion, {
     noggin: props.actions.noggin,
+    isYou,
     showing: JSON.stringify([view, props.fileId, search, collaboratorScope]),
     hasChips: view !== 'timeline',
     nodes: props.nodes,
@@ -809,6 +811,7 @@ export function NogginTree(props: NogginTreeProps) {
       treeRootRef={rootElRef}
       rootFlightLayerRef={rootFlightLayerRef}
       motion={motion}
+      isYou={isYou}
       onDropping={noteAdding.dropping}
     />
   );
@@ -859,13 +862,14 @@ function InteractiveTree(props: NogginTreeProps & {
   treeRootRef: MutableRefObject<HTMLDivElement | null>;
   rootFlightLayerRef: MutableRefObject<HTMLDivElement | null>;
   motion: Motion;
+  isYou: (id: string | undefined) => boolean;
   /** The user dropped the item with this key in another place. */
   onDropping: (key: string) => void;
 }) {
   const {
     nodes, fileId, viewStateKey, selectedId, renamingId, rowHeight = 22, indent = 14, listWidth, listHeight,
     wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, collaborator, filterActions, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealRef, revealNonce, onInlineNotificationKeysChange, onRevealInView,
-    treeRootRef, rootFlightLayerRef, motion,
+    treeRootRef, rootFlightLayerRef, motion, isYou,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
@@ -1874,6 +1878,8 @@ function InteractiveTree(props: NogginTreeProps & {
     scrollTop: number;
     snapshotEl: HTMLElement | null;
   }>>(new Map());
+  const isYouRef = useRef(isYou);
+  isYouRef.current = isYou;
   const activeFlightsRef = useRef<Map<string, {
     el: HTMLElement;
     anim: Animation;
@@ -1955,7 +1961,7 @@ function InteractiveTree(props: NogginTreeProps & {
       easing = 'cubic-bezier(0.22, 1, 0.36, 1)',
     ) => {
       // The user is already where they do something, so nothing brings them there.
-      if (by === 'user') return;
+      if (isYouRef.current(by)) return;
       targetLayer.appendChild(flyEl);
       targetEl?.setAttribute('data-flying', 'true');
       const anim = flyEl.animate(keyframes, {
@@ -3166,11 +3172,10 @@ function RowAttentionChips({
   onOpenDetails?: (id: string) => void;
   onCardOpenChange?: (by: string, open: boolean) => void;
 }) {
+  const nameOf = useCollaboratorNamer(noggin);
   const isHoverDock = variant === 'hover-dock';
   const items = cursors.map((cursor) => {
-    const chipName = cursor.name
-      || collaboratorOf(noggin, cursor.by)?.name
-      || collaboratorDisplayName(cursor.by);
+    const chipName = nameOf(cursor.by, cursor.name || collaboratorOf(noggin, cursor.by)?.name);
     const chip = (
       <CollaboratorChip
         key={interactive ? undefined : cursor.by}

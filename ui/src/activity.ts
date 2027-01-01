@@ -7,7 +7,7 @@
 // row becomes `inactive`).
 
 import { useEffect, useState } from 'react';
-import { isLink, type ChangeEvent, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
+import { LEGACY_PERSON_ID, isLink, isPersonId, parsePersonId, type ChangeEvent, type CollaboratorIcon, type Item, type Noggin } from '@noggin/engine';
 import { nogginSettingsKey, type CollaboratorAttachment, type CollaboratorReading } from '@noggin/settings';
 import type { NogginNode } from './types';
 
@@ -419,12 +419,27 @@ export const COLLABORATOR_COLOR_OPTIONS: readonly CollaboratorColorOption[] = [
   { slot: null, name: 'Neutral', cssVar: null },
 ] as const;
 
-/** Codicon name for a collaborator ID, honoring an optional persisted semantic icon override. */
-export function collaboratorIcon(by: string, customIcon?: CollaboratorIcon | string): string {
+/** Up to two letters for a name or an email address, like "PS" for Priya Shah. */
+function initialsOf(name: string): string {
+  const words = name.replace(/@.*/, '').split(/[\s._-]+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const letters = words.length > 1 ? [words[0]!, words[words.length - 1]!] : words;
+  return letters.map((word) => [...word].find((c) => /[\p{L}\p{N}]/u.test(c))!.toLocaleUpperCase()).join('');
+}
+
+/**
+ * What `Icon` draws for a collaborator: a codicon, or `initials:PS` for a
+ * person. The icon someone chose for them wins.
+ */
+export function collaboratorIcon(by: string, customIcon?: CollaboratorIcon | string, name?: string): string {
   if (customIcon && customIcon in SEMANTIC_ICON_TO_CODICON) {
     return SEMANTIC_ICON_TO_CODICON[customIcon]!;
   }
-  if (by === 'user') return 'account';
+  if (by === LEGACY_PERSON_ID) return 'account';
+  if (isPersonId(by)) {
+    const { kind, value } = parsePersonId(by)!;
+    const initials = initialsOf(name || (kind === 'email' || kind === 'local' ? value : ''));
+    return initials ? `initials:${initials}` : 'account';
+  }
   if (by === 'agent:copilot' || by.startsWith('agent:copilot/')) return AGENT_ICON;
   if (by.startsWith('agent:')) return 'robot';
   return 'gear';
@@ -439,7 +454,7 @@ export function collaboratorOf(noggin: Noggin | null | undefined, by: string | u
     by: found.id,
     ...(found.name ? { name: found.name } : {}),
     color: found.color === null ? null : found.color % AGENT_COLOR_COUNT,
-    icon: collaboratorIcon(found.id, found.icon),
+    icon: collaboratorIcon(found.id, found.icon, found.name),
   };
 }
 
@@ -449,9 +464,15 @@ export function collaboratorColor(_by: string | undefined, color: number | null)
   return `var(--noggin-agent-${(color % AGENT_COLOR_COUNT) + 1}-fg)`;
 }
 
-/** Human-friendly label for a collaborator `by` id. */
+/** Human-friendly label for a collaborator `by` id, for when they have no name. */
 export function collaboratorDisplayName(by: string): string {
-  if (by === 'user') return 'you';
+  if (by === LEGACY_PERSON_ID) return 'you';
+  const person = parsePersonId(by);
+  if (person) {
+    return person.kind === 'email' || person.kind === 'local'
+      ? person.value
+      : `${person.kind} · ${person.value.split('/').pop()!.slice(0, 8)}`;
+  }
   if (by.startsWith('agent:')) {
     const rest = by.slice('agent:'.length);
     const slash = rest.indexOf('/');
@@ -476,7 +497,7 @@ export function retainAgentIdentity(noggin: Noggin, by: string | undefined): {
 } | undefined {
   const persisted = collaboratorOf(noggin, by);
   if (persisted) return { identity: persisted, dispose: () => {} };
-  if (!by || !by.startsWith('agent:')) return undefined;
+  if (!by || (!by.startsWith('agent:') && !parsePersonId(by))) return undefined;
   return {
     identity: { by, color: null, icon: collaboratorIcon(by) },
     dispose: () => {},
@@ -593,8 +614,6 @@ export class ActivityTracker {
 }
 
 export interface ProjectItemActivityOptions {
-  /** Identity of the local viewer (reads are ignored for this collaborator; default `'user'`). */
-  currentUser?: string;
   /**
    * Host-provided live activity. A collaborator whose chat is busy keeps its
    * place even when it hasn't touched an item for a while.
@@ -607,8 +626,8 @@ export interface ProjectItemActivityOptions {
  * last changed and the one it's reading, whichever is newer, along with the
  * delay in ms until the earliest cursor changes.
  *
- * - For `currentUser` (default `'user'`): writes only move attention (reads ignored).
- * - For all other collaborators: both mutations and reads of an item move attention.
+ * - For people: writes only move attention.
+ * - For agents: both mutations and reads of an item move attention.
  * - Collaborators who are `inactive` (> 10 min, as shown in the toolbar) or archived are omitted.
  */
 export function projectItemActivity(
@@ -617,8 +636,6 @@ export function projectItemActivity(
   opts: ProjectItemActivityOptions = {},
 ): { activity: ItemActivity; nextChangeMs: number | null } {
   if (!noggin) return { activity: EMPTY, nextChangeMs: null };
-  const currentUser = opts.currentUser ?? 'user';
-
   const lastChanges = lastChangesIn(noggin);
 
   // Keep collaborator ordering stable (persisted order first, then any
@@ -650,7 +667,7 @@ export function projectItemActivity(
     if (persisted?.archived) continue;
     const live = opts.livePresence?.get(id);
     const written = lastChanges.get(id)?.item;
-    const read = id === currentUser ? undefined : readingIn(noggin, live);
+    const read = isPersonId(id) ? undefined : readingIn(noggin, live);
 
     let chosen: { key: string; kind: RowActivityKind; at: string } | undefined;
     if (read && isNewer(read.at, written?.at)) chosen = { key: read.item.key, kind: 'read', at: read.at };
@@ -667,7 +684,7 @@ export function projectItemActivity(
       by: id,
       ...(persisted?.name ? { name: persisted.name } : {}),
       color: persisted && persisted.color !== null ? persisted.color % AGENT_COLOR_COUNT : null,
-      icon: persisted ? collaboratorIcon(id, persisted.icon) : collaboratorIcon(id),
+      icon: collaboratorIcon(id, persisted?.icon, persisted?.name),
       kind: chosen.kind,
       targetKey: chosen.key,
       at: chosen.at,
@@ -842,10 +859,9 @@ export function useAgentActivity(
   noggin: Noggin | null,
   opts?: ProjectItemActivityOptions,
 ): ItemActivity {
-  const currentUser = opts?.currentUser;
   const livePresence = opts?.livePresence;
   const [activity, setActivity] = useState<ItemActivity>(
-    () => projectItemActivity(noggin, Date.now(), { currentUser, livePresence }).activity,
+    () => projectItemActivity(noggin, Date.now(), { livePresence }).activity,
   );
   useEffect(() => {
     if (!noggin) {
@@ -858,7 +874,7 @@ export function useAgentActivity(
       const { activity: next, nextChangeMs } = projectItemActivity(
         noggin,
         Date.now(),
-        { currentUser, livePresence },
+        { livePresence },
       );
       setActivity((prev) => (sameActivity(prev, next) ? prev : next));
       if (nextChangeMs !== null) {
@@ -871,6 +887,6 @@ export function useAgentActivity(
       clearTimeout(timer);
       sub.dispose();
     };
-  }, [noggin, currentUser, livePresence]);
+  }, [noggin, livePresence]);
   return activity;
 }

@@ -25,6 +25,7 @@ import { createNogginRpcServer, type AppRequestHandlers, type NogginRpcServer } 
 import '@noggin/engine/providers/file';     // registers file://
 import '@noggin/engine/providers/memory';   // registers memory://
 import '@noggin/engine/providers/http';     // registers http:// and https:// (read-only)
+import { createIdentity, type Identity } from '@noggin/identity';
 import { openFileSettingsStore, type FileSettingsStore } from '@noggin/settings/file';
 
 import type { DesktopRequests, DesktopUpdates } from '../renderer/src/desktop-requests.js';
@@ -40,6 +41,16 @@ function settingsStore(): FileSettingsStore {
     onError: (err) => console.warn(`[noggin] settings: ${err.message}`),
   });
   return settings;
+}
+
+let identity: Identity | null = null;
+/** Finds out who the person at this computer is. */
+function identityOf(): Identity {
+  identity ??= createIdentity({
+    choices: settingsStore(),
+    onError: (err) => console.warn(`[noggin] identity: ${err.message}`),
+  });
+  return identity;
 }
 
 /** Public handle returned by {@link attachRpcServer}. */
@@ -75,6 +86,7 @@ export function attachRpcServer(
     transport,
     providerFlows: createElectronProviderFlows(window),
     settings: settingsStore(),
+    identity: identityOf(),
     requests,
   });
 

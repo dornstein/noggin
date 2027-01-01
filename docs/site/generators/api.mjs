@@ -123,6 +123,8 @@ const PAGES = [
       { module: 'noggin-api', name: 'DeleteSkillResult' },
       { module: 'noggin-api', name: 'ArchiveCollaboratorOptions' },
       { module: 'noggin-api', name: 'ArchiveCollaboratorResult' },
+      { module: 'noggin-api', name: 'ReplaceCollaboratorOptions' },
+      { module: 'noggin-api', name: 'ReplaceCollaboratorResult' },
       { module: 'noggin-api', name: 'SetCollaboratorAppearanceOptions' },
       { module: 'noggin-api', name: 'SetCollaboratorAppearanceResult' },
       { module: 'noggin-api', name: 'CloseOptions' },
@@ -172,6 +174,18 @@ const PAGES = [
       { module: 'noggin-api', name: 'Collaborator' },
       { module: 'noggin-api', name: 'CollaboratorIcon' },
       { module: 'noggin-api', name: 'COLLABORATOR_ICONS' },
+    ],
+  },
+  {
+    slug: 'api/core-data-model/person-ids/',
+    title: 'Person IDs',
+    intro: '# Person IDs\n\nA person\'s collaborator ID is `person:<kind>/<value>`: an email address, a GitHub or Entra account, or, when a computer has none of those, a name on that computer. The engine reads these IDs but never finds out who anyone is; whoever calls it passes the ID as `by`.\n\nNoggins written before people had IDs of their own say `user` (`LEGACY_PERSON_ID`). `verbs.replaceCollaborator` changes that to a real person, and `countChangesBy` says how many changes it would cover.\n',
+    symbols: [
+      { module: 'noggin-api', name: 'parsePersonId' },
+      { module: 'noggin-api', name: 'isPersonId' },
+      { module: 'noggin-api', name: 'emailPersonId' },
+      { module: 'noggin-api', name: 'LEGACY_PERSON_ID' },
+      { module: 'noggin-api', name: 'countChangesBy' },
     ],
   },
   {

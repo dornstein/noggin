@@ -33,12 +33,12 @@ import type {
 import { Icon } from '../Icon';
 import { cn } from '../cn';
 import {
-  collaboratorDisplayName,
   type ItemActivity,
   type PlacedRowActivity,
 } from '../activity';
 import { useConnectedSession } from '../collaboratorPresence';
 import { ConnectedPlugBadge } from './CollaboratorAvatar';
+import { useCollaboratorNamer } from '../you';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
@@ -156,12 +156,13 @@ function OrientIcons({
   stopClicks?: boolean;
   onOpenDetails?: (id: string) => void;
 }) {
+  const nameOf = useCollaboratorNamer(noggin);
   if (cursors.length === 0) return null;
   const stop = stopClicks ? (e: MouseEvent<HTMLElement>) => e.stopPropagation() : undefined;
   return (
     <span className="noggin-orient-actors" onClick={stop} onMouseDown={stop}>
       {cursors.map((cursor) => {
-        const name = cursor.name || collaboratorDisplayName(cursor.by);
+        const name = nameOf(cursor.by, cursor.name);
         return (
           <CollaboratorHoverCard
             key={cursor.by}

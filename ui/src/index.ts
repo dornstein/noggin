@@ -154,6 +154,8 @@ export { errorText, uiErrorMessage } from './errors.js';
 export type { RenderableError } from './errors.js';
 
 // Settings: hosts supply a SettingsStore; components use useSetting.
+export { NogginIdentityProvider } from './NogginIdentityProvider';
+export type { AccountSource, FindPeople, NogginIdentityProviderProps, OwnPerson } from './NogginIdentityProvider';
 export { NogginSettingsProvider, useSetting } from './settings';
 export type { NogginSettingsProviderProps } from './settings';
 export { useNogginTheme } from './theme';

@@ -6,30 +6,32 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Collaborator, Noggin } from '@noggin/engine';
 import { Icon } from '../Icon';
 import { cn } from '../cn';
-import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, presenceOf, type ItemActivity } from '../activity';
+import { collaboratorColor, collaboratorIcon, presenceOf, type ItemActivity } from '../activity';
 import { useCollaboratorPresence, useConnectedSession } from '../collaboratorPresence';
 import { cardOnlyCollaborators, partitionCollaborators } from '../NogginCollaborators';
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import { CollaboratorAvatar, ConnectedPlugIcon } from './CollaboratorAvatar';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { useChatRenaming } from './RenameChat';
+import { useCollaboratorNamer } from '../you';
 import { EVERYTHING, scopedCollaboratorId, useConnectedCollaboratorId, type CollaboratorScope } from './collaboratorScope';
 
 const THIS_CHAT = 'This chat';
 const ALL_ACTIVITY = { kind: 'all' } as const;
 
-function CollaboratorLabel({ collaborator, eyebrow, canRename }: {
+function CollaboratorLabel({ collaborator, label, eyebrow, canRename }: {
   collaborator: Collaborator;
+  label: string;
   eyebrow?: string;
   canRename?: boolean;
 }) {
   const { id, name, icon, color } = collaborator;
   return (
     <>
-      <CollaboratorAvatar by={id} icon={collaboratorIcon(id, icon)} color={color} presence="inactive" connected={false} />
+      <CollaboratorAvatar by={id} icon={collaboratorIcon(id, icon, name)} color={color} presence="inactive" connected={false} />
       <span className="noggin-scope-text">
         {eyebrow && <span className="noggin-scope-eyebrow">{eyebrow}</span>}
-        <span className="noggin-scope-name" data-chat-name={canRename || undefined}>{name || collaboratorDisplayName(id)}</span>
+        <span className="noggin-scope-name" data-chat-name={canRename || undefined}>{label}</span>
       </span>
     </>
   );
@@ -42,7 +44,7 @@ function ConnectedLabel({ chat }: { chat: Collaborator | null }) {
       <ConnectedPlugIcon className="noggin-scope-plug" />
       <span className="noggin-scope-text">
         <span className="noggin-scope-name">{THIS_CHAT}</span>
-        {chat && <span className="noggin-scope-detail"><CollaboratorLabel collaborator={chat} /></span>}
+        {chat && <span className="noggin-scope-detail"><CollaboratorLabel collaborator={chat} label={chat.name!} /></span>}
       </span>
     </>
   );
@@ -57,6 +59,7 @@ export function CollaboratorScopeSwitch({ noggin, activity, scope, onScopeChange
   onScopeChange: (scope: CollaboratorScope) => void;
   onSelectItem?: (itemKey: string) => void;
 }) {
+  const nameOf = useCollaboratorNamer(noggin);
   const [cardOpen, setCardOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const isMenuReturningFocus = useRef(false);
@@ -80,13 +83,14 @@ export function CollaboratorScopeSwitch({ noggin, activity, scope, onScopeChange
     ? null
     : all.find((c) => c.id === shownId) ?? { id: shownId, color: null };
   const named = other ?? connectedChat;
-  const renaming = useChatRenaming(noggin, named?.id, named ? named.name || collaboratorDisplayName(named.id) : '');
+  const renaming = useChatRenaming(noggin, named?.id, named ? nameOf(named.id, named.name) : '');
   if (!connectedId && others.length === 0 && !other) return null;
   // A double-click can't rename from a button that opens a menu, so then only the arrow opens it.
   const nameButtonId = other ? (renaming.canRename ? other.id : null) : connectedId;
   const pillLabel = named && (
     <CollaboratorLabel
-      collaborator={{ ...named, name: renaming.name }}
+      collaborator={named}
+      label={renaming.name}
       eyebrow={other ? undefined : THIS_CHAT}
       canRename={renaming.canRename}
     />
@@ -165,7 +169,7 @@ export function CollaboratorScopeSwitch({ noggin, activity, scope, onScopeChange
             noggin={noggin}
             by={named.id}
             name={renaming.name}
-            icon={collaboratorIcon(named.id, named.icon)}
+            icon={collaboratorIcon(named.id, named.icon, named.name)}
             color={named.color}
             presence={presenceOf(noggin, named.id, livePresence.get(named.id))}
             scope={ALL_ACTIVITY}
@@ -205,7 +209,7 @@ export function CollaboratorScopeSwitch({ noggin, activity, scope, onScopeChange
                 )}
                 {[...inline, ...overflow].map(({ collaborator }) => (
                   <DropdownMenu.RadioItem key={collaborator.id} className="ctx-item ctx-item-toggle" value={collaborator.id}>
-                    <Tick /><CollaboratorLabel collaborator={collaborator} />
+                    <Tick /><CollaboratorLabel collaborator={collaborator} label={nameOf(collaborator.id, collaborator.name)} />
                   </DropdownMenu.RadioItem>
                 ))}
               </DropdownMenu.RadioGroup>

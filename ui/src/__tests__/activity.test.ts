@@ -4,6 +4,8 @@ import { openMemoryNoggin } from '@noggin/engine/providers/memory';
 import {
   ActivityTracker,
   agentChanges,
+  collaboratorDisplayName,
+  collaboratorIcon,
   lastActiveAt,
   nextPresenceChangeMs,
   presenceLevelForAge,
@@ -38,6 +40,21 @@ describe('presence levels', () => {
     expect(nextPresenceChangeMs('2026-12-06T11:59:58.000Z', now)).toBe(3_001);
     expect(nextPresenceChangeMs('2026-12-06T11:59:40.000Z', now)).toBe(10_001);
     expect(nextPresenceChangeMs('2026-12-06T11:40:00.000Z', now)).toBeNull();
+  });
+});
+
+describe('how people look', () => {
+  it('uses their initials, or a person when there is nothing to take them from', () => {
+    expect(collaboratorIcon('person:github/583', undefined, 'Priya Shah')).toBe('initials:PS');
+    expect(collaboratorIcon('person:github/583', undefined, 'Priya van der Shah')).toBe('initials:PS');
+    expect(collaboratorIcon('person:email/sam@example.com')).toBe('initials:S');
+    expect(collaboratorIcon('person:github/583')).toBe('account');
+    expect(collaboratorIcon('person:github/583', 'rocket', 'Priya Shah')).toBe('rocket');
+  });
+
+  it('has something readable to call someone with no name saved', () => {
+    expect(collaboratorDisplayName('person:email/sam@example.com')).toBe('sam@example.com');
+    expect(collaboratorDisplayName('person:github/583')).not.toContain('person:');
   });
 });
 

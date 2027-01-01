@@ -32,7 +32,7 @@ function makeTemp(fixture) {
 }
 
 function runCli(args, file) {
-  const env = { ...process.env, NOGGIN: file };
+  const env = { ...process.env, NOGGIN: file, NOGGIN_BY: 'person:email/you@example.com' };
   // Isolate HOME so default-file resolution can't touch the dev's real noggin.
   const sandbox = mkdtempSync(path.join(tmpdir(), 'noggin-home-'));
   env.HOME = sandbox; env.USERPROFILE = sandbox;

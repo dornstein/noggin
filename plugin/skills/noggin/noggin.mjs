@@ -206,11 +206,15 @@ function closeFlags(flags) {
   };
 }
 
-/** Who is making the change: --by, then $NOGGIN_BY, then `user`. */
-function resolveBy(flags) {
-  if (flags.by) return flags.by;
-  if (typeof process !== 'undefined' && process.env && process.env.NOGGIN_BY) return process.env.NOGGIN_BY;
-  return 'user';
+/**
+ * Who is making the change, as verb options: --by, then $NOGGIN_BY, then
+ * whichever of the person's IDs noggin's apps use for this noggin.
+ */
+async function resolveBy(ctx, flags, noggin) {
+  if (flags.by) return { by: flags.by };
+  if (typeof process !== 'undefined' && process.env && process.env.NOGGIN_BY) return { by: process.env.NOGGIN_BY };
+  const person = await ctx.getPerson?.(noggin.location);
+  return person ? { by: person.id, ...(person.name ? { byName: person.name } : {}) } : {};
 }
 
 // ── Command dispatch ─────────────────────────────────────────────────────────
@@ -300,13 +304,13 @@ async function cmdAdd(ctx, { positional, flags }) {
     }
     const noggin = await ctx.openNoggin(flags);
     const placement = parsePlacement(ctx, noggin, flags, 'add');
-    const by = resolveBy(flags);
+    const by = await resolveBy(ctx, flags, noggin);
     let addOpts;
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) fail(ctx, 'add: JSON array must not be empty', 2, 'option-misused');
-      addOpts = { items: parsed.map((n, i) => normalizeCliAddNode(ctx, noggin, n, `items[${i}]`)), placement, by };
+      addOpts = { items: parsed.map((n, i) => normalizeCliAddNode(ctx, noggin, n, `items[${i}]`)), placement, ...by };
     } else if (parsed && typeof parsed === 'object') {
-      addOpts = { ...normalizeCliAddNode(ctx, noggin, parsed, 'root'), placement, by };
+      addOpts = { ...normalizeCliAddNode(ctx, noggin, parsed, 'root'), placement, ...by };
     } else {
       fail(ctx, 'add: JSON must be an item object or an array of item objects', 2, 'option-misused');
     }
@@ -338,7 +342,7 @@ async function cmdAdd(ctx, { positional, flags }) {
     ...(flags['add-prerequisite'] ? { prerequisites: flags['add-prerequisite'].map((p) => resolveToKey(noggin, p)) } : {}),
     ...(flags['add-attachment'] ? { attachments: flags['add-attachment'] } : {}),
     placement: parsePlacement(ctx, noggin, flags, 'add'),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   };
   const result = await verbs.add(noggin, addOpts);
   emitOutput(ctx, flags, () => ctx.io.stdout(formatAddResult(result)), result);
@@ -351,7 +355,7 @@ async function cmdMove(ctx, { positional, flags }) {
   emitChanged(ctx, await verbs.move(noggin, {
     key,
     placement: parsePlacement(ctx, noggin, flags, 'move'),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   }), flags);
 }
 
@@ -362,7 +366,7 @@ async function cmdDone(ctx, { positional, flags }) {
   emitChanged(ctx, await verbs.done(noggin, {
     key,
     ...closeFlags(flags),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   }), flags);
 }
 
@@ -423,7 +427,7 @@ async function cmdEdit(ctx, { positional, flags }) {
   const opts = {
     key: positional[0] !== undefined ? resolveToKey(noggin, positional[0]) : undefined,
     ...closeFlags(flags),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   };
   if (flags.done === true) opts.status = 'done';
   else if (flags.open === true) opts.status = 'pending';
@@ -465,7 +469,7 @@ async function cmdShow(ctx, { positional, flags }) {
     withDescendants,
     ...(includeStates ? { includeStates } : {}),
     ...(excludeStates ? { excludeStates } : {}),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(formatTree(view, {
     descriptions: flags['with-descriptions'] === true,
@@ -481,7 +485,7 @@ async function cmdNote(ctx, { positional, flags }) {
   emitChanged(ctx, await verbs.note(noggin, {
     key: resolveToKey(noggin, positional[0]),
     text: positional.slice(1).join(' ').trim(),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   }), flags);
 }
 
@@ -492,7 +496,7 @@ async function cmdDelete(ctx, { positional, flags }) {
   const result = await verbs.delete(noggin, {
     key,
     recursive: flags.recursive === true,
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   });
   emitOutput(ctx, flags, () => ctx.io.stdout(`${formatDeleteResult(result)}\n`), result);
 }
@@ -504,7 +508,7 @@ async function cmdLink(ctx, { positional, flags }) {
   emitChanged(ctx, await verbs.link(noggin, {
     key,
     placement: parsePlacement(ctx, noggin, flags, 'link'),
-    by: resolveBy(flags),
+    ...await resolveBy(ctx, flags, noggin),
   }), flags);
 }
 
@@ -683,7 +687,7 @@ async function cmdCopy(ctx, { positional, flags }) {
   const [fromLoc, toLoc] = positional;
   const source = await ctx.openNogginAt(fromLoc);
   const dest = await ctx.openNogginAt(toLoc);
-  const result = await verbs.copy(source, dest, { by: resolveBy(flags) });
+  const result = await verbs.copy(source, dest, await resolveBy(ctx, flags, dest));
   emitOutput(
     ctx,
     flags,
@@ -796,7 +800,9 @@ async function cmdHelp(ctx) {
     'Common:',
     '  --noggin <location>             override the noggin location (highest priority)',
     '  --by <who>                      who is making the change, recorded on the items it changes;',
-    '                                  default: $NOGGIN_BY, then "user"; agents pass --by agent:<host>',
+    '                                  default: $NOGGIN_BY, then the ID you use in noggin\'s apps',
+    '                                  (your git email, unless you picked another);',
+    '                                  agents pass --by agent:<host>',
     '  --json                          structured output',
     '  --with-json                     human output followed by structured output',
     '',
@@ -826,12 +832,15 @@ async function cmdHelp(ctx) {
 //   opts.openNoggin(flags)     — async (flags) => Noggin; resolves the provider
 //   opts.openNogginAt(location)— optional; async (location) => Noggin; opens an arbitrary
 //                                location (used by `copy` which needs two noggins at once)
+//   opts.getPerson(location)   — optional; async (location) => { id, name? }; who
+//                                makes changes there when argv doesn't say
 //   opts.defaultLocationLabel  — optional; string shown in help text as
 //                                the default noggin location
 //
 // When `openNoggin`/`openNogginAt`/`defaultLocationLabel` are omitted
 // the node file provider is loaded lazily (so a browser bundle that
-// supplies its own openNoggin never pulls in `node:fs` et al.).
+// supplies its own openNoggin never pulls in `node:fs` et al.). With its
+// own openNoggin and no getPerson, changes need --by.
 
 export async function runCommand(argv, opts = {}) {
   const io = opts.io || defaultNodeIo();
@@ -845,6 +854,7 @@ export async function runCommand(argv, opts = {}) {
     io,
     openNoggin: openNogginFn,
     openNogginAt: openNogginAtFn,
+    getPerson: opts.getPerson || (opts.openNoggin ? undefined : defaultNodeGetPerson),
     defaultLocationLabel,
   };
 
@@ -940,6 +950,22 @@ async function defaultNodeOpenNogginAt() {
   const { openFileNoggin } = await import('@noggin/engine/providers/file');
   const { openNoggin } = await import('@noggin/engine');
   return (location) => openByLocation(openNoggin, openFileNoggin, location);
+}
+
+/**
+ * Default getPerson(location): the ID the person picked for this noggin in
+ * any of noggin's apps, or the one those apps would start with.
+ */
+async function defaultNodeGetPerson(location) {
+  const { openFileSettingsStore } = await import('@noggin/settings/file');
+  const { createIdentity } = await import('@noggin/identity');
+  const onError = (error) => process.stderr.write(`noggin: settings: ${error?.message ?? error}\n`);
+  const settings = openFileSettingsStore({ watch: false, onError });
+  try {
+    return await createIdentity({ choices: settings, onError }).current(location);
+  } finally {
+    settings.dispose();
+  }
 }
 
 /**

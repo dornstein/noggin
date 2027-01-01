@@ -1,6 +1,7 @@
 // Icon wrapper. Renders custom inline SVGs for icons without a Codicon
 // equivalent (`stream`, `description`) or whose Codicon is too busy at small
 // sizes (`note`), and falls back to the Codicon font loaded once in styles.css.
+// `initials:PS` draws a person's initials in a circle.
 
 import type { CSSProperties } from 'react';
 
@@ -84,6 +85,18 @@ export function Icon({
           <path d="M2.5 2.5h11v7l-4 4h-7z" />
           <path d="M13.5 9.5h-4v4" />
         </svg>
+      </span>
+    );
+  }
+  if (name.startsWith('initials:')) {
+    return (
+      <span
+        className={`codicon noggin-initials${className ? ' ' + className : ''}`}
+        title={title}
+        aria-hidden={!title}
+        style={style}
+      >
+        <span>{name.slice('initials:'.length)}</span>
       </span>
     );
   }

@@ -28,6 +28,7 @@ import {
   NogginNotificationsProvider,
   NogginOpenDialog,
   NogginPaneStack,
+  NogginIdentityProvider,
   NogginSettingsProvider,
   NogginSkillsProvider,
   NogginTree,
@@ -68,6 +69,7 @@ import {
   type SettingsStore,
   type StackDropOpenPayload,
   type WorkOptions,
+  type FindPeople,
 } from '@noggin/ui';
 import {
   RpcClient,
@@ -77,10 +79,12 @@ import {
   feedbackUrl,
   openRemoteNoggin,
   type AppClient,
+  type IdentityFindResponse,
   type ProviderFlowsClient,
 } from '@noggin/rpc';
 import type { Attachment, Noggin, NogginError } from '@noggin/engine';
 import { resolveSkills } from '@noggin/engine/skills';
+import { LEGACY_PERSON_ID } from '../../engine/noggin-api.mjs';
 import { version } from '../../engine/package.json';
 
 import { AgentTodosPanel } from './AgentTodos';
@@ -328,7 +332,7 @@ function CanvasAppInner({
 
     void (async () => {
       try {
-        const n = opts.opened ?? await openRemoteNoggin({ client, location: uri, by: 'user' });
+        const n = opts.opened ?? await openRemoteNoggin({ client, location: uri });
         if (cancelled) {
           await n.dispose();
           return;
@@ -864,7 +868,8 @@ function CanvasAppInner({
     openNoggin: async (location, openOpts) => {
       const client = clientRef.current;
       if (!client) throw new Error(LOST_CONNECTION);
-      return openRemoteNoggin({ client, location, openOpts, by: 'user' });
+      // Who's using it doesn't matter in a demo, so it doesn't look.
+      return openRemoteNoggin({ client, location, openOpts, by: LEGACY_PERSON_ID });
     },
     showForNow,
     settings,
@@ -921,6 +926,12 @@ function CanvasAppInner({
     [request],
   );
 
+  const findPeople = useCallback<FindPeople>(async (noggin, source, opts) => {
+    const client = clientRef.current;
+    if (!client) throw new Error(LOST_CONNECTION);
+    return (await client.request<IdentityFindResponse>('identity.find', { noggin, source }, opts)).people;
+  }, []);
+
   const forNow = shownForNowRef.current;
   const { around: Around = Fragment, onRunSkill, onStartNewSession } = forNow?.opts ?? {};
   let nogginSkillRunner: typeof runSkill | undefined;
@@ -948,6 +959,7 @@ function CanvasAppInner({
       canArchiveSession={canRunInNestedSession}
       onOpenChat={openChatOf} // vscode#351856
     >
+    <NogginIdentityProvider find={forNow ? null : findPeople}>
     <NogginSkillsProvider
       canRunInNestedSession={canRunInNestedSession}
       canRunInCurrentSession={canRunSkills}
@@ -1073,6 +1085,7 @@ function CanvasAppInner({
       {showDemos && demoApp && <DemoBar demos={DEMOS} app={demoApp} />}
     </div>
     </NogginSkillsProvider>
+    </NogginIdentityProvider>
     </NogginNotificationsProvider>
     </CollaboratorPresenceProvider>
     </MayFinishProvider>

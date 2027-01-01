@@ -24,6 +24,7 @@ const PARTS = [
   ['$engine', /^engine\//],
   ['$chat-state', /^settings\/src\/(collaborators|notifications|questions|requests|state-db)\./],
   ['$settings', /^settings\//],
+  ['$identity', /^identity\//],
   ['$shared-rpc', /^rpc\//],
   ['$shared-ui', /^ui\//],
   ['$plugin-ui', /^copilot\/canvas\//],
@@ -48,6 +49,7 @@ const OUTSIDE = [
 ];
 const OUTSIDE_GLOBALS = [
   ['@web', /\bfetch\(|\bnew (EventSource|WebSocket|XMLHttpRequest)\b/],
+  ['@accounts', /\(\s*['"`](git|gh|az)['"`]\s*,/],
   ['@page-storage', /\bwindow\.(local|session)Storage\b|\b(localStorage|sessionStorage|indexedDB)(\.|\?\.|\[)/],
 ];
 
@@ -107,7 +109,7 @@ function targetsOf(file, specifier, list) {
     const parts = list ? namesIn(list).map((name) => settingsNames.get(name)) : ['$settings', '$chat-state'];
     return parts.map((part) => [part, specifier]);
   }
-  const own = specifier.match(/^@noggin\/(engine|settings|rpc|ui)(?:[-/](.*))?$/);
+  const own = specifier.match(/^@noggin\/(engine|settings|identity|rpc|ui)(?:[-/](.*))?$/);
   if (own) {
     const [, folder, inside = ''] = own;
     return [[partOf(folder === 'settings' ? `settings/src/${inside}.` : `${folder}/${inside}.`), specifier]];
@@ -149,7 +151,7 @@ for (const name of new Set([...described, ...map.keys()])) {
 }
 
 const isTest = (file) => /(^|\/)(test|__tests__)\/|\.test\.|^copilot\/test-/.test(file);
-const SOURCES = ['engine', 'settings/src', 'rpc/src', 'ui/src', 'copilot', 'desktop/src', 'cli', 'mcp'];
+const SOURCES = ['engine', 'settings/src', 'identity', 'rpc/src', 'ui/src', 'copilot', 'desktop/src', 'cli', 'mcp'];
 const files = [...new Set(execFileSync('git', ['ls-files', '-co', '--exclude-standard', ...SOURCES], { cwd: ROOT, encoding: 'utf8' }).split('\n'))]
   .filter((file) => /\.(m?[jt]s|[jt]sx)$/.test(file) && !isTest(file) && file !== SETTINGS_INDEX && fs.existsSync(path.join(ROOT, file)));
 for (const file of files) check(file);

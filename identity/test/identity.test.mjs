@@ -32,6 +32,7 @@ function fakeRun(answers) {
 }
 
 const GIT = {
+  'xcode-select -p': '/Library/Developer/CommandLineTools\n',
   'git config --get-all user.email': 'Work@Example.com\nhome@example.com\n',
   'git config user.name': 'Ada Lovelace\n',
 };
@@ -45,7 +46,7 @@ test('git: the folder\'s own email comes first, and IDs are lowercase', async ()
 });
 
 test('git: a Mac without its developer tools isn\'t asked to install them', async () => {
-  const run = fakeRun(GIT);
+  const run = fakeRun({ ...GIT, 'xcode-select -p': undefined });
   assert.deepEqual(await findGit({ folder: '/x', run, platform: 'darwin' }), []);
   assert.deepEqual(run.calls, ['xcode-select -p']);
 });

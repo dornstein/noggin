@@ -40,6 +40,8 @@ exported from the package's default entry point
   chips).
 - [`NogginSettingsProvider` / `useSetting`](#settings) — where
   components read and save machine-wide settings.
+- [`NogginIdentityProvider`](#who-the-person-works-as) — lets people
+  choose which of their IDs they work under.
 - [`buildTreeMenuEntries`](#buildtreemenuentries-actions-key-onrequestrename)
   — an item's actions as menu entries, for host-drawn menus.
 - [`DropdownActionsMenu`](#dropdownactionsmenu) — the same popup
@@ -489,8 +491,9 @@ For a link row, the path and key under the title are the link's own.
 Under the key, a line shows who changed the item last and when: the
 Copilot icon and the host name (`copilot` for
 `agent:copilot/<session>`) for an agent, in the color the tree's
-activity indicator gives that agent; a person icon and `you` for
-`user`; a gear icon and the raw value for anything else. The tooltip
+activity indicator gives that agent; a person icon for a person, with
+their name, or `you` for any of your own IDs; a gear icon and the raw
+value for anything else. The tooltip
 holds the full `lastChangedBy` value. Items no one has changed since
 stamping began show no line.
 
@@ -987,13 +990,13 @@ const demo: Demo<MyApp, { key: string }> = {
   description: 'The item is checked off.',
   group: 'What you do',
   async setup({ app, undo }) {
-    const { addedKeys: [key] } = await app.noggin.add({ title: 'Try this', by: 'user' });
-    undo(() => app.noggin.delete({ key, by: 'user' }));
+    const { addedKeys: [key] } = await app.noggin.add({ title: 'Try this' });
+    undo(() => app.noggin.delete({ key }));
     return { key };
   },
   async play({ app, wait }, { key }) {
     await wait(500);
-    await app.noggin.done({ key, by: 'user' });
+    await app.noggin.done({ key });
   },
 };
 ```
@@ -1048,6 +1051,32 @@ not have one. A failed save is logged to the console and exposed in
 `error`; a new save attempt clears it. The store's effective value
 stays on screen (remote stores may retain an unsaved session-local
 value).
+
+## Who the person works as
+
+A person can have several IDs: a git email or two, a GitHub login, a work
+account. Wrap your app in `NogginIdentityProvider`, inside
+`NogginSettingsProvider`, and people can choose which one to work under in
+each noggin:
+
+```tsx
+<NogginIdentityProvider
+  find={async (location, source, { signal }) =>
+    (await client.request('identity.find', { noggin: location, source }, { signal })).people}
+>
+  <App />
+</NogginIdentityProvider>
+```
+
+- The choice is in `GlobalSettingsPalette`, and on a button in each
+  noggin's header where `NogginPaneStack` shows several.
+- `NogginPaneStack` offers to put the person's name to changes saved before
+  noggin could tell people apart.
+- Without the provider, or with `find={null}`, neither shows.
+
+The current ID isn't passed in: the components read it from the settings
+`identity.mine` and `identity.current`, which
+[the server](../../noggin-rpc/) fills in.
 
 ## Menus & popovers
 
@@ -1287,6 +1316,7 @@ Grouped by area:
 **Settings**
 
 - `NogginSettingsProviderProps`
+- `NogginIdentityProviderProps`, `FindPeople`, `AccountSource`, `OwnPerson`
 - `SettingId`, `SettingValue`, `SettingsStore` — re-exported from
   `@noggin/settings`.
 
@@ -1309,7 +1339,6 @@ const client = new RpcClient(myTransport);
 const noggin = await openRemoteNoggin({
   client,
   location: 'file:///work/today.yaml',
-  by: 'user',
 });
 const actions = createNogginActions(noggin);
 // Every component works exactly as it does with an in-process noggin.

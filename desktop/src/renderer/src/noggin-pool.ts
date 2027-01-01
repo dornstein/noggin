@@ -81,7 +81,7 @@ export function useMultiNogginPool(openUris: readonly string[]): MultiNogginPool
     void (async () => {
       try {
         const client = getRpcClient();
-        const n = await openRemoteNoggin({ client, location: uri, by: 'user' });
+        const n = await openRemoteNoggin({ client, location: uri });
         if (cancelled) {
           await n.dispose();
           return;

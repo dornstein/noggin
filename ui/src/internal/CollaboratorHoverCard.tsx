@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as HoverCard from '@radix-ui/react-hover-card';
-import type { Noggin } from '@noggin/engine';
+import { isPersonId, type Noggin } from '@noggin/engine';
 import { AGENT_COLOR_COUNT, PRESENCE_LABEL, collaboratorIcon, lastActiveAt, readingIn, type PresenceLevel } from '../activity';
 import { useCollaboratorLiveActivity, useCollaboratorSession, useConnectedSession } from '../collaboratorPresence';
 import { collaboratorSpot, useWork } from '../work.js';
@@ -214,7 +214,7 @@ export function CollaboratorHoverCard({
   const resolvedColor = persisted
     ? (persisted.color === null ? null : persisted.color % AGENT_COLOR_COUNT)
     : color;
-  const resolvedIcon = persisted ? collaboratorIcon(by, persisted.icon) : icon;
+  const resolvedIcon = persisted ? collaboratorIcon(by, persisted.icon, persisted.name) : icon;
   const canCustomizeAppearance = Boolean(
     persisted && noggin && !noggin.readOnly && !persisted.archived,
   );
@@ -259,7 +259,7 @@ export function CollaboratorHoverCard({
   const branch = place.branch?.trim() || '';
 
   const activeRead = useMemo(() => {
-    if (!isShown || !noggin || by === 'user') return null;
+    if (!isShown || !noggin || isPersonId(by)) return null;
     const read = readingIn(noggin, live);
     if (!read || (scope.kind === 'item' && read.item.key !== scope.itemKey)) return null;
     return { itemKey: read.item.key, itemTitle: read.item.title, at: read.at };

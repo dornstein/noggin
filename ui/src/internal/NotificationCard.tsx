@@ -23,7 +23,6 @@ import {
 
 import {
   AGENT_COLOR_COUNT,
-  collaboratorDisplayName,
   collaboratorIcon,
   collaboratorOf,
   lastActiveAt,
@@ -41,6 +40,7 @@ import {
   type NogginStatusCard,
 } from '../NogginNotificationsProvider';
 import { clearFailed, startWork, useIsWaiting } from '../work.js';
+import { useCollaboratorNamer } from '../you';
 import { WorkButton, useMayFinish } from '../WorkIndicator';
 import { useArchiveSession } from './ArchiveSession';
 import { needsCloseDialog } from './CloseItemDialog';
@@ -266,8 +266,9 @@ export function NotificationCard({
   }, [isRunning, notification.createdAt, notification.updatedAt, notification.running?.updatedAt, notification.ended?.endedAt]);
   const by = notification.collaboratorId;
   const archiveTakes = useCollaboratorSession(by)?.archiveTakes;
+  const nameOf = useCollaboratorNamer(noggin);
   const identity = collaboratorOf(noggin, by);
-  const displayName = identity?.name || notification.collaboratorName || collaboratorDisplayName(by);
+  const displayName = nameOf(by, identity?.name || notification.collaboratorName);
   const color = identity ? identity.color : unsavedChatColor(notification, noggin?.readOnly === true);
 
   const quickField = buttonField(notification);

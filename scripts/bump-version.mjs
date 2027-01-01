@@ -4,7 +4,7 @@
 // One version string lives in `engine/package.json` — the engine is what
 // every other package embeds, so it's the natural home for the canonical
 // version. This script propagates it to every other artifact manifest
-// (cli, mcp, rpc, settings, plugin, plugin-codex, desktop, ui) and
+// (cli, mcp, rpc, settings, identity, plugin, plugin-codex, desktop, ui) and
 // bumps it when asked. Use it instead of editing version fields by
 // hand or running `npm version` in multiple folders.
 //
@@ -20,6 +20,7 @@
 //   mcp/package.json                            (propagation)
 //   rpc/package.json                            (propagation)
 //   settings/package.json                       (propagation)
+//   identity/package.json                       (propagation)
 //   plugin/plugin.json                          (top-level version)
 //   plugin/.claude-plugin/plugin.json           (top-level version)
 //   plugin/.codex-plugin/plugin.json            (top-level version)
@@ -46,6 +47,7 @@ const ARTIFACT_PACKAGE_JSONS = [
   'mcp/package.json',
   'rpc/package.json',
   'settings/package.json',
+  'identity/package.json',
   'plugin/plugin.json',
   'plugin/.claude-plugin/plugin.json',
   'plugin/.codex-plugin/plugin.json',
@@ -62,6 +64,7 @@ const LOCK_FILES = [
   'mcp/package-lock.json',
   'rpc/package-lock.json',
   'settings/package-lock.json',
+  'identity/package-lock.json',
   'desktop/package-lock.json',
   'ui/package-lock.json',
 ];

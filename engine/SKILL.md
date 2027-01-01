@@ -21,8 +21,8 @@ description: >
 
 # noggin (agent guide)
 
-A working-memory tree for one user's work in flight, kept current by
-the user and their agents together. It's a YAML file:
+A working-memory tree for work in flight, kept current by the people
+doing it and their agents together. It's a YAML file:
 `~/.noggin.yaml` by default, often a `.noggin.yaml` at a workspace
 root. Driven by the noggin verbs — surfaced as a CLI (`noggin.mjs`),
 an MCP server (`noggin-mcp`), or in-process tools depending on where

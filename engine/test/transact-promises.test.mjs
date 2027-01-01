@@ -145,6 +145,7 @@ describe('running every plan twice', () => {
     ['deleteSkill', () => ({ name: 'greet' })],
     ['setCollaboratorAppearance', () => ({ id: by, color: 2 })],
     ['archiveCollaborator', () => ({ id: 'agent:copilot' })],
+    ['replaceCollaborator', () => ({ from: 'agent:copilot', to: 'agent:other' })],
     ['show', ({ key }) => ({ key: key('one!') })],
   ];
 

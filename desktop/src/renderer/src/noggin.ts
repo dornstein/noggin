@@ -129,7 +129,7 @@ export function useNogginState(initialLocation: string | null): NogginState {
     if (noggin) { try { await noggin.dispose(); } catch { /* ignore */ } }
     try {
       const client = getRpcClient();
-      const n = await openRemoteNoggin({ client, location, by: 'user' });
+      const n = await openRemoteNoggin({ client, location });
       adopt(n, location);
       setError(null);
     } catch (err) {

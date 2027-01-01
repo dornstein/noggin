@@ -1,12 +1,12 @@
 // What a view shows when it has nothing to list: why, in plain words, and a
 // button to undo each thing that's narrowing it. Shared by every view.
 
-import type { Noggin } from '@noggin/engine';
-import { collaboratorDisplayName } from '../activity';
+import { isPersonId, type Noggin } from '@noggin/engine';
 import { cn } from '../cn';
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
 import type { NogginNode } from '../types';
 import { collaboratorSpot, useIsWaiting } from '../work.js';
+import { useCollaboratorNamer, type CollaboratorNamer } from '../you';
 import { useArchiveSession } from './ArchiveSession';
 import {
   nodeMatchesSearch,
@@ -55,11 +55,11 @@ interface Who {
   readonly pronoun: string;
 }
 
-function whoOf(noggin: Noggin, id: string, connectedId: string | null): Who {
+function whoOf(noggin: Noggin, id: string, connectedId: string | null, nameOf: CollaboratorNamer): Who {
   if (id === connectedId) return { from: 'this chat', hasNot: "This chat hasn't", pronoun: 'it' };
-  if (id === 'user') return { from: 'you', hasNot: "You haven't", pronoun: 'you' };
-  const name = noggin.collaborators?.find((c) => c.id === id)?.name || collaboratorDisplayName(id);
-  return { from: name, hasNot: `${name} hasn't`, pronoun: 'it' };
+  const name = nameOf(id, noggin.collaborators?.find((c) => c.id === id)?.name);
+  if (name === 'you') return { from: 'you', hasNot: "You haven't", pronoun: 'you' };
+  return { from: name, hasNot: `${name} hasn't`, pronoun: isPersonId(id) ? 'they' : 'it' };
 }
 
 function lineageOf(nodes: readonly NogginNode[], key: string): NogginNode[] | null {
@@ -120,10 +120,11 @@ function countsSentence(counts: ReadonlyMap<ItemState, number>, term: string, wh
 export function emptyViewMessage(
   { noggin, nodes, collaborator, search = '', hiddenStates, lists = 'items', itemFilter }: EmptyViewContext,
   connectedId: string | null,
+  nameOf: CollaboratorNamer,
 ): EmptyViewMessage {
   const text = search.trim();
   const term = text.toLowerCase();
-  const who = collaborator ? whoOf(noggin, collaborator.id, connectedId) : null;
+  const who = collaborator ? whoOf(noggin, collaborator.id, connectedId, nameOf) : null;
   const from = who ? ` from ${who.from}` : '';
 
   if (lists === 'changes') {
@@ -184,7 +185,7 @@ export function EmptyView({ filterActions, className, ...context }: EmptyViewCon
     && !hasUnfinishedAssociatedWork(context.nodes, context.collaborator)
     && (scopedNotifications.byCollaboratorId.get(context.collaborator.id)?.length ?? 0) === 0,
   );
-  const message = emptyViewMessage(context, useConnectedCollaboratorId());
+  const message = emptyViewMessage(context, useConnectedCollaboratorId(), useCollaboratorNamer(context.noggin));
   const detail = message.detail ?? (canOfferArchive && context.lists === 'changes' ? 'It has no unfinished work.' : undefined);
   const { title, hiddenBy } = message;
   const { itemFilter } = context;

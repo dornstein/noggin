@@ -52,6 +52,7 @@ the tiers its code can actually produce bugs in:
 | `engine` | verbs, schema, events | — | — | — |
 | `cli` / `mcp` | argv + output smoke | — | — | — |
 | `rpc` | framework + protocol | — | — | — |
+| `identity` | what git, GitHub, and Entra answer | — | — | — |
 | `ui` | pure helpers | tree / details widgets | sizing · drag · virtualization | — |
 | `docs/site` playground | — | — | — | shared-UI journeys |
 | `desktop` | RPC contract, opening attachments, keymap / menu logic | renderer glue (App gestures) | — | `_electron.launch()` smoke |

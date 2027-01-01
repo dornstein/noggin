@@ -152,6 +152,7 @@ describe('noggin_notify with wait', () => {
       ...bridgesOver({ send }),
       getSelf: () => ({ collaboratorId: me }),
       openNoggin: async () => noggin,
+      getPerson: async () => ({ id: 'person:email/me@example.com', name: 'Me' }),
       archiveChat: async () => ({ archived: true }),
     });
     const post = (input, ctx = { waitAs: 'conv-1' }) => notify.handler(
@@ -174,7 +175,7 @@ describe('noggin_notify with wait', () => {
     const done = await ask({ choices: [{ action: 'close_item' }] });
     await actions.act({ id: done.id, action: 'close_item' });
     expect(await done.result).toBe('The user clicked "Done" instead of answering. That\'s done: the item is closed.');
-    expect(noggin.items[0].status).toBe('done');
+    expect(noggin.items[0]).toMatchObject({ status: 'done', lastChangedBy: 'person:email/me@example.com' });
 
     const dismissed = await ask({});
     await actions.act({ id: dismissed.id, action: 'dismiss' });

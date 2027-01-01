@@ -65,8 +65,11 @@ import type {
   ArchiveCollaboratorResult,
   SetCollaboratorAppearanceOptions,
   SetCollaboratorAppearanceResult,
+  ReplaceCollaboratorOptions,
+  ReplaceCollaboratorResult,
   ShowOptions,
 } from '@noggin/engine';
+import type { PersonSettingRecord } from '@noggin/settings';
 
 /** @public Opaque per-connection identifier for an open noggin. */
 export type SessionId = string;
@@ -253,6 +256,8 @@ export type VerbDeleteSkillRequest = VerbRequest<DeleteSkillOptions>;
 export type VerbArchiveCollaboratorRequest = VerbRequest<ArchiveCollaboratorOptions>;
 /** @public Request for {@link RpcProtocol['verb.setCollaboratorAppearance']}. */
 export type VerbSetCollaboratorAppearanceRequest = VerbRequest<SetCollaboratorAppearanceOptions>;
+/** @public Request for {@link RpcProtocol['verb.replaceCollaborator']}. */
+export type VerbReplaceCollaboratorRequest = VerbRequest<ReplaceCollaboratorOptions>;
 
 /** @public Verb request shape that returns a tree view. */
 export type VerbViewResponse = CurrentTreeView;
@@ -397,6 +402,37 @@ export interface SettingsChangedNotification {
   readonly noggin?: string;
 }
 
+// ── identity.* ──────────────────────────────────────────────────────────────
+// Who the person at this computer is. What they choose is kept in the
+// `identity.*` settings, and changed there.
+
+/** @public Request for {@link RpcProtocol['identity.current']}: who the person
+ *  works as in the noggin at this location. */
+export interface IdentityCurrentRequest {
+  readonly noggin: string;
+}
+
+/** @public Response for {@link RpcProtocol['identity.current']}. */
+export interface IdentityCurrentResponse {
+  readonly person: PersonSettingRecord;
+}
+
+/** @public Where a person's IDs can be looked up. */
+export type IdentityAccountSource = 'git' | 'github' | 'entra';
+
+/** @public Request for {@link RpcProtocol['identity.find']}. One source at a
+ *  time, because some take seconds. */
+export interface IdentityFindRequest {
+  readonly noggin: string;
+  readonly source: IdentityAccountSource;
+}
+
+/** @public Response for {@link RpcProtocol['identity.find']}. From git, the ID
+ *  for the noggin's folder is first. */
+export interface IdentityFindResponse {
+  readonly people: readonly PersonSettingRecord[];
+}
+
 // ── The protocol surface ───────────────────────────────────────────────────
 
 /**
@@ -432,6 +468,7 @@ export interface RpcProtocol {
   'verb.deleteSkill':    { request: VerbDeleteSkillRequest;     response: DeleteSkillResult };
   'verb.archiveCollaborator': { request: VerbArchiveCollaboratorRequest; response: ArchiveCollaboratorResult };
   'verb.setCollaboratorAppearance': { request: VerbSetCollaboratorAppearanceRequest; response: SetCollaboratorAppearanceResult };
+  'verb.replaceCollaborator': { request: VerbReplaceCollaboratorRequest; response: ReplaceCollaboratorResult };
   'verb.copy':           { request: VerbCopyRequest;            response: CopyResult };
 
   // ── provider.* ──
@@ -444,6 +481,10 @@ export interface RpcProtocol {
   // ── settings.* ──
   'settings.values':     { request: SettingsValuesRequest;      response: SettingsValuesResponse };
   'settings.set':        { request: SettingsSetRequest;         response: SettingsSetResponse };
+
+  // ── identity.* ──
+  'identity.current':    { request: IdentityCurrentRequest;     response: IdentityCurrentResponse };
+  'identity.find':       { request: IdentityFindRequest;        response: IdentityFindResponse };
 }
 
 /** @public Notification methods (server → client only). */

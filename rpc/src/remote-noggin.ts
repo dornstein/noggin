@@ -29,7 +29,7 @@
 //
 // Lifecycle:
 //
-//   const rn = await openRemoteNoggin({ client, location, by: 'user' });
+//   const rn = await openRemoteNoggin({ client, location });
 //   //  ↑ sends noggin.open + noggin.subscribe under the hood
 //
 //   rn.onDidChange((changes) => /* re-render */);
@@ -75,6 +75,8 @@ import type {
   ArchiveCollaboratorResult,
   SetCollaboratorAppearanceOptions,
   SetCollaboratorAppearanceResult,
+  ReplaceCollaboratorOptions,
+  ReplaceCollaboratorResult,
   ShowOptions,
   VerbContext,
 } from '@noggin/engine';
@@ -87,13 +89,16 @@ import {
 } from '@noggin/engine';
 import { skillsEqual, type NogginSkill } from '@noggin/engine/skills';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
+import type { PersonSettingRecord } from '@noggin/settings';
 
 import type { RpcClient } from './client.ts';
 import { NogginRpcError } from './errors.ts';
 import type {
+  IdentityCurrentResponse,
   NogginChangedNotification,
   NogginErroredNotification,
   SessionId,
+  SettingsChangedNotification,
   SubscriptionId,
 } from './protocol.ts';
 
@@ -102,10 +107,10 @@ import type {
 // not modelled in the protocol). Anything in this list is also a method
 // on `Noggin` and on the local memory noggin so optimistic replay works.
 type RemoteVerb =
-  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'setSkill' | 'deleteSkill' | 'archiveCollaborator' | 'setCollaboratorAppearance';
+  | 'add' | 'move' | 'done' | 'edit' | 'note' | 'delete' | 'restore' | 'link' | 'setTitle' | 'setInstructions' | 'setSkill' | 'deleteSkill' | 'archiveCollaborator' | 'setCollaboratorAppearance' | 'replaceCollaborator';
 
 const REMOTE_VERBS = [
-  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'setSkill', 'deleteSkill', 'archiveCollaborator', 'setCollaboratorAppearance',
+  'add', 'move', 'done', 'edit', 'note', 'delete', 'restore', 'link', 'setTitle', 'setInstructions', 'setSkill', 'deleteSkill', 'archiveCollaborator', 'setCollaboratorAppearance', 'replaceCollaborator',
 ] as const satisfies readonly RemoteVerb[];
 
 /** Internal record of an op the client predicted but hasn't yet seen confirmed. */
@@ -143,9 +148,10 @@ export interface RemoteNogginOptions {
   readOnly?: boolean;
   /** Where a person can look at what's stored, if anywhere. */
   sourceUri?: string;
-  /** Who is making the changes (e.g. `'user'`), recorded as
-   *  `lastChangedBy` on the items each verb changes. Fills in `by` on
-   *  every verb call that doesn't pass its own. */
+  /** Who is making the changes, recorded on the items each verb changes.
+   *  Fills in `by` on every verb call that doesn't pass its own. Leave it
+   *  out for the person using the app: the server knows which of their IDs
+   *  they chose for this noggin. */
   by?: string;
 }
 
@@ -167,6 +173,8 @@ export class RemoteNoggin implements Noggin {
   private readonly subscriptionId: SubscriptionId;
   private readonly describeLabel: string;
   private readonly by: string | undefined;
+  /** Who the person is, once asked. Forgotten when they change it. */
+  private person: Promise<PersonSettingRecord | null> | undefined;
 
   /** Canonical URI the server-side provider resolved. Mirrors
    *  {@link Noggin.location}. */
@@ -224,6 +232,9 @@ export class RemoteNoggin implements Noggin {
       if (this.disposed) return;
       if (method === 'noggin.changed') this.handleChanged(params as NogginChangedNotification);
       else if (method === 'noggin.errored') this.handleErrored(params as NogginErroredNotification);
+      else if (method === 'settings.changed' && (params as SettingsChangedNotification).id.startsWith('identity.')) {
+        this.person = undefined;
+      }
     }));
   }
 
@@ -233,6 +244,11 @@ export class RemoteNoggin implements Noggin {
       label: this.describeLabel,
       initialDocument: this.confirmed,
     });
+  }
+
+  /** @internal Asks who the person is ahead of time, so their first change doesn't wait for it. */
+  _preparePerson(): void {
+    if (this.by === undefined) void this.askPerson().catch(() => {});
   }
 
   // ── Read accessors (Noggin) ────────────────────────────────────────
@@ -284,6 +300,7 @@ export class RemoteNoggin implements Noggin {
   deleteSkill     = this.makeVerb<DeleteSkillOptions, DeleteSkillResult>('deleteSkill');
   archiveCollaborator = this.makeVerb<ArchiveCollaboratorOptions, ArchiveCollaboratorResult>('archiveCollaborator');
   setCollaboratorAppearance = this.makeVerb<SetCollaboratorAppearanceOptions, SetCollaboratorAppearanceResult>('setCollaboratorAppearance');
+  replaceCollaborator = this.makeVerb<ReplaceCollaboratorOptions, ReplaceCollaboratorResult>('replaceCollaborator');
 
   /** `show` is read-only — no prediction, no RPC; the local mirror is
    *  always authoritative for views. */
@@ -297,9 +314,7 @@ export class RemoteNoggin implements Noggin {
 
       // The same opts drive the local prediction and the server call, so
       // both stamp the same `by`.
-      const opts = this.by !== undefined && (callOpts as { by?: string } | undefined)?.by === undefined
-        ? { ...(callOpts as object), by: this.by }
-        : callOpts;
+      const opts = await this.withBy(callOpts);
 
       const op: PendingOp = { id: ++this.nextOpId, verb, opts, newKeys: [] };
 
@@ -342,6 +357,31 @@ export class RemoteNoggin implements Noggin {
       return result;
     };
     return dispatch as (opts: O, cancel?: CancelOptions) => Promise<R>;
+  }
+
+  /** Fills in who's making the change, unless the call says. */
+  private async withBy(opts: unknown): Promise<unknown> {
+    if ((opts as { by?: string } | undefined)?.by !== undefined) return opts;
+    if (this.by !== undefined) return { ...(opts as object), by: this.by };
+    const person = await this.askPerson();
+    return person
+      ? { ...(person.name ? { byName: person.name } : {}), ...(opts as object), by: person.id }
+      : opts;
+  }
+
+  private askPerson(): Promise<PersonSettingRecord | null> {
+    if (this.person) return this.person;
+    const asked = this.client.request<IdentityCurrentResponse>('identity.current', { noggin: this.location }).then(
+      ({ person }) => person,
+      (error) => {
+        // A server that can't tell leaves it to the caller, and so to the engine's own check.
+        if ((error as { code?: string }).code === 'not-implemented') return null;
+        if (this.person === asked) this.person = undefined;
+        throw error;
+      },
+    );
+    this.person = asked;
+    return asked;
   }
 
   private dispatchRpc({ id, verb, opts, newKeys }: PendingOp, signal?: AbortSignal): Promise<unknown> {

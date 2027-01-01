@@ -34,10 +34,11 @@ import { HierarchyPanel, findHierarchySpine } from './internal/HierarchyPanel';
 import { StreamsCard } from './internal/StreamsHelp';
 import { useStreamAnchorKeys } from './internal/useStreamAnchorKeys';
 import { detailsItemAt, findById, projectTree } from './treeOps';
-import { collaboratorColor, collaboratorDisplayName, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
+import { collaboratorColor, collaboratorIcon, retainAgentIdentity, type AgentIdentity } from './activity';
 import { CollaboratorRail, RailCollaborator, ownedStyle } from './internal/CollaboratorRail';
 import { TimelineChangeMark } from './internal/TimelineChangeMark';
 import { describeHistoryEntry, resolveHistoryAgent } from './internal/timelineView';
+import { useCollaboratorNamer } from './you';
 import type { Attachment, Noggin } from '@noggin/engine';
 
 /**
@@ -322,6 +323,7 @@ export function NogginDetails({
     const timer = window.setTimeout(focusTitle, 0);
     return () => window.clearTimeout(timer);
   }, [renaming]);
+  const nameOf = useCollaboratorNamer(hostActions.noggin);
   const [newestFirst, setNewestFirst] = useState(true);
   const descriptionLabelId = useId();
   const notesLabelId = useId();
@@ -717,7 +719,7 @@ export function NogginDetails({
           <ul className={cn('noggin-notes-list', classNames?.notes)}>
             {shownHistory.map(({ entry, index: i }) => {
               const actor = resolveHistoryAgent(actions.noggin, entry.by);
-              const actorLabel = actor?.name || (entry.by ? collaboratorDisplayName(entry.by) : null);
+              const actorLabel = entry.by ? nameOf(entry.by, actor?.name) : null;
               if (entry.kind === 'note') {
                 return (
                   <li key={`${entry.timestamp}-${i}`} className={cn('noggin-history-item noggin-history-item--note', classNames?.noteItem)}>
@@ -923,11 +925,12 @@ async function dispatchPaneGesture(
 }
 
 /**
- * Who changed the item last: an icon, a short name, and when. An agent
- * shows the Copilot icon in the color the tree's activity indicator
- * gives it; the full `by` value is in the tooltip.
+ * Who changed the item last: an icon, a short name, and when, in the color
+ * the tree's activity indicator gives them. The full `by` value is in the
+ * tooltip.
  */
 function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin }) {
+  const nameOf = useCollaboratorNamer(noggin);
   const [agent, setAgent] = useState<AgentIdentity>();
   useEffect(() => {
     let held = retainAgentIdentity(noggin, by);
@@ -952,7 +955,7 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
       >
         <Icon name={icon} />
       </span>
-      <span className="noggin-details-changed-name">{agent?.name || changerName(by)}</span>
+      <span className="noggin-details-changed-name">{nameOf(by, agent?.name || agentHost(by))}</span>
       {at && (
         <time dateTime={at} title={new Date(at).toLocaleString()}>{formatTs(at)}</time>
       )}
@@ -960,11 +963,9 @@ function ChangedBy({ by, at, noggin }: { by: string; at?: string; noggin: Noggin
   );
 }
 
-/** `you` for `user`, the host for `agent:<host>/<session>`, else `by` as is. */
-function changerName(by: string): string {
-  if (by === 'user') return 'you';
-  if (by.startsWith('agent:')) return by.slice('agent:'.length).split('/')[0] || by;
-  return by;
+/** The host for `agent:<host>/<session>`. */
+function agentHost(by: string): string | undefined {
+  return by.startsWith('agent:') ? by.slice('agent:'.length).split('/')[0] || by : undefined;
 }
 
 function formatTs(ts: string): string {

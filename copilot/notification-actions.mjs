@@ -22,6 +22,7 @@ function isNestedChatLink(link) {
  * @param {Pick<ReturnType<typeof import('./vscode-bridge/bridge.mjs').createVsCodeBridge>, 'sendMessage'>} deps.vscode
  * @param {() => { collaboratorId?: string | null, sessionLink?: string }} deps.getSelf  This chat.
  * @param {(uri: string) => Promise<import('../engine/noggin-api.mjs').Noggin>} deps.openNoggin
+ * @param {(location: string) => Promise<{ id: string, name?: string }>} deps.getPerson  Who the person works as in a noggin.
  * @param {(collaboratorId: string) => string | null} [deps.findChatLink]
  * @param {(chatLink: string) => boolean} [deps.isReplyRefused]  TEMPORARY (vscode#351856): see refused-replies.mjs.
  * @param {Set<string>} [deps.sending]  Holds a reply's card id while the reply is being delivered.
@@ -34,6 +35,7 @@ export function createNotificationActions({
   vscode,
   getSelf,
   openNoggin,
+  getPerson,
   archiveChat,
   findChatLink = () => null,
   isReplyRefused = () => false,
@@ -153,7 +155,8 @@ export function createNotificationActions({
       if (!noggin || noggin.readOnly) {
         throw new Error('This noggin is read-only and cannot be modified.');
       }
-      await verbs.done(noggin, { key: notification.itemKey, by: 'user' });
+      const person = await getPerson(noggin.location);
+      await verbs.done(noggin, { key: notification.itemKey, by: person.id, byName: person.name });
     };
 
     const archiveTarget = async () => {

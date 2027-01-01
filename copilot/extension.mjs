@@ -28,6 +28,7 @@ import '../engine/providers/http.mjs'; // side-effect: registers http:// and htt
 import { verbs } from '../engine/noggin-api.mjs';
 import { findSkill, resolveSkills } from '../engine/skills.mjs';
 import { TOOLS, activityOf, openNogginByLocation, toolResultText, toolErrorText } from '../mcp/tools.mjs';
+import { createIdentity } from '../identity/index.mjs';
 import { openFileSettingsStore } from '../settings/src/file-store.ts';
 import { reconcileStaleItemNotifications } from '../settings/src/notifications.ts';
 import { releaseQuestions } from '../settings/src/questions.ts';
@@ -922,6 +923,16 @@ function settingsStore() {
   return settings;
 }
 
+// Who the person at this computer is, for changes they make in the canvas.
+let identity;
+function identityOf() {
+  identity ??= createIdentity({
+    choices: settingsStore(),
+    onError: (error) => logWarning(`noggin identity: ${error.message}`),
+  });
+  return identity;
+}
+
 // What every chat and app on this machine shares (~/.noggin/state.db): cards,
 // what each chat has open and is doing, and chats waiting to be archived.
 let machineState;
@@ -1043,6 +1054,7 @@ const notificationActions = createNotificationActions({
   vscode,
   getSelf: () => ({ collaboratorId: activeCollaboratorId(), sessionLink: currentHostChatOpenLink }),
   openNoggin: (uri) => openNogginByLocation(uri, { watch: true }),
+  getPerson: (location) => identityOf().current(location),
   archiveChat,
   findChatLink,
   isReplyRefused: refusedReplies.isRefused, // vscode#351856
@@ -1104,6 +1116,7 @@ async function openInstance(instanceId, workspacePath, panel, startOnThisChat) {
     assetsDir: ASSETS_DIR,
     agentTodos,
     settings: settingsStore(),
+    identity: identityOf(),
     staleness,
     runSkill: runCanvasSkill,
     startNewSession: startCanvasItemSession,

@@ -35,7 +35,7 @@ import { openNoggin } from '@noggin/engine';
 import '@noggin/engine/providers/file';
 
 const noggin = await openNoggin('file:///work/today.yaml');
-await noggin.add({ title: 'ship v1', by: 'user' });
+await noggin.add({ title: 'ship v1', by: 'person:email/priya@example.com' });
 await noggin.dispose();
 ```
 

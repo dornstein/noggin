@@ -86,6 +86,16 @@ describe('file settings store', () => {
     ]);
   });
 
+  it('saves the IDs a person can work under, and rejects a list with anything else', async () => {
+    const store = open();
+    const mine = [{ id: 'person:github/583', label: 'priya-s', name: 'Priya Shah' }, { id: 'person:email/priya@example.com' }];
+    await store.set('identity.mine', mine);
+    expect(open({ watch: false }).get('identity.mine')).toEqual(mine);
+    for (const bad of [['person:github/583'], [{ label: 'priya-s' }], [{ id: 'person:github/583', name: 3 }]]) {
+      await expect(store.set('identity.mine', bad as unknown as typeof mine)).rejects.toMatchObject({ code: 'invalid-value' });
+    }
+  });
+
   it('saves, validates, and diffs structured agent.skills records', async () => {
     const store = open();
     expect(store.get('agent.skills')).toEqual([]);

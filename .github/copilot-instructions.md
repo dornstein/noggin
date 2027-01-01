@@ -10,7 +10,7 @@ what each part of noggin is responsible for and what must not leak between
 them. It's in force.
 
 - **Read it before you design, plan, change, or review anything in `engine/`,
-  `cli/`, `mcp/`, `rpc/`, `settings/`, `ui/`, `copilot/`, or `desktop/`.** Skip
+  `cli/`, `mcp/`, `rpc/`, `settings/`, `identity/`, `ui/`, `copilot/`, or `desktop/`.** Skip
   it only for changes that can't affect a boundary, such as a typo or styling.
 - **Only David can agree to add, change, remove, or make an exception to a
   boundary.** If the work seems to need that, stop, tell him which boundary and
@@ -86,6 +86,13 @@ force.
   `settings/src/definitions.ts` as either global or per-noggin
   (never both). No settings go in noggin files. UIs read them via
   `useSetting` (`@noggin/ui`) over noggin-rpc's `settings.*`.
+- `identity/` is `@noggin/identity` — finds the IDs a person can work under
+  on this computer (from git, GitHub, Entra, or as a last resort the
+  computer itself) and picks the one to start with. Only this package runs
+  `git`, `gh`, or `az`. The person's choice is saved in the settings
+  `identity.mine` (their IDs) and `identity.current` (the one for each
+  noggin). The apps' backends and the CLI ask it; UIs ask over noggin-rpc's
+  `identity.*`.
 - `plugin/skills/noggin/` is an **auto-synced** flat copy of `engine/`
   + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` plus bundled CLI and MCP
   servers. Don't edit it — edit `engine/`, `cli/`, or `mcp/` and run
@@ -165,12 +172,14 @@ in designs, comments, and code.
   independent of status, omitted when false, and never set on a done
   item (closing lifts it).
   Every mutating verb requires `by` (the `collaboratorId` making the change,
-  e.g. `user`, `agent:copilot/<hostChatId>` in a multi-session Host,
-  `agent:copilot/<harnessConversationId>` in a CLI Host, or `agent:<harness>`)
-  and stamps `lastChangedBy`/`lastChangedAt` on each item it changes. Each
-  calling layer fills `by` in once (the noggin-rpc client, the CLI's
-  `--by`/`NOGGIN_BY`, the MCP server), not each call site; `apply` takes no
-  `by`.
+  e.g. `person:email/<address>`, `agent:copilot/<hostChatId>` in a
+  multi-session Host, `agent:copilot/<harnessConversationId>` in a CLI Host, or
+  `agent:<harness>`) and stamps `lastChangedBy`/`lastChangedAt` on each item it
+  changes. Each calling layer fills `by` in once (the noggin-rpc client, which
+  asks the server who the person is; the CLI's `--by`/`NOGGIN_BY`, then
+  `$identity`; the MCP server), not each call site; `apply` takes no `by`.
+  `user` (`LEGACY_PERSON_ID`) is only what older noggins say for a person. Never
+  write it; opening such a noggin offers to put a name to its changes.
   There is no active/current item: verbs that act on an item take an
   explicit path or key, and the document has no cursor.
   No `closedAt` — closing appends a system note `{ timestamp, text:

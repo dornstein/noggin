@@ -46,7 +46,7 @@ There's no override chain: a setting is always one kind or the other.
 'item.titlePrefix': {
   id: 'item.titlePrefix',
   kind: 'noggin',
-  type: 'string',           // 'boolean' | 'number' | 'string' | 'string[]'
+  type: 'string',           // 'boolean' | 'number' | 'string' | 'string[]' | 'person[]'
   default: 'path',
   description: 'What each tree row shows before its title: \'none\', \'position\', \'path\', or \'key\'.',
 },

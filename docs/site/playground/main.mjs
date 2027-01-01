@@ -6,6 +6,7 @@
 //
 // Bundled into dist/playground/playground.js by docs/site/build.mjs.
 
+import { LEGACY_PERSON_ID } from '@noggin/engine';
 import { runCommand } from '../../../cli/noggin.mjs';
 import { tokenize } from './tokenize.mjs';
 import { mountTreeApp, mountListRail } from './tree-app.tsx';
@@ -89,6 +90,7 @@ async function runLine(rawLine) {
       stderr: (s) => { stderrBuf += s; },
     },
     openNoggin: () => targetNoggin,
+    getPerson: async () => ({ id: LEGACY_PERSON_ID }),
     describeSource: () => `localStorage (${label})`,
     defaultLocationLabel: `localStorage (${label})`,
   });

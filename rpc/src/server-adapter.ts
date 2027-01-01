@@ -35,6 +35,11 @@ import {
 } from '@noggin/engine';
 
 import type {
+  IdentityAccountSource,
+  IdentityCurrentRequest,
+  IdentityCurrentResponse,
+  IdentityFindRequest,
+  IdentityFindResponse,
   NogginCloseRequest,
   NogginCloseResponse,
   NogginOpenRequest,
@@ -69,6 +74,7 @@ import {
   reconcileStaleItemNotifications,
   settingsSnapshot,
   type NotificationStore,
+  type PersonSettingRecord,
   type SettingId,
   type SettingsStore,
 } from '@noggin/settings';
@@ -101,6 +107,20 @@ export interface ProviderFlows {
   describe?: (scheme: string) => Promise<{ displayName?: string; description?: string }>;
 }
 
+/**
+ * @public
+ * Finds out who the person at this computer is. `createIdentity()` from
+ * `@noggin/identity` makes one.
+ */
+export interface IdentityLookup {
+  /** Who they work as in a noggin. The first time, picks one and saves it. */
+  current(location: string): Promise<PersonSettingRecord>;
+  /** The IDs they have in one place. */
+  find(location: string, source: IdentityAccountSource, opts?: { readonly signal?: AbortSignal }): Promise<readonly PersonSettingRecord[]>;
+  /** Looks for more of their IDs among a noggin's collaborators. */
+  recognize(location: string, ids: readonly string[]): Promise<void>;
+}
+
 /** @public Options for {@link createNogginRpcServer}. */
 export interface CreateNogginRpcServerOptions<Requests extends AppRequestTypes<Requests> = {}> {
   /** The wire-level transport. The adapter constructs the `RpcServer`
@@ -117,6 +137,9 @@ export interface CreateNogginRpcServerOptions<Requests extends AppRequestTypes<R
    *  `@noggin/settings/file`). Without it `settings.*` RPC methods reject
    *  with `code: 'not-implemented'`. The caller owns its lifetime. */
   settings?: SettingsStore;
+  /** Finds out who the person is. Without it `identity.*` RPC methods reject
+   *  with `code: 'not-implemented'`, and callers have to pass `by`. */
+  identity?: IdentityLookup;
   /** Optional notification store used to auto-clear stale item-linked
    *  notifications when items are closed, archived, or deleted. */
   notifications?: Pick<NotificationStore, 'list' | 'dismiss'>;
@@ -179,7 +202,7 @@ export function createNogginRpcServer<
   Requests extends AppRequestTypes<Requests> = {},
   Updates extends AppUpdateTypes<Updates> = {},
 >(opts: CreateNogginRpcServerOptions<Requests>): NogginRpcServer<Updates> {
-  const { transport, providerRegistry, providerFlows, settings, notifications, requests, serverOptions } = opts;
+  const { transport, providerRegistry, providerFlows, settings, identity, notifications, requests, serverOptions } = opts;
 
   const registry = providerRegistry ?? defaultProviderRegistry;
 
@@ -236,6 +259,10 @@ export function createNogginRpcServer<
       : undefined;
     sessions.set(sessionId, { noggin, subscriptions: new Map(), notificationSub, verbQueue: createQueue() });
     reconcileNotificationsFor(noggin);
+    // Neither holds up opening. What they find is saved as settings, so there's
+    // no choosing for a noggin that can't be changed or won't last.
+    if (!noggin.readOnly && !/^memory:/i.test(noggin.location)) void identity?.current(noggin.location).catch(() => {});
+    void identity?.recognize(noggin.location, noggin.collaborators.map((c) => c.id)).catch(() => {});
     return {
       sessionId,
       snapshot: snapshotOf(noggin),
@@ -391,6 +418,17 @@ export function createNogginRpcServer<
   const settingsSub = settings?.onDidChange((change) => {
     if (!server.connected) return;
     try { server.notify('settings.changed', change); } catch { /* swallow */ }
+  });
+
+  // ── identity.* ────────────────────────────────────────────────────
+  server.on<IdentityCurrentRequest, IdentityCurrentResponse>('identity.current', async ({ noggin }) => {
+    if (!identity) throw notImplemented('identity.current');
+    return { person: await identity.current(noggin) };
+  });
+
+  server.on<IdentityFindRequest, IdentityFindResponse>('identity.find', async ({ noggin, source }, { signal }) => {
+    if (!identity) throw notImplemented('identity.find');
+    return { people: await identity.find(noggin, source, { signal }) };
   });
 
   // ── app.* ─────────────────────────────────────────────────────────

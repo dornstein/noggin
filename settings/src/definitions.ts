@@ -26,15 +26,25 @@ export interface SkillSettingRecord {
   readonly body: string;
 }
 
+/** @public One of the IDs a person can work under, in the `identity.mine` setting. */
+export interface PersonSettingRecord {
+  /** `person:<kind>/<ID>`, as saved in noggins. */
+  readonly id: string;
+  /** What the account is known by: an email address or a login. */
+  readonly label?: string;
+  /** The person's own name. */
+  readonly name?: string;
+}
+
 /** @public The JSON type of a setting's value. */
-export type SettingType = 'boolean' | 'number' | 'string' | 'string[]' | 'skill[]';
+export type SettingType = 'boolean' | 'number' | 'string' | 'string[]' | 'skill[]' | 'person[]';
 
 /** @public One entry in {@link SETTINGS}. */
 export interface SettingDefinition {
   readonly id: string;
   readonly kind: SettingKind;
   readonly type: SettingType;
-  readonly default: boolean | number | string | readonly string[] | readonly SkillSettingRecord[];
+  readonly default: boolean | number | string | readonly string[] | readonly SkillSettingRecord[] | readonly PersonSettingRecord[];
   readonly description: string;
 }
 
@@ -264,6 +274,27 @@ export const SETTINGS = {
     default: true,
     description: 'When an agent asks you a question, show it as a card in the noggin instead of a form in the chat. The agent waits for your answer either way. You still get the form when there\'s no noggin to show it in. Turning this on applies to new chats.',
   },
+  'identity.current': {
+    id: 'identity.current',
+    kind: 'noggin',
+    type: 'string',
+    default: '',
+    description: 'Which of your IDs you work under in this noggin. Chosen for you the first time it\'s needed.',
+  },
+  'identity.mine': {
+    id: 'identity.mine',
+    kind: 'global',
+    type: 'person[]',
+    default: [] as readonly PersonSettingRecord[],
+    description: 'IDs known to be yours: found on this computer, or typed in. Changes made under any of them are shown as yours.',
+  },
+  'identity.unnamedIsOther': {
+    id: 'identity.unnamedIsOther',
+    kind: 'noggin',
+    type: 'boolean',
+    default: false,
+    description: 'The changes saved in this noggin as \'user\', before noggin could tell people apart, are someone else\'s.',
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** @public A declared setting id. */
@@ -274,7 +305,8 @@ type ValueOfType<T extends SettingType> =
     : T extends 'number' ? number
       : T extends 'string[]' ? readonly string[]
         : T extends 'skill[]' ? readonly SkillSettingRecord[]
-          : string;
+          : T extends 'person[]' ? readonly PersonSettingRecord[]
+            : string;
 
 /** @public The value type of setting `K`. */
 export type SettingValue<K extends SettingId> = ValueOfType<(typeof SETTINGS)[K]['type']>;
@@ -308,6 +340,13 @@ function isSkillRecord(value: unknown): value is SkillSettingRecord {
   return true;
 }
 
+function isPersonRecord(value: unknown): value is PersonSettingRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { id, label, name } = value as Record<string, unknown>;
+  return typeof id === 'string' && /^person:[a-z]+\/\S+$/.test(id)
+    && [label, name].every((text) => text === undefined || typeof text === 'string');
+}
+
 /** @public True when `value` has the JSON type `type`. */
 export function matchesSettingType(type: SettingType, value: unknown): boolean {
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
@@ -322,6 +361,9 @@ export function matchesSettingType(type: SettingType, value: unknown): boolean {
       seen.add(key);
     }
     return true;
+  }
+  if (type === 'person[]') {
+    return Array.isArray(value) && value.every(isPersonRecord) && new Set(value.map((v) => v.id)).size === value.length;
   }
   return typeof value === type;
 }

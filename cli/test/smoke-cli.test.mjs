@@ -5,13 +5,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, '..', 'noggin.mjs');
+// Otherwise these would look up, and save, who's running them.
+process.env.NOGGIN_BY = 'test';
 const withoutKeys = (text) => text.replace(/\[[a-z0-9-]+\]/g, '[k]');
 
 test('noggin help bootstraps and prints the banner', () => {
@@ -63,20 +65,26 @@ test('edit takes repeated --add-attachment and --remove-attachment and prints th
   }
 });
 
-test('who made a change: --by, then NOGGIN_BY, then "user"', () => {
+test('who made a change: --by, then NOGGIN_BY, then the ID picked for the noggin', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'noggin-cli-'));
   try {
     const file = path.join(dir, 'n.yaml');
     const run = (env, ...args) => spawnSync(process.execPath, [CLI, '--noggin', file, ...args], {
       encoding: 'utf8',
-      env: { ...process.env, NOGGIN_BY: '', ...env },
+      env: { ...process.env, NOGGIN_HOME: dir, NOGGIN_BY: '', ...env },
     });
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({
+      format: 'noggin-settings', version: 1,
+      global: { 'identity.mine': [{ id: 'person:github/42', name: 'Octo Cat' }] },
+      noggins: { [pathToFileURL(file).href.replace(/^file:\/\/\/[A-Z]:/, (drive) => drive.toLowerCase())]: { 'identity.current': 'person:github/42' } },
+    }));
     assert.equal(run({}, 'add', 'plain').status, 0);
     assert.equal(run({ NOGGIN_BY: 'script' }, 'add', 'from env').status, 0);
     assert.equal(run({ NOGGIN_BY: 'script' }, 'add', 'from flag', '--by', 'agent:x').status, 0);
     const items = JSON.parse(run({}, 'show', '--json').stdout).data.items;
+    assert.match(readFileSync(file, 'utf8'), /name: Octo Cat/);
     assert.deepEqual(items.map((i) => [i.title, i.lastChangedBy]), [
-      ['plain', 'user'], ['from env', 'script'], ['from flag', 'agent:x'],
+      ['plain', 'person:github/42'], ['from env', 'script'], ['from flag', 'agent:x'],
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

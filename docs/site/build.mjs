@@ -302,6 +302,8 @@ async function bundlePlayground() {
       '.ttf': 'file',
     },
     nodePaths: [path.join(repoRoot, 'ui', 'node_modules')],
+    // The CLI only loads these in Node, to find out who's running it.
+    external: ['@noggin/identity', '@noggin/settings/file'],
     alias: {
       'node:fs': path.join(shimDir, 'fs.mjs'),
       'node:path': path.join(shimDir, 'path.mjs'),

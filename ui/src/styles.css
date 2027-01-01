@@ -128,12 +128,6 @@
   gap: 1px;
   flex-shrink: 0;
   padding-left: 4px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.noggin-stack-pane:hover .noggin-tree-toolbar-crown-actions,
-.noggin-stack-pane:focus-within .noggin-tree-toolbar-crown-actions {
-  opacity: 1;
 }
 .noggin-tree-toolbar-crown-title .noggin-stack-pane-chevron-btn {
   width: 16px;
@@ -151,10 +145,11 @@
   background-color: var(--noggin-row-hover-bg);
   color: var(--noggin-row-hover-fg);
 }
-.noggin-tree-toolbar-crown-actions .noggin-stack-pane-close {
-  opacity: 0.75;
+.noggin-stack-pane .noggin-tree-toolbar-crown-actions .noggin-stack-pane-close {
+  opacity: 0;
+  transition: opacity 120ms ease;
 }
-.noggin-tree-toolbar-crown-actions .noggin-stack-pane-close:hover {
+.noggin-stack-pane:is(:hover, :focus-within) .noggin-tree-toolbar-crown-actions .noggin-stack-pane-close {
   opacity: 1;
 }
 
@@ -5482,6 +5477,45 @@ ul.ctx-menu {
   font-weight: 600;
 }
 
+/* Choosing who to work as. */
+.noggin-person-menu { max-width: min(340px, calc(100vw - 24px)); }
+.noggin-person-menu-title {
+  padding: 5px 12px 3px;
+  font-size: var(--noggin-font-size-sm);
+  font-weight: 600;
+  user-select: none;
+}
+.noggin-person-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 21px;
+  box-sizing: border-box;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.noggin-person-account {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.noggin-person-hint { opacity: 0.7; }
+.noggin-person-email-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.noggin-person-row-text {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.noggin-person-row-text > .codicon {
+  flex-shrink: 0;
+  font-size: 12px !important;
+  opacity: 0.7;
+}
+
 /* Toggleable item (checkbox or radio). Radix sets
    `data-state="checked"` on the wrapper; we paint a tick in the icon
    slot via that attribute so the rendered state matches the
@@ -6017,6 +6051,26 @@ ul.ctx-menu {
   display: block;
   width: 1em;
   height: 1em;
+}
+
+/* A person's initials. Sized in em, so each place's icon size applies. */
+.noggin-initials {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+.noggin-initials > span {
+  color: var(--noggin-canvas-bg);
+  font-family: var(--noggin-font-family);
+  font-size: 0.6em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .noggin-orient-roster {
@@ -9185,6 +9239,55 @@ button.noggin-collab-card-attachment:hover .noggin-collab-card-attachment-name {
   padding: 6px 8px 0;
   flex-shrink: 0;
 }
+.noggin-unnamed-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--noggin-border);
+  border-radius: var(--noggin-radius);
+  background-color: var(--noggin-elevated-bg);
+  color: var(--noggin-elevated-fg);
+  font-size: var(--noggin-font-size-sm);
+  line-height: 1.45;
+}
+.noggin-unnamed-offer-text {
+  display: flex;
+  flex-direction: column;
+}
+.noggin-unnamed-offer-text > span {
+  color: var(--noggin-elevated-fg-muted);
+}
+.noggin-unnamed-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.noggin-unnamed-offer-person {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin-right: 6px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--noggin-radius-sm);
+  background: transparent;
+  color: var(--noggin-elevated-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.noggin-unnamed-offer-person:hover,
+.noggin-unnamed-offer-person[data-state="open"] {
+  background-color: var(--noggin-row-hover-bg);
+  color: var(--noggin-row-hover-fg);
+}
+.noggin-unnamed-offer-person:focus-visible {
+  outline: 1px solid var(--noggin-focus-ring);
+}
+.noggin-unnamed-offer-person .codicon { font-size: 12px !important; }
 .noggin-stack-pane-banner-actions {
   display: inline-flex;
   align-items: center;

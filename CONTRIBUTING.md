@@ -19,6 +19,7 @@ instead.
 | [`desktop/`](desktop/) | Standalone Electron + React desktop app. Hosts the engine in the main process behind `createNogginRpcServer` and renders the shared `@noggin/ui` components over Electron IPC. Windows-first. |
 | [`ui/`](ui/) | `@noggin/ui` — a workspace package of React components (Tree, Details, NoteEditor, ContextMenu, Icon) shared by the Copilot plugin canvas, the desktop app, and the docs playground. Pure presentation with handler props — no host APIs. Consumed via `file:` deps. |
 | [`settings/`](settings/) | `@noggin/settings` — machine-wide settings shared by every host: a declared list of settings, each global or per-noggin, stored in `~/.noggin/settings.json` (or `$NOGGIN_HOME/settings.json`). Hosts serve it to their UIs over noggin-rpc (`settings.*`); components read it with `useSetting` from `@noggin/ui`. See [`settings/README.md`](settings/README.md). |
+| [`identity/`](identity/) | `@noggin/identity` — finds the IDs a person can work under on this computer (from git, GitHub, or Entra) and picks the one to start with. The apps' backends and the CLI use it, so a person is the same everywhere. It has no dependencies, and never sees a password or token: it runs `git`, `gh`, and `az`, and reads what they print. |
 | [`docs/`](docs/) | Documentation about the project itself. See [`docs/plans/`](docs/plans/) for historical design proposals. |
 | [`scripts/sync-skill.mjs`](scripts/sync-skill.mjs) | Copies `engine/*` + `cli/noggin.mjs` + `mcp/noggin-mcp.mjs` into the consumer skill folders. Run after editing anything under `engine/`, `cli/`, or `mcp/`. CI rejects merges where the copies have drifted. |
 
@@ -185,7 +186,7 @@ The golden suite exercises pure engine semantics and spawns the CLI as a
 subprocess, asserting on its JSON / stderr / exit code. See the
 [testing strategy](docs/site/pages/contributors/testing.md) for the
 full four-tier matrix across `engine/`, `cli/`, `mcp/`, `rpc/`,
-`settings/`, `ui/`, `desktop/`, and the docs playground.
+`settings/`, `identity/`, `ui/`, `desktop/`, and the docs playground.
 
 ## Words
 
@@ -272,7 +273,7 @@ the rules below. When it does release:
 1. Runs `node scripts/bump-version.mjs <kind>` to bump the unified
    version in `engine/package.json` and propagate it to every other
    `package.json` (`cli/`, `mcp/`, `desktop/`, `ui/`, `rpc/`,
-   `settings/`), plus `plugin/plugin.json`,
+   `settings/`, `identity/`), plus `plugin/plugin.json`,
    `plugin/.claude-plugin/plugin.json`,
    `plugin/.codex-plugin/plugin.json`,
    `.claude-plugin/marketplace.json`, and the matching
@@ -318,7 +319,7 @@ The non-shipping set:
 
 Anything outside that set — `cli/**`, `mcp/**`, `engine/**`,
 `copilot/**`, `plugin/**`, `desktop/**`, `ui/**`, `rpc/**`,
-`settings/**`, `scripts/**` — is shipping and triggers a release.
+`settings/**`, `identity/**`, `scripts/**` — is shipping and triggers a release.
 
 ### Why `main` is unprotected
 

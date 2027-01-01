@@ -23,6 +23,11 @@ no host UI, no IPC.
     a `NogginStore`. Providers call this in their constructors so
     consumers can do `noggin.add(opts)` instead of
     `verbs.add(noggin, opts)`.
+  - `parsePersonId` / `isPersonId` / `emailPersonId` — read and make
+    a person's collaborator ID (`person:<kind>/<ID>`), and
+    `LEGACY_PERSON_ID`, what older noggins say instead. The engine
+    never finds out who anyone is: callers pass `by`, usually from
+    [`@noggin/identity`](../identity/)
   - `providers` registry + `openNoggin(location)`
   - `formatSuccess` / `formatError` envelope helpers
   - `formatTree` / `formatTarget` / `formatDeleteResult` /

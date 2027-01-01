@@ -69,7 +69,7 @@ export async function itemInView(stage: Stage<unknown>, noggin: Noggin, need: It
 const inTree = (itemKey: string) => rowOf(itemKey)?.closest<HTMLElement>('[role="treeitem"]');
 
 /** Ends the demo here in a view where items aren't typed right in the tree. */
-export function needTyping(stage: Stage<unknown>, itemKey: string, what = 'type a new item'): void {
+export function needTyping(stage: Stage<unknown>, itemKey: string, what = 'add an item with the keyboard'): void {
   if (!inTree(itemKey)) stage.cannotPlay(`You can't ${what} in this view. Try Natural.`);
 }
 

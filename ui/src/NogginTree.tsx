@@ -63,7 +63,7 @@ import { resolveEffectiveSkillMode } from './internal/skillMenu';
 import { useSkillExecution } from './NogginSkillsProvider';
 import { findById, isLinkEntry, itemFor, parentOfId, prerequisitesOf, rowIdNear } from './treeOps';
 import { useSetting } from './settings';
-import { useMotion, type Motion } from './internal/animations';
+import { useMotion } from './internal/animations';
 import { noteChatLaunch } from './internal/effects/launches';
 import { useMoments } from './internal/effects/useMoments';
 import { quickAddSpot, type WorkOptions } from './work.js';
@@ -445,9 +445,6 @@ function findCanonicalLineage(nodes: readonly NogginNode[], itemKey: string): No
 
 const NO_HIDDEN_STATES: readonly HiddenStateEntry[] = [];
 
-/** Whether the shared journey framework is handling what comes and goes. */
-const usesJourneyFramework = (motion: Motion) => motion.effect !== null && !motion.isStill();
-
 export function NogginTree(props: NogginTreeProps) {
   const settingsLocation = props.fileId ?? props.actions.noggin.location ?? undefined;
   const viewStateKey = settingsLocation ?? '';
@@ -808,10 +805,6 @@ export function NogginTree(props: NogginTreeProps) {
       revealNonce={revealNonce}
       onInlineNotificationKeysChange={handleTreeInlineNotifKeys}
       onRevealInView={revealInView}
-      treeRootRef={rootElRef}
-      rootFlightLayerRef={rootFlightLayerRef}
-      motion={motion}
-      isYou={isYou}
       onDropping={noteAdding.dropping}
     />
   );
@@ -834,7 +827,7 @@ export function NogginTree(props: NogginTreeProps) {
         {renderChrome(body)}
         <div
           ref={rootFlightLayerRef}
-          className="noggin-attention-flight-layer noggin-attention-flight-layer--root"
+          className="noggin-attention-flight-layer"
           aria-hidden="true"
         />
       </div>
@@ -859,17 +852,12 @@ function InteractiveTree(props: NogginTreeProps & {
   revealNonce: number;
   onInlineNotificationKeysChange?: (keys: ReadonlySet<string>) => void;
   onRevealInView?: (id: string, view: TreeView) => void;
-  treeRootRef: MutableRefObject<HTMLDivElement | null>;
-  rootFlightLayerRef: MutableRefObject<HTMLDivElement | null>;
-  motion: Motion;
-  isYou: (id: string | undefined) => boolean;
   /** The user dropped the item with this key in another place. */
   onDropping: (key: string) => void;
 }) {
   const {
     nodes, fileId, viewStateKey, selectedId, renamingId, rowHeight = 22, indent = 14, listWidth, listHeight,
     wrap: requestedWrap = false, view, show, search, hiddenStates, peekedKeys, collaborator, filterActions, autoFold, foldNowRef, expandAllRef, collapseAllRef, revealRef, revealNonce, onInlineNotificationKeysChange, onRevealInView,
-    treeRootRef, rootFlightLayerRef, motion, isYou,
   } = props;
   const treeRef = useRef<TreeApi<NogginNode> | null>(null);
   const searchTerm = search.trim().toLowerCase();
@@ -1866,315 +1854,6 @@ function InteractiveTree(props: NogginTreeProps & {
     onInlineNotificationKeysChange?.(inlineNotificationKeys);
   }, [onInlineNotificationKeysChange, inlineNotificationKeys]);
 
-  // Overlay layers + FLIP animation state for gliding collaborator chips smoothly
-  // between rows (clipped to `.noggin-tree-body`) and between the
-  // Collaborators strip and tree rows (spanning `.noggin-tree-root`).
-  const flightLayerRef = useRef<HTMLDivElement | null>(null);
-  const hasInitializedFlightRef = useRef(false);
-  const prevAttentionPosRef = useRef<Map<string, {
-    rowId: string;
-    visibleIndex: number | undefined;
-    rect: { left: number; top: number; width: number; height: number } | null;
-    scrollTop: number;
-    snapshotEl: HTMLElement | null;
-  }>>(new Map());
-  const isYouRef = useRef(isYou);
-  isYouRef.current = isYou;
-  const activeFlightsRef = useRef<Map<string, {
-    el: HTMLElement;
-    anim: Animation;
-    targetEl: HTMLElement | null;
-  }>>(new Map());
-  const prevFlightMountRef = useRef<string>(mountKey);
-
-  const cancelAllFlights = useCallback(() => {
-    for (const f of activeFlightsRef.current.values()) {
-      try { f.anim.cancel(); } catch { /* ignore */ }
-      f.el.remove();
-      f.targetEl?.removeAttribute('data-flying');
-    }
-    activeFlightsRef.current.clear();
-  }, []);
-
-  useEffect(() => () => cancelAllFlights(), [cancelAllFlights]);
-
-  useLayoutEffect(() => {
-    if (prevFlightMountRef.current !== mountKey) {
-      prevFlightMountRef.current = mountKey;
-      hasInitializedFlightRef.current = false;
-      cancelAllFlights();
-      prevAttentionPosRef.current.clear();
-      return;
-    }
-
-    const treeRoot = treeRootRef.current;
-    const treeBody = containerRef.current;
-    const bodyLayer = flightLayerRef.current;
-    const rootLayer = rootFlightLayerRef.current;
-    if (!treeBody || !bodyLayer) return;
-
-    const bodyLayerRect = bodyLayer.getBoundingClientRect();
-    const rootLayerRect = rootLayer ? rootLayer.getBoundingClientRect() : bodyLayerRect;
-    const bodyOffsetX = bodyLayerRect.left - rootLayerRect.left;
-    const bodyOffsetY = bodyLayerRect.top - rootLayerRect.top;
-    const currentScrollTop = treeRef.current?.listEl.current?.scrollTop ?? 0;
-
-    const mountedChips = new Map<string, HTMLElement>();
-    treeBody.querySelectorAll<HTMLElement>('[data-attention-by]').forEach((el) => {
-      const by = el.getAttribute('data-attention-by');
-      if (by) mountedChips.set(by, el);
-    });
-
-    const tabChips = new Map<string, HTMLElement>();
-    treeRoot?.querySelectorAll<HTMLElement>('[data-collaborator-tab-id]').forEach((el) => {
-      const by = el.getAttribute('data-collaborator-tab-id');
-      if (by) tabChips.set(by, el);
-    });
-    const overflowChip = treeRoot?.querySelector<HTMLElement>('[data-collaborator-overflow]') ?? null;
-
-    // The chosen effect shows where chats go instead (internal/effects).
-    const isStill = motion.isStill() || usesJourneyFramework(motion);
-    const canAnimateBody = !isStill && typeof bodyLayer.animate === 'function' && bodyLayerRect.height > 0;
-    const canAnimateRoot = !isStill && Boolean(rootLayer) && typeof rootLayer!.animate === 'function' && rootLayerRect.height > 0;
-
-    const cloneChipForFlight = (source: HTMLElement): HTMLElement => {
-      const clone = source.cloneNode(true) as HTMLElement;
-      clone.removeAttribute('data-attention-by');
-      clone.removeAttribute('data-attention-row');
-      clone.removeAttribute('data-flying');
-      clone.removeAttribute('id');
-      clone.removeAttribute('aria-describedby');
-      clone.classList.add('noggin-attention-flight-chip');
-      return clone;
-    };
-
-    const tabFlightDuration = (dist: number) => Math.round(Math.min(1000, Math.max(720, 560 + dist * 0.65)));
-    const TAB_FLIGHT_EASING = 'cubic-bezier(0.32, 0, 0.18, 1)';
-
-    const launchFlight = (
-      by: string,
-      targetLayer: HTMLElement,
-      flyEl: HTMLElement,
-      targetEl: HTMLElement | null,
-      keyframes: Keyframe[],
-      duration = 360,
-      easing = 'cubic-bezier(0.22, 1, 0.36, 1)',
-    ) => {
-      // The user is already where they do something, so nothing brings them there.
-      if (isYouRef.current(by)) return;
-      targetLayer.appendChild(flyEl);
-      targetEl?.setAttribute('data-flying', 'true');
-      const anim = flyEl.animate(keyframes, {
-        duration,
-        easing,
-        fill: 'forwards',
-      });
-      const entry = { el: flyEl, anim, targetEl };
-      activeFlightsRef.current.set(by, entry);
-      const cleanup = () => {
-        flyEl.remove();
-        if (activeFlightsRef.current.get(by) === entry) {
-          entry.targetEl?.removeAttribute('data-flying');
-          activeFlightsRef.current.delete(by);
-        }
-      };
-      anim.onfinish = cleanup;
-      anim.oncancel = cleanup;
-    };
-
-    // Collaborators leaving the tree fly back up to park on their top-tab chip.
-    for (const [by, prev] of prevAttentionPosRef.current) {
-      if (attention.byCollaborator.has(by)) continue;
-      prevAttentionPosRef.current.delete(by);
-
-      let fromRoot: { left: number; top: number; height: number } | null = null;
-      let parkClone: HTMLElement | null = null;
-      const running = activeFlightsRef.current.get(by);
-      if (running) {
-        const r = running.el.getBoundingClientRect();
-        fromRoot = {
-          left: r.left - rootLayerRect.left,
-          top: r.top - rootLayerRect.top,
-          height: r.height,
-        };
-        parkClone = running.el.cloneNode(true) as HTMLElement;
-        activeFlightsRef.current.delete(by);
-        try { running.anim.cancel(); } catch { /* ignore */ }
-        running.el.remove();
-        running.targetEl?.removeAttribute('data-flying');
-      } else if (prev.rect && prev.snapshotEl) {
-        const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
-        const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
-        if (inBounds) {
-          fromRoot = {
-            left: bodyOffsetX + prev.rect.left,
-            top: bodyOffsetY + adjustedTop,
-            height: prev.rect.height,
-          };
-          parkClone = prev.snapshotEl.cloneNode(true) as HTMLElement;
-        }
-      }
-
-      const tabEl = tabChips.get(by) ?? overflowChip;
-      if (canAnimateRoot && rootLayer && tabEl && fromRoot && parkClone) {
-        const tabR = tabEl.getBoundingClientRect();
-        if (tabR.width > 0 && tabR.height > 0) {
-          const endLeft = tabR.left - rootLayerRect.left;
-          const endTop = (tabR.top - rootLayerRect.top) + (tabR.height - fromRoot.height) / 2;
-          const dist = Math.hypot(endLeft - fromRoot.left, endTop - fromRoot.top);
-          if (dist >= 2) {
-            launchFlight(by, rootLayer, parkClone, null, [
-              { transform: `translate3d(${fromRoot.left}px, ${fromRoot.top}px, 0)`, opacity: 1 },
-              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0.92, offset: 0.85 },
-              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 0 },
-            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
-          }
-        }
-      }
-    }
-
-    for (const [by, placed] of attention.byCollaborator) {
-      const prev = prevAttentionPosRef.current.get(by);
-      const chipEl = mountedChips.get(by) ?? null;
-      const nextIdx = attention.visibleIndexById.get(placed.renderedRowId);
-      const toRect = chipEl ? (() => {
-        const r = chipEl.getBoundingClientRect();
-        return {
-          left: r.left - bodyLayerRect.left,
-          top: r.top - bodyLayerRect.top,
-          width: r.width,
-          height: r.height,
-        };
-      })() : null;
-      const snapshotEl = chipEl ? cloneChipForFlight(chipEl) : null;
-
-      if (!prev) {
-        // Newly appearing in the tree: fly down from its parked chip in the top
-        // Collaborators tab (or smoothly retarget if mid-way through parking).
-        const running = activeFlightsRef.current.get(by);
-        if (running && chipEl && toRect && canAnimateRoot && rootLayer) {
-          const r = running.el.getBoundingClientRect();
-          const startLeft = r.left - rootLayerRect.left;
-          const startTop = r.top - rootLayerRect.top;
-          activeFlightsRef.current.delete(by);
-          try { running.anim.cancel(); } catch { /* ignore */ }
-          running.el.remove();
-          running.targetEl?.removeAttribute('data-flying');
-          const endLeft = bodyOffsetX + toRect.left;
-          const endTop = bodyOffsetY + toRect.top;
-          const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
-          if (dist >= 2) {
-            const flyEl = cloneChipForFlight(chipEl);
-            launchFlight(by, rootLayer, flyEl, chipEl, [
-              { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.95 },
-              { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
-            ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
-          }
-        } else if (hasInitializedFlightRef.current && chipEl && toRect && canAnimateRoot && rootLayer) {
-          const tabEl = tabChips.get(by);
-          if (tabEl) {
-            const tabR = tabEl.getBoundingClientRect();
-            if (tabR.width > 0 && tabR.height > 0) {
-              const startLeft = tabR.left - rootLayerRect.left;
-              const startTop = (tabR.top - rootLayerRect.top) + (tabR.height - toRect.height) / 2;
-              const endLeft = bodyOffsetX + toRect.left;
-              const endTop = bodyOffsetY + toRect.top;
-              const dist = Math.hypot(endLeft - startLeft, endTop - startTop);
-              if (dist >= 2) {
-                const flyEl = cloneChipForFlight(chipEl);
-                launchFlight(by, rootLayer, flyEl, chipEl, [
-                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0.85 },
-                  { transform: `translate3d(${endLeft}px, ${endTop}px, 0)`, opacity: 1 },
-                ], tabFlightDuration(dist), TAB_FLIGHT_EASING);
-              }
-            }
-          }
-        }
-      } else if (prev.rowId !== placed.renderedRowId && canAnimateBody) {
-        let fromCoords: { left: number; top: number; width: number; height: number; offscreen: boolean } | null = null;
-        const running = activeFlightsRef.current.get(by);
-        if (running) {
-          const r = running.el.getBoundingClientRect();
-          fromCoords = {
-            left: r.left - bodyLayerRect.left,
-            top: r.top - bodyLayerRect.top,
-            width: r.width,
-            height: r.height,
-            offscreen: false,
-          };
-          activeFlightsRef.current.delete(by);
-          try { running.anim.cancel(); } catch { /* ignore */ }
-          running.el.remove();
-          running.targetEl?.removeAttribute('data-flying');
-        } else if (prev.rect) {
-          const adjustedTop = prev.rect.top - (currentScrollTop - prev.scrollTop);
-          const inBounds = adjustedTop + prev.rect.height >= 0 && adjustedTop <= bodyLayerRect.height;
-          fromCoords = inBounds
-            ? { left: prev.rect.left, top: adjustedTop, width: prev.rect.width, height: prev.rect.height, offscreen: false }
-            : {
-                left: prev.rect.left,
-                top: adjustedTop < 0 ? -prev.rect.height : bodyLayerRect.height,
-                width: prev.rect.width,
-                height: prev.rect.height,
-                offscreen: true,
-              };
-        } else if (prev.visibleIndex !== undefined && nextIdx !== undefined) {
-          const h = toRect?.height ?? 18;
-          fromCoords = {
-            left: toRect?.left ?? 0,
-            top: prev.visibleIndex < nextIdx ? -h : bodyLayerRect.height,
-            width: toRect?.width ?? 0,
-            height: h,
-            offscreen: true,
-          };
-        }
-
-        if (toRect && chipEl && fromCoords) {
-          const startLeft = fromCoords.offscreen ? toRect.left : fromCoords.left;
-          const startTop = fromCoords.top;
-          if (Math.hypot(toRect.left - startLeft, toRect.top - startTop) >= 2) {
-            const flyEl = cloneChipForFlight(chipEl);
-            const keyframes: Keyframe[] = fromCoords.offscreen
-              ? [
-                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)`, opacity: 0 },
-                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)`, opacity: 1 },
-                ]
-              : [
-                  { transform: `translate3d(${startLeft}px, ${startTop}px, 0)` },
-                  { transform: `translate3d(${toRect.left}px, ${toRect.top}px, 0)` },
-                ];
-            launchFlight(by, bodyLayer, flyEl, chipEl, keyframes);
-          }
-        } else if (!toRect && prev.snapshotEl && fromCoords && !fromCoords.offscreen && nextIdx !== undefined) {
-          const endTop = prev.visibleIndex !== undefined && nextIdx < prev.visibleIndex
-            ? -fromCoords.height
-            : bodyLayerRect.height;
-          const flyEl = prev.snapshotEl.cloneNode(true) as HTMLElement;
-          launchFlight(by, bodyLayer, flyEl, null, [
-            { transform: `translate3d(${fromCoords.left}px, ${fromCoords.top}px, 0)`, opacity: 1 },
-            { transform: `translate3d(${fromCoords.left}px, ${endTop}px, 0)`, opacity: 0 },
-          ]);
-        }
-      } else if (prev.rowId === placed.renderedRowId) {
-        const running = activeFlightsRef.current.get(by);
-        if (running && chipEl) {
-          running.targetEl = chipEl;
-          chipEl.setAttribute('data-flying', 'true');
-        }
-      }
-
-      prevAttentionPosRef.current.set(by, {
-        rowId: placed.renderedRowId,
-        visibleIndex: nextIdx,
-        rect: toRect,
-        scrollTop: currentScrollTop,
-        snapshotEl: snapshotEl ?? prev?.snapshotEl ?? null,
-      });
-    }
-
-    hasInitializedFlightRef.current = true;
-  }, [attention, mountKey, view, cancelAllFlights, motion]);
-
   const streamAnchorKeys = useStreamAnchorKeys(props.actions.noggin.location, nodes);
 
   const rowContextValue = useMemo<RowContextValue>(() => ({
@@ -2410,11 +2089,6 @@ function InteractiveTree(props: NogginTreeProps & {
             {NodeRow}
           </ArboristTree>
         </RowContext.Provider>
-        <div
-          ref={flightLayerRef}
-          className="noggin-attention-flight-layer"
-          aria-hidden="true"
-        />
         {/* Host-override path only. The Radix default mounts its menu
             inline per row via TreeRowContextMenu and doesn't reach here. */}
         {usingHostMenu && hostMenuEntries && menuState && props.renderContextMenu?.({

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { openMemoryNoggin } from '@noggin/engine/providers/memory';
@@ -601,7 +601,7 @@ describe('PhantomChildInput and item flyout "+"', () => {
     await user.click(screen.getByRole('button', { name: 'Add inside' }));
 
     const phantom = await screen.findByTestId('noggin-phantom-child');
-    expect(phantom).toHaveAttribute('data-parent-key', parentKey);
+    expect(phantom).toHaveAttribute('data-adding-from', parentKey);
     // Nothing persisted yet while phantom is uncommitted
     expect(noggin.childrenOf(parentKey)).toHaveLength(0);
 
@@ -615,6 +615,76 @@ describe('PhantomChildInput and item flyout "+"', () => {
     const child = noggin.childrenOf(parentKey)[0]!;
     expect('title' in child ? child.title : null).toBe('Subtask from flyout');
     expect(screen.queryByTestId('noggin-phantom-child')).toBeNull();
+  });
+});
+
+describe.each(['orient', 'timeline'])('Adding beside an item in the %s view', (view) => {
+  async function open() {
+    const noggin = withBy(await openMemoryNoggin());
+    for (const title of ['Alpha', 'Beta', 'Gamma']) await noggin.add({ title });
+    const store = settingsStore();
+    await store.set('tree.view', view, noggin.location);
+    const actions = createNogginActions(noggin);
+    function Harness() {
+      const [nodes, setNodes] = useState(() => projectTree(noggin));
+      const [selectedId, setSelectedId] = useState<string | null>(null);
+      useEffect(() => {
+        const changes = noggin.onDidChange(() => setNodes(projectTree(noggin)));
+        return () => changes.dispose();
+      }, []);
+      return (
+        <NogginTree
+          nodes={nodes} fileId={noggin.location} selectedId={selectedId} actions={actions} onSelect={setSelectedId}
+          listWidth={640} listHeight={320}
+        />
+      );
+    }
+    render(<NogginSettingsProvider store={store}><Harness /></NogginSettingsProvider>);
+    const titles = () => noggin.childrenOf(null).map((item) => ('title' in item ? item.title : null));
+    const addFrom = async (title: string, command: string) => {
+      await userEvent.click(screen.getByText(title));
+      const row = screen.getByText(title).closest<HTMLElement>('[data-item-key]')!;
+      await userEvent.click(within(row).getByRole('button', { name: 'More actions' }));
+      await userEvent.click(await screen.findByRole('button', { name: command }));
+      return screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'New item title' });
+    };
+    return { noggin, titles, addFrom };
+  }
+
+  it.each([
+    ['Add above', ['Alpha', 'Named', 'Beta', 'Gamma']],
+    ['Add below', ['Alpha', 'Beta', 'Named', 'Gamma']],
+  ])('%s adds nothing until the new item has a name', async (command, expected) => {
+    const { titles, addFrom } = await open();
+    fireEvent.keyDown(await addFrom('Beta', command), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('noggin-phantom-child')).toBeNull());
+    expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']);
+
+    const input = await addFrom('Beta', command);
+    const phantom = screen.getByTestId('noggin-phantom-child');
+    const order = phantom.compareDocumentPosition(screen.getByText('Beta'));
+    expect(order).toBe(command === 'Add above' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING);
+    expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    fireEvent.change(input, { target: { value: 'Named' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(titles()).toEqual(expected));
+    expect(screen.queryByTestId('noggin-phantom-child')).toBeNull();
+  });
+
+  it('keeps what the user is typing when something else changes, and the order they add items in', async () => {
+    const { noggin, titles, addFrom } = await open();
+    const input = await addFrom('Alpha', 'Add below');
+    fireEvent.change(input, { target: { value: 'First' } });
+    await act(async () => { await noggin.add({ title: 'From a chat' }); });
+    await act(async () => { await noggin.edit({ key: noggin.childrenOf(null)[0]!.key, status: 'in_progress' }); });
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue('First');
+
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true }); });
+    expect(input).toHaveValue('');
+    fireEvent.change(input, { target: { value: 'Second' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'First', 'Second', 'Beta', 'Gamma', 'From a chat']));
   });
 });
 

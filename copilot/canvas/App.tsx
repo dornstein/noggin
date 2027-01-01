@@ -845,7 +845,7 @@ function CanvasAppInner({
     }
     const cid = connectedSession?.collaboratorId?.trim();
     if (cid && connectedSession) {
-      map.set(cid, connectedSession);
+      map.set(cid, { ...map.get(cid), ...connectedSession });
     }
     return map;
   }, [sessionInfo, connectedSession]);

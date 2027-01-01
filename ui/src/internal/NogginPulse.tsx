@@ -5,7 +5,6 @@
 
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -40,7 +39,7 @@ import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
 import { ItemCards } from './ItemCards';
 import { useNotificationsForNoggin } from '../NogginNotificationsProvider';
-import { PhantomChildInput } from './QuickAddPill';
+import { PhantomChildInput, scrollToPhantom, type AddPlace } from './QuickAddPill';
 import { rowLabelText, type TreeRowLabel } from './TreeToolbar';
 import type { TreeView } from './treeViews';
 import { TimelineChangeMark } from './TimelineChangeMark';
@@ -59,6 +58,7 @@ import {
   type TimelineChange,
 } from './timelineView';
 import { useCollaboratorNamer } from '../you';
+import { useHeld } from './useHeld';
 import { getNogginViewStates } from './viewStateStore';
 
 const NOTE_EXPAND_THRESHOLD = 130;
@@ -119,6 +119,7 @@ export function NogginPulse({
   const [menuState, setMenuState] = useState<{
     position: { x: number; y: number };
     itemKey: string;
+    burstId: string;
   } | null>(null);
   const closeMenu = useCallback(() => setMenuState(null), []);
 
@@ -167,10 +168,19 @@ export function NogginPulse({
     return out;
   }, [recent, collaboratorId, homeByKey, hasSearch, term]);
 
-  const days = useMemo(
+  /** The item the user is typing in, and the row they added it from. */
+  const [adding, setAdding] = useState<{ burstId: string; itemKey: string; place: AddPlace } | null>(null);
+
+  useLayoutEffect(() => {
+    setAdding(null);
+  }, [fileKey, noggin]);
+
+  const liveDays = useMemo(
     () => projectPulseDays(nodes, filteredEvents),
     [nodes, filteredEvents],
   );
+  // Each change can regroup the rows.
+  const days = useHeld(liveDays, JSON.stringify([fileKey, collaboratorId, term]), () => adding !== null);
 
   // An item can have a row in several groups. Its cards go on the newest only.
   const cardRowIds = useMemo<ReadonlyMap<string, string>>(() => {
@@ -192,10 +202,6 @@ export function NogginPulse({
     onInlineNotificationKeysChange?.(new Set(cardRowIds.keys()));
   }, [onInlineNotificationKeysChange, cardRowIds]);
 
-  const [phantomChild, setPhantomChild] = useState<{ burstId: string; itemKey: string } | null>(null);
-  useEffect(() => {
-    setPhantomChild(null);
-  }, [fileKey, noggin]);
 
   const toggleNoteExpanded = useCallback((noteId: string) => {
     setExpandedNotes((prev) => {
@@ -206,12 +212,13 @@ export function NogginPulse({
     });
   }, []);
 
-  const cardOptionsFor = useCallback((itemKey: string, burstId?: string): ItemCardOptions => ({
+  const cardOptionsFor = useCallback((itemKey: string, burstId: string): ItemCardOptions => ({
     actions,
     key: itemKey,
-    onAddChild: burstId && !isActionsReadOnly(actions)
-      ? () => setPhantomChild({ burstId, itemKey })
-      : undefined,
+    ...(isActionsReadOnly(actions) ? {} : {
+      onAddChild: () => setAdding({ burstId, itemKey, place: { parentKey: itemKey } }),
+      onAddSibling: (place) => setAdding({ burstId, itemKey, place }),
+    }),
     onOpenDetails: onOpenDetails ? () => onOpenDetails(itemKey) : undefined,
     reveal: onRevealInView
       ? { view: 'timeline', onReveal: (target) => onRevealInView(itemKey, target) }
@@ -221,9 +228,9 @@ export function NogginPulse({
     onStartNewSession,
   }), [actions, onOpenDetails, onRevealInView, skills, onRunSkill, onStartNewSession]);
 
-  const buildMenuEntries = useCallback((itemKey: string, onAfterClick: () => void): readonly TreeContextMenuEntry[] => (
+  const buildMenuEntries = useCallback((itemKey: string, burstId: string, onAfterClick: () => void): readonly TreeContextMenuEntry[] => (
     buildItemCommands({
-      ...cardOptionsFor(itemKey),
+      ...cardOptionsFor(itemKey, burstId),
       onCopyAsLink: actions.copiedReference.set,
       linkSourceKey: actions.copiedReference.get(),
       onAfterMenuClick: onAfterClick,
@@ -232,13 +239,13 @@ export function NogginPulse({
 
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
-    return buildMenuEntries(menuState.itemKey, closeMenu);
+    return buildMenuEntries(menuState.itemKey, menuState.burstId, closeMenu);
   }, [menuState, buildMenuEntries, closeMenu]);
 
-  const openHostMenu = (e: MouseEvent, itemKey: string) => {
+  const openHostMenu = (e: MouseEvent, itemKey: string, burstId: string) => {
     e.preventDefault();
     onSelect(itemKey);
-    setMenuState({ position: { x: e.clientX, y: e.clientY }, itemKey });
+    setMenuState({ position: { x: e.clientX, y: e.clientY }, itemKey, burstId });
   };
 
   const handleRowKeyDown = (e: KeyboardEvent, item: PulseFoldedItem) => {
@@ -250,7 +257,7 @@ export function NogginPulse({
     }
   };
 
-  const wrapItemMenu = (item: PulseFoldedItem, element: ReactElement<HTMLAttributes<HTMLElement>>, burstId?: string): ReactElement => {
+  const wrapItemMenu = (item: PulseFoldedItem, element: ReactElement<HTMLAttributes<HTMLElement>>, burstId: string): ReactElement => {
     if (!item.node || usingHostMenu) return element;
     return (
       <ItemContextCard
@@ -378,7 +385,7 @@ export function NogginPulse({
                             } : undefined}
                             onKeyDown={(e) => handleRowKeyDown(e, item)}
                             onContextMenu={usingHostMenu && !isDeleted
-                              ? (e) => openHostMenu(e, item.itemKey)
+                              ? (e) => openHostMenu(e, item.itemKey, burst.id)
                               : undefined}
                             {...externalItemDragProps(isDeleted ? null : item.node, onRowDragStart)}
                           >
@@ -469,12 +476,24 @@ export function NogginPulse({
                           </div>
                         );
 
-                        const showPhantom = !isDeleted
-                          && phantomChild?.burstId === burst.id
-                          && phantomChild?.itemKey === item.itemKey;
+                        const addingHere = adding?.burstId === burst.id && adding.itemKey === item.itemKey;
+                        const addingRow = addingHere && (
+                          <div
+                            ref={scrollToPhantom}
+                            className={cn('noggin-phantom-pulse-row', adding.place.parentKey && 'is-inside')}
+                          >
+                            <PhantomChildInput
+                              {...adding.place}
+                              onCommit={actions.quickAdd}
+                              onCancel={() => setAdding(null)}
+                            />
+                          </div>
+                        );
+                        const addingAbove = addingHere && Boolean(adding.place.beforeKey);
 
                         return (
                           <li key={item.id} className="noggin-pulse-list-item">
+                            {addingAbove && addingRow}
                             {wrapItemMenu(item, rowEl, burst.id)}
                             {item.node && cardRowIds.get(item.itemKey) === item.id && (
                               <ItemCards
@@ -487,15 +506,7 @@ export function NogginPulse({
                                 hasMarker={isStream}
                               />
                             )}
-                            {showPhantom && (
-                              <div className="noggin-phantom-pulse-row">
-                                <PhantomChildInput
-                                  parentKey={item.itemKey}
-                                  onCommit={actions.quickAdd}
-                                  onCancel={() => setPhantomChild(null)}
-                                />
-                              </div>
-                            )}
+                            {!addingAbove && addingRow}
                           </li>
                         );
                       })}

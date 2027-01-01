@@ -1781,7 +1781,10 @@
   background-color: transparent;
 }
 .noggin-phantom-pulse-row {
-  padding: 2px 6px 4px 28px;
+  padding: 2px 6px 4px var(--noggin-pulse-row-left);
+}
+.noggin-phantom-pulse-row.is-inside {
+  padding-left: 28px;
 }
 .noggin-phantom-child {
   display: flex;
@@ -3131,9 +3134,6 @@
   transition: opacity 200ms ease-out;
   animation: noggin-row-activity-in 150ms ease-out;
 }
-.noggin-row .noggin-row-activity[data-flying="true"] {
-  visibility: hidden;
-}
 .noggin-row.drop-into .noggin-row-activity {
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -3143,26 +3143,7 @@
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 20;
-}
-.noggin-attention-flight-layer--root {
   z-index: 25;
-}
-.noggin-attention-flight-chip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  margin: 0;
-  max-width: min(180px, 40vw);
-  pointer-events: none;
-  will-change: transform, opacity;
-  background-color: var(--noggin-elevated-bg, var(--noggin-canvas-bg));
-  box-shadow: 0 2px 8px color-mix(in srgb, #000 22%, transparent);
-  animation: none !important;
-}
-.noggin-attention-flight-chip *,
-.noggin-row-activity[data-flying="true"] .noggin-collaborator-action-icon * {
-  animation: none !important;
 }
 @keyframes noggin-row-activity-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -10957,7 +10938,7 @@ button.noggin-notif-item:focus-visible {
   height: 100%;
   pointer-events: none;
 }
-.noggin-attention-flight-layer--root:has(> .noggin-effect-canvas) {
+.noggin-attention-flight-layer:has(> .noggin-effect-canvas) {
   z-index: 60;
 }
 [data-effect-wait] {

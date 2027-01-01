@@ -134,7 +134,7 @@ export function place(ghost: HTMLElement, box: Box): void {
 /** Attributes other code finds things by. A copy mustn't be found. */
 const NAMES_IT = [
   'id', 'tabindex', 'data-row-id', 'data-item-key', 'data-attention-by', 'data-attention-row', 'data-notification-id',
-  'data-notification-by', 'data-collaborator-tab-id', 'data-collaborator-overflow', 'data-state-filter', 'data-flying',
+  'data-notification-by', 'data-collaborator-tab-id', 'data-collaborator-overflow', 'data-state-filter',
   'data-effect-wait', 'data-effect-plain', 'data-effect-landed',
 ];
 

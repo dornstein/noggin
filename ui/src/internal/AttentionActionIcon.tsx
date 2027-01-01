@@ -3,7 +3,7 @@
 // scribbling pencil + hairline for `write`. Staggered per collaborator via
 // a deterministic negative CSS delay so multiple chips never animate in
 // lockstep. CollaboratorChip omits it once presence is idle/inactive. Pauses
-// via CSS during chip flight and prefers-reduced-motion.
+// via CSS for prefers-reduced-motion.
 
 import type { CSSProperties } from 'react';
 import { cn } from '../cn';

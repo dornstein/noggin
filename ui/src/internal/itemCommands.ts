@@ -59,6 +59,8 @@ export interface BuildItemCommandsOptions {
   readonly reveal?: ItemReveal;
   /** Trigger inline phantom child creation under this item. */
   readonly onAddChild?: () => void;
+  /** Ask for a new sibling's title in place, for surfaces that can't show a new untitled row. */
+  readonly onAddSibling?: (place: { beforeKey: NogginItemKey } | { afterKey: NogginItemKey }) => void;
   /** Trigger inline rename for this item. Omit when the surface cannot rename inline. */
   readonly onRequestRename?: (key: NogginItemKey) => void;
   /** Custom key-copy handler; defaults to writing `key` to the system clipboard. */
@@ -288,18 +290,25 @@ export function buildItemCommands(opts: BuildItemCommandsOptions): ItemCommands 
     ...(skillSubmenuEntry ? [skillSubmenuEntry] : []),
   ];
 
+  const { onAddSibling } = opts;
   const addEntries: TreeContextMenuEntry[] = [
     entry('add-after', 'Sibling after', 'add',
-      { shortcut: 'Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingAfter(key); })),
+      { shortcut: 'Enter', disabled: readOnly },
+      wrapMenu(() => { void (onAddSibling ? onAddSibling({ afterKey: key }) : actions.addSiblingAfter(key)); })),
     entry('add-before', 'Sibling before', 'add',
-      { shortcut: 'Shift+Enter', disabled: readOnly }, wrapMenu(() => { void actions.addSiblingBefore(key); })),
+      { shortcut: 'Shift+Enter', disabled: readOnly },
+      wrapMenu(() => { void (onAddSibling ? onAddSibling({ beforeKey: key }) : actions.addSiblingBefore(key)); })),
     entry('add-child', 'Child', 'add',
       { shortcut: 'Ctrl+Enter', disabled: readOnly },
       wrapMenu(opts.onAddChild ?? (() => { void actions.addChild(key); }))),
     entry('add-first', 'First sibling', 'add',
-      { shortcut: 'Ctrl+Home', disabled: readOnly }, wrapMenu(() => { void actions.addFirstSibling(key); })),
+      { shortcut: 'Ctrl+Home', disabled: readOnly },
+      wrapMenu(() => { void (onAddSibling ? onAddSibling({ beforeKey: siblings[0]!.key }) : actions.addFirstSibling(key)); })),
     entry('add-last', 'Last sibling', 'add',
-      { shortcut: 'Ctrl+End', disabled: readOnly }, wrapMenu(() => { void actions.addLastSibling(key); })),
+      { shortcut: 'Ctrl+End', disabled: readOnly },
+      wrapMenu(() => {
+        void (onAddSibling ? onAddSibling({ afterKey: siblings[siblings.length - 1]!.key }) : actions.addLastSibling(key));
+      })),
   ];
 
   const moveEntries: TreeContextMenuEntry[] = [

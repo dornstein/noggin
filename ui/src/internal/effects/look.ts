@@ -15,8 +15,8 @@ export interface RowLook extends Placed {
   key: string;
   /** Its own key. A link's isn't the key of the item it shows. */
   entry: string;
-  /** Set on a field the user types a new item into: the item it goes in. It has no key. */
-  addingTo: string | null;
+  /** Set on a field the user types a new item into: the item it goes in or beside. It has no key. */
+  addingFrom: string | null;
   /** Where its words start and end. */
   words: { x0: number; x1: number };
   titleBox: Box | null;
@@ -63,9 +63,9 @@ const shiftBox = (box: Box, by: number): Box => ({ ...box, y0: box.y0 + by, y1: 
 const FIELD = '.noggin-tree-body .noggin-phantom-child';
 const ROWS = `.noggin-tree-body [data-item-key], .noggin-tree-body [data-flow-group], ${FIELD}`;
 const HEADINGS = '[data-orient-role], .noggin-orient-group-header, .noggin-orient-scope-pill';
-const addingTo = (el: HTMLElement) => (el.matches(FIELD) ? el.dataset.parentKey ?? null : null);
+const addingFrom = (el: HTMLElement) => (el.matches(FIELD) ? el.dataset.addingFrom ?? null : null);
 export const idOfRow = (el: HTMLElement) => (
-  el.dataset.rowId ?? el.dataset.itemKey ?? el.dataset.flowGroup ?? `adding:${addingTo(el) ?? ''}`
+  el.dataset.rowId ?? el.dataset.itemKey ?? el.dataset.flowGroup ?? `adding:${addingFrom(el) ?? ''}`
 );
 export const entryOfRow = (el: HTMLElement) => (el.dataset.rowId ? keyFromRowId(el.dataset.rowId) : el.dataset.itemKey ?? '');
 /** What journeys about a row are called. */
@@ -217,7 +217,7 @@ export class Page {
         if (chipBox) chips.set(chip.dataset.attentionBy!, { el: chip, box: chipBox });
       }
       rows.push({
-        el, box, chips, id: idOfRow(el), key: el.dataset.itemKey ?? '', entry: entryOfRow(el), addingTo: addingTo(el),
+        el, box, chips, id: idOfRow(el), key: el.dataset.itemKey ?? '', entry: entryOfRow(el), addingFrom: addingFrom(el),
         words: this.words(el, box), titleBox: this.box(this.title(el)), icon: this.box(this.icon(el)), iconCopy: this.copyOfIcon(el),
         isOpen: el.closest('[role="treeitem"]')?.getAttribute('aria-expanded') === 'true',
       });
@@ -231,7 +231,7 @@ export class Page {
       const known = rows.find((row) => row.el === el);
       const chips = new Map([...(known?.chips ?? []), [chip.dataset.attentionBy!, { el: chip, box: chipBox }]]);
       if (known) known.chips = chips;
-      else rows.push({ el, box, chips, id: '', key: '', entry: '', addingTo: null, words: box, titleBox: null, icon: null, iconCopy: null, isOpen: false });
+      else rows.push({ el, box, chips, id: '', key: '', entry: '', addingFrom: null, words: box, titleBox: null, icon: null, iconCopy: null, isOpen: false });
     }
     rows.sort((a, b) => a.box.y0 - b.box.y0);
     const strip = new Map<string, Placed>();

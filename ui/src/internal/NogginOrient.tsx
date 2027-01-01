@@ -42,7 +42,7 @@ import { useCollaboratorNamer } from '../you';
 import { CollaboratorChip } from './CollaboratorChip';
 import { CollaboratorHoverCard } from './CollaboratorHoverCard';
 import { ItemCardTools, ItemContextCard, type ItemCardOptions } from './ItemCard';
-import { PhantomChildInput } from './QuickAddPill';
+import { PhantomChildInput, scrollToPhantom, type AddPlace } from './QuickAddPill';
 import { ItemCards } from './ItemCards';
 import { ItemNote, shownNoteOf } from './ItemNote';
 import { NotificationCard } from './NotificationCard';
@@ -71,13 +71,16 @@ import {
   type OrientGutterRow,
   type OrientNowItem,
   type OrientPausedItem,
+  type OrientProjection,
   type OrientRecentItem,
   type OrientRole,
   type OrientShownStage,
   type OrientStream,
   type OrientStreamRecency,
   type OrientWaitingItem,
+  withAddingRow,
 } from './orientView';
+import { useHeld } from './useHeld';
 import { getNogginViewStates } from './viewStateStore';
 
 const INITIAL_STREAMS_PER_GROUP = 6;
@@ -100,6 +103,22 @@ interface OrientStage extends OrientShownStage {
   /** The top-level item a stream is in, which may not have a row of its own. */
   readonly rootKey: string | null;
   readonly folded: boolean;
+}
+
+/** What decides where an item's row is, besides what the user has opened. When it changes, a field beside the row would be lost. */
+function placeOfRow({ streams, backlog, hasBacklog, scoped }: OrientProjection, stageId: string, key: string): string {
+  const stream = streams.find(({ id }) => id === stageId);
+  const group = streams.filter(({ recency }) => recency === stream?.recency);
+  const lists: Partial<Record<OrientRole, readonly { key: string }[]>> = scoped ?? stream ?? backlog;
+  return JSON.stringify([
+    scoped?.key,
+    streams.length + (hasBacklog ? 1 : 0) > 1,
+    stream ? [stream.recency, group.indexOf(stream) < INITIAL_STREAMS_PER_GROUP] : streams.every(({ finished }) => finished),
+    ORIENT_ROLES.map((role) => {
+      const at = lists[role]?.findIndex((item) => item.key === key) ?? -1;
+      return at < 0 ? null : at < INITIAL_NEXT_LIMIT;
+    }),
+  ]);
 }
 
 /** What a waiting item is waiting on: its outline number, or how many when there are several. */
@@ -284,7 +303,7 @@ export function NogginOrient({
   noggin,
   fileKey,
   actions,
-  nodes,
+  nodes: liveNodes,
   show,
   selectedId,
   hiddenStates,
@@ -337,6 +356,7 @@ export function NogginOrient({
     position: { x: number; y: number };
     id: string;
     key: string;
+    stageId: string;
   } | null>(null);
   const closeMenu = () => setMenuState(null);
 
@@ -439,8 +459,8 @@ export function NogginOrient({
     )),
   ), [scopedNotifications.byItemKey]);
 
-  const projection = useMemo(
-    () => projectOrientation(noggin, nodes, {
+  const liveProjection = useMemo(
+    () => projectOrientation(noggin, liveNodes, {
       now: nowMs,
       hiddenStates,
       collaborator,
@@ -450,7 +470,19 @@ export function NogginOrient({
     }),
     // docTick ensures re-projection on in-place noggin mutations even if `nodes` ref didn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [noggin, nodes, nowMs, hiddenStates, collaborator, scopedKey, search, cardTimes, docTick],
+    [noggin, liveNodes, nowMs, hiddenStates, collaborator, scopedKey, search, cardTimes, docTick],
+  );
+
+  /** The item the user is typing in, and the one they added it from. */
+  const [adding, setAdding] = useState<{ stageId: string; fromKey: string; place: AddPlace } | null>(null);
+  useLayoutEffect(() => {
+    setAdding(null);
+  }, [fileKey, noggin]);
+  const { nodes, projection } = useHeld(
+    { nodes: liveNodes, projection: liveProjection },
+    JSON.stringify([fileKey, scopedKey, search, collaborator, hiddenStates]),
+    (shown) => adding !== null && placeOfRow(shown.projection, adding.stageId, adding.fromKey)
+      !== placeOfRow(liveProjection, adding.stageId, adding.fromKey),
   );
 
   // Clear stale explicit item scope if the scoped item was deleted.
@@ -850,16 +882,19 @@ export function NogginOrient({
   const cardOptionsFor = (
     id: string,
     itemKey: string,
-    addChildTarget?: { stageId: string; rowId: string },
+    stageId: string,
   ): ItemCardOptions => ({
     actions: orientActions,
     key: itemKey,
-    onAddChild: addChildTarget && !isActionsReadOnly(orientActions)
-      ? () => {
-          if (addChildTarget.rowId === HEADING) setStreamOpen(addChildTarget.stageId, true);
-          setPhantomChild({ stageId: addChildTarget.stageId, parentRowId: addChildTarget.rowId, parentKey: itemKey });
-        }
-      : undefined,
+    onAddChild: isActionsReadOnly(orientActions) ? undefined : () => {
+      if (projection.streams.some((stream) => stream.id === stageId && stream.anchorKey === itemKey)) {
+        setStreamOpen(stageId, true);
+      }
+      setAdding({ stageId, fromKey: itemKey, place: { parentKey: itemKey } });
+    },
+    onAddSibling: isActionsReadOnly(orientActions)
+      ? undefined
+      : (place) => setAdding({ stageId, fromKey: itemKey, place }),
     onOpenDetails: onOpenDetails ? () => onOpenDetails(id) : undefined,
     reveal: { view: 'orient', onReveal: (target) => onRevealInView(id, target) },
     allowStructuralMoves: false,
@@ -872,29 +907,30 @@ export function NogginOrient({
   const buildEntriesFor = (
     id: string,
     itemKey: string,
+    stageId: string,
     onAfterClick: () => void,
   ): readonly TreeContextMenuEntry[] => buildItemCommands({
-    ...cardOptionsFor(id, itemKey),
+    ...cardOptionsFor(id, itemKey, stageId),
     onCopyAsLink: orientActions.copiedReference.set,
     linkSourceKey: orientActions.copiedReference.get(),
     onAfterMenuClick: onAfterClick,
   }).menuEntries;
 
-  const openHostMenu = (e: MouseEvent<HTMLElement>, id: string, itemKey: string) => {
+  const openHostMenu = (e: MouseEvent<HTMLElement>, id: string, itemKey: string, stageId: string) => {
     e.preventDefault();
     if (id !== selectedId) onSelect(id);
-    setMenuState({ position: { x: e.clientX, y: e.clientY }, id, key: itemKey });
+    setMenuState({ position: { x: e.clientX, y: e.clientY }, id, key: itemKey, stageId });
   };
 
   const wrapItemMenu = (
     item: { id: string; key: string },
     element: ReactElement<HTMLAttributes<HTMLElement>>,
-    addChildTarget?: { stageId: string; rowId: string },
+    stageId: string,
   ): ReactNode => {
     if (usingHostMenu) return element;
     return (
       <ItemContextCard
-        options={cardOptionsFor(item.id, item.key, addChildTarget)}
+        options={cardOptionsFor(item.id, item.key, stageId)}
         hoverTools={item.id !== selectedId}
       >
         {element}
@@ -902,18 +938,9 @@ export function NogginOrient({
     );
   };
 
-  const [phantomChild, setPhantomChild] = useState<{
-    stageId: string;
-    parentRowId: string;
-    parentKey: string;
-  } | null>(null);
-  useEffect(() => {
-    setPhantomChild(null);
-  }, [fileKey, noggin]);
-
   const hostMenuEntries = useMemo<readonly TreeContextMenuEntry[] | null>(() => {
     if (!menuState) return null;
-    return buildEntriesFor(menuState.id, menuState.key, closeMenu);
+    return buildEntriesFor(menuState.id, menuState.key, menuState.stageId, closeMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuState, nodes, orientActions, scopedKey, onOpenDetails, skills, onRunSkill, onStartNewSession]);
 
@@ -1035,16 +1062,16 @@ export function NogginOrient({
 
     const { rows = [], headingKey = null } = shownStages.find((s) => s.stageId === stageId) ?? {};
     const isOpen = !stream || effectiveOpenIds.has(stageId);
-    const gutterRows: OrientGutterRow[] = [];
+    let gutterRows: readonly OrientGutterRow[] = rows;
     if (stream) {
       const anchor = nodeById.get(stream.anchorId)!;
-      gutterRows.push({
+      gutterRows = [{
         id: HEADING, kind: 'member', item: toSliceItem(anchor), role: stream.role, gutterRole: stream.role,
         depth: 0, continues: [], isLastChild: true, hasChildren: rows[0]?.depth === 1,
         gapTop: false, rootSep: false,
-      });
+      }, ...rows];
     }
-    gutterRows.push(...rows);
+    if (adding?.stageId === stageId) gutterRows = withAddingRow(gutterRows, adding.place, adding.fromKey);
     const itemIcons = (items: readonly { key: string }[]) => iconsAt(
       items.map((item) => orientPlace.item(stageId, item.key)),
       { showItemTitle: items.length > 1 },
@@ -1114,56 +1141,6 @@ export function NogginOrient({
     // A scoped view's own item has no row, so its cards have no title to line up with.
     const unplacedCards = stream ? [] : cardsAt(headingKey, HEADING);
 
-    const activePhantom = phantomChild && phantomChild.stageId === stageId ? phantomChild : null;
-    const phantomParentIdx = activePhantom
-      ? gutterRows.findIndex((r) => r.id === activePhantom.parentRowId)
-      : -1;
-    let phantomEndIdx = phantomParentIdx >= 0 ? phantomParentIdx + 1 : -1;
-    if (phantomParentIdx >= 0) {
-      const parentDepth = gutterRows[phantomParentIdx]!.depth;
-      while (phantomEndIdx < gutterRows.length && gutterRows[phantomEndIdx]!.depth > parentDepth) {
-        phantomEndIdx += 1;
-      }
-    }
-    const phantomInsertAfterIdx = phantomEndIdx > 0 ? phantomEndIdx - 1 : -1;
-
-    const renderOrientPhantomRow = () => {
-      if (!activePhantom || phantomParentIdx < 0) return null;
-      const parentRow = gutterRows[phantomParentIdx]!;
-      const phantomDepth = parentRow.depth + 1;
-      const phantomContinues = parentRow.depth === 0
-        ? []
-        : [...parentRow.continues.slice(0, parentRow.depth - 1), !parentRow.isLastChild];
-      const phantomIndentPx = GUTTER_BASE_LEFT + phantomDepth * GUTTER_INDENT;
-      return (
-        <div
-          key={`phantom:${activePhantom.parentRowId}`}
-          role="listitem"
-          className="noggin-orient-gutter-row is-phantom"
-        >
-          <div className="noggin-orient-gutter-label" aria-hidden="true" />
-          <div className="noggin-orient-gutter-cell">
-            <OrientTreeGuides
-              depth={phantomDepth}
-              continues={phantomContinues}
-              isLastChild
-              hasChildren={false}
-            />
-            <div
-              className="noggin-slice-row noggin-phantom-orient-row"
-              style={{ paddingLeft: phantomIndentPx }}
-            >
-              <PhantomChildInput
-                parentKey={activePhantom.parentKey}
-                onCommit={orientActions.quickAdd}
-                onCancel={() => setPhantomChild(null)}
-              />
-            </div>
-          </div>
-        </div>
-      );
-    };
-
     return (
       <div className="noggin-orient-stage">
         <div className="noggin-orient-body">
@@ -1174,48 +1151,69 @@ export function NogginOrient({
           )}
           {gutterRows.length > 0 && (
             <div className="noggin-orient-gutter-list" role="list" aria-label={isOpen || !openableIds.has(stageId) ? 'Stream items' : 'Collapsed stream'}>
-              {gutterRows.map((row, idx) => {
+              {gutterRows.map((row) => {
                 const rowIndentPx = GUTTER_BASE_LEFT + row.depth * GUTTER_INDENT;
-                const parentDepth = phantomParentIdx >= 0 ? gutterRows[phantomParentIdx]!.depth : -1;
-                const inPhantomSubtree = phantomParentIdx >= 0 && idx > phantomParentIdx && idx < phantomEndIdx;
-                const effectiveHasChildren = row.hasChildren || idx === phantomParentIdx;
-                const effectiveIsLastChild = inPhantomSubtree && row.depth === parentDepth + 1 && row.isLastChild
-                  ? false
-                  : row.isLastChild;
-                const effectiveContinues = inPhantomSubtree && row.depth > parentDepth + 1
-                  ? row.continues.map((c, k) => (k === parentDepth ? true : c))
-                  : row.continues;
+
+                if (row.kind === 'adding') {
+                  return (
+                    <div
+                      key={row.id}
+                      ref={scrollToPhantom}
+                      role="listitem"
+                      className={cn(
+                        'noggin-orient-gutter-row',
+                        row.gapTop && 'has-gap-top',
+                        row.rootSep && 'has-root-sep',
+                      )}
+                    >
+                      <div className="noggin-orient-gutter-label" aria-hidden="true" />
+                      <div className="noggin-orient-gutter-cell">
+                        <OrientTreeGuides
+                          depth={row.depth}
+                          continues={row.continues}
+                          isLastChild={row.isLastChild}
+                          hasChildren={false}
+                        />
+                        <div className="noggin-slice-row noggin-phantom-orient-row" style={{ paddingLeft: rowIndentPx }}>
+                          <PhantomChildInput
+                            {...adding!.place}
+                            onCommit={orientActions.quickAdd}
+                            onCancel={() => setAdding(null)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
 
                 if (row.kind === 'collapsed') {
                   const role = row.role!;
                   return (
-                    <Fragment key={row.id}>
-                      <div
-                        role="listitem"
-                        data-orient-role={role}
-                        className={cn(
-                          'noggin-orient-gutter-row',
-                          'is-collapsed',
-                          row.gapTop && 'has-gap-top',
-                        )}
-                      >
-                        {renderRoleLabel(role)}
-                        <div className="noggin-orient-gutter-cell">
-                          <OrientTreeGuides
-                            depth={row.depth}
-                            continues={effectiveContinues}
-                            isLastChild={false}
-                            hasChildren={false}
-                            railsOnly
-                          />
-                          <span className="noggin-orient-gutter-count" style={{ paddingLeft: rowIndentPx }}>
-                            {roleCounts[role]}
-                            {iconsAt([orientPlace.role(stageId, role)])}
-                          </span>
-                        </div>
+                    <div
+                      key={row.id}
+                      role="listitem"
+                      data-orient-role={role}
+                      className={cn(
+                        'noggin-orient-gutter-row',
+                        'is-collapsed',
+                        row.gapTop && 'has-gap-top',
+                      )}
+                    >
+                      {renderRoleLabel(role)}
+                      <div className="noggin-orient-gutter-cell">
+                        <OrientTreeGuides
+                          depth={row.depth}
+                          continues={row.continues}
+                          isLastChild={false}
+                          hasChildren={false}
+                          railsOnly
+                        />
+                        <span className="noggin-orient-gutter-count" style={{ paddingLeft: rowIndentPx }}>
+                          {roleCounts[role]}
+                          {iconsAt([orientPlace.role(stageId, role)])}
+                        </span>
                       </div>
-                      {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
-                    </Fragment>
+                    </div>
                   );
                 }
 
@@ -1243,7 +1241,7 @@ export function NogginOrient({
                         onClick={() => onSelect(deepest.id)}
                         onDoubleClick={() => onOpenDetails?.(deepest.id)}
                         onKeyDown={(e) => handleActivateKey(e, deepest.id)}
-                        onContextMenu={usingHostMenu ? (e) => openHostMenu(e, deepest.id, deepest.key) : undefined}
+                        onContextMenu={usingHostMenu ? (e) => openHostMenu(e, deepest.id, deepest.key, stageId) : undefined}
                         {...dragPropsFor(deepest.id, deepest.key)}
                       >
                         <div className="noggin-slice-row-line noggin-item-anchor">
@@ -1270,12 +1268,12 @@ export function NogginOrient({
                           </span>
                           {itemIcons(chain)}
                           {rowSelected && (
-                            <ItemCardTools options={cardOptionsFor(deepest.id, deepest.key, { stageId, rowId: row.id })} />
+                            <ItemCardTools options={cardOptionsFor(deepest.id, deepest.key, stageId)} />
                           )}
                         </div>
                       </div>
                     );
-                    return wrapItemMenu(deepest, el, { stageId, rowId: row.id });
+                    return wrapItemMenu(deepest, el, stageId);
                   })() : (
                     <div
                       className="noggin-slice-row is-scaffold is-compacted"
@@ -1309,7 +1307,7 @@ export function NogginOrient({
                                 onKeyDown={(e) => handleActivateKey(e, seg.id)}
                                 onContextMenu={usingHostMenu ? (e) => {
                                   e.stopPropagation();
-                                  openHostMenu(e, seg.id, seg.key);
+                                  openHostMenu(e, seg.id, seg.key, stageId);
                                 } : undefined}
                                 {...dragPropsFor(seg.id, seg.key)}
                               >
@@ -1330,7 +1328,7 @@ export function NogginOrient({
                                 {segIdx > 0 && (
                                   <span className="noggin-slice-scaffold-sep" aria-hidden="true">›</span>
                                 )}
-                                {wrapItemMenu(seg, segEl)}
+                                {wrapItemMenu(seg, segEl, stageId)}
                               </span>
                             );
                           })}
@@ -1341,30 +1339,28 @@ export function NogginOrient({
                   );
 
                   return (
-                    <Fragment key={row.id}>
-                      <div
-                        role="listitem"
-                        className={cn(
-                          'noggin-orient-gutter-row',
-                          'is-scaffold',
-                          row.gapTop && 'has-gap-top',
-                          row.rootSep && 'has-root-sep',
-                        )}
-                      >
-                        <div className="noggin-orient-gutter-label" aria-hidden="true" />
-                        <div className="noggin-orient-gutter-cell">
-                          <OrientTreeGuides
-                            depth={row.depth}
-                            continues={effectiveContinues}
-                            isLastChild={effectiveIsLastChild}
-                            hasChildren={effectiveHasChildren}
-                          />
-                          {treeEl}
-                          {renderCards(cardItemOf(row), row.id, 'orient-context', rowIndentPx)}
-                        </div>
+                    <div
+                      key={row.id}
+                      role="listitem"
+                      className={cn(
+                        'noggin-orient-gutter-row',
+                        'is-scaffold',
+                        row.gapTop && 'has-gap-top',
+                        row.rootSep && 'has-root-sep',
+                      )}
+                    >
+                      <div className="noggin-orient-gutter-label" aria-hidden="true" />
+                      <div className="noggin-orient-gutter-cell">
+                        <OrientTreeGuides
+                          depth={row.depth}
+                          continues={row.continues}
+                          isLastChild={row.isLastChild}
+                          hasChildren={row.hasChildren}
+                        />
+                        {treeEl}
+                        {renderCards(cardItemOf(row), row.id, 'orient-context', rowIndentPx)}
                       </div>
-                      {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
-                    </Fragment>
+                    </div>
                   );
                 }
 
@@ -1390,7 +1386,7 @@ export function NogginOrient({
                 const note = shownNoteOf(itemFor(noggin, item.key));
 
                 const cardOptions = isSelected
-                  ? cardOptionsFor(item.id, item.key, { stageId, rowId: row.id })
+                  ? cardOptionsFor(item.id, item.key, stageId)
                   : null;
                 const rowRight = (
                   <span className="noggin-slice-row-right">
@@ -1444,7 +1440,7 @@ export function NogginOrient({
                       onOpenDetails?.(item.id);
                     }}
                     onKeyDown={(e) => handleActivateKey(e, item.id)}
-                    onContextMenu={usingHostMenu ? (e) => openHostMenu(e, item.id, item.key) : undefined}
+                    onContextMenu={usingHostMenu ? (e) => openHostMenu(e, item.id, item.key, stageId) : undefined}
                     {...dragPropsFor(item.id, item.key)}
                   >
                     <div className="noggin-orient-row-layout">
@@ -1549,11 +1545,11 @@ export function NogginOrient({
                       <div className="noggin-orient-gutter-cell">
                         <OrientTreeGuides
                           depth={row.depth}
-                          continues={effectiveContinues}
-                          isLastChild={effectiveIsLastChild}
-                          hasChildren={effectiveHasChildren}
+                          continues={row.continues}
+                          isLastChild={row.isLastChild}
+                          hasChildren={row.hasChildren}
                         />
-                        {header ? memberEl : wrapItemMenu(item, memberEl, { stageId, rowId: row.id })}
+                        {header ? memberEl : wrapItemMenu(item, memberEl, stageId)}
                         {!header && renderCards(item, row.id, 'orient', rowIndentPx)}
                       </div>
                     </div>
@@ -1570,16 +1566,16 @@ export function NogginOrient({
                     {header ? (
                       <div role="listitem" className="noggin-orient-stream-heading">
                         {/* The whole band is one target, so its tools and right-click are too. */}
-                        {wrapItemMenu(item, memberRow, { stageId, rowId: row.id })}
+                        {wrapItemMenu(item, memberRow, stageId)}
                         {headingCards && (
                           <div className="noggin-orient-gutter-row">
                             <div className="noggin-orient-gutter-label" aria-hidden="true" />
                             <div className="noggin-orient-gutter-cell">
                               <OrientTreeGuides
                                 depth={row.depth}
-                                continues={effectiveContinues}
-                                isLastChild={effectiveIsLastChild}
-                                hasChildren={effectiveHasChildren}
+                                continues={row.continues}
+                                isLastChild={row.isLastChild}
+                                hasChildren={row.hasChildren}
                                 railsOnly
                               />
                               {headingCards}
@@ -1588,7 +1584,6 @@ export function NogginOrient({
                         )}
                       </div>
                     ) : memberRow}
-                    {idx === phantomInsertAfterIdx && renderOrientPhantomRow()}
                   </Fragment>
                 );
               })}
